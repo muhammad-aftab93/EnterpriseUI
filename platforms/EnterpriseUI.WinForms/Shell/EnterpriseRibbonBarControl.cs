@@ -130,7 +130,7 @@ internal sealed class RibbonHeaderStrip : EnterpriseTitleBarContentControl
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent is EnterpriseTitleBarControl ? c.Header : Chrome.Blend(c.Surface, c.Header, 0.7));
         foreach (var (item, bounds) in _quick)
         {
@@ -470,7 +470,7 @@ public class EnterpriseRibbonBarControl : EnterpriseControlBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(c.Surface);
         var area = BodyArea;
         if (IsCollapsed || area.Height <= 0) return;

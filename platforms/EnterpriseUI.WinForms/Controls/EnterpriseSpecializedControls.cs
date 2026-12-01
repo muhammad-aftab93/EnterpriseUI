@@ -62,7 +62,7 @@ public class EnterpriseGanttControl : Control, IThemeableControl
     {
         base.OnPaint(e);
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
 
         var bg = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.Surface, Color.White);
         var headerBg = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.SurfaceAlt, Color.FromArgb(245, 247, 250));
@@ -324,7 +324,7 @@ public class EnterpriseKanbanBoardControl : Control, IThemeableControl
     {
         base.OnPaint(e);
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
 
         var bg = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.Background, Color.FromArgb(245, 247, 250));
         var surface = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.Surface, Color.White);
@@ -436,7 +436,7 @@ public class EnterpriseSignaturePadControl : Control, IThemeableControl
     {
         base.OnPaint(e);
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
 
         var bg = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.Surface, Color.White);
         var fg = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.TextColor, Color.Black);

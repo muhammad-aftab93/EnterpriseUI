@@ -19,7 +19,7 @@ public partial class EnterpriseDataGrid<TItem>
     {
         base.OnPaint(e);
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
 
         var p = GetPalette();
         var f = ComputeFrame();

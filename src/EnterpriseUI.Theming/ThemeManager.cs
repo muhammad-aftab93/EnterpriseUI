@@ -78,10 +78,9 @@ public sealed class ThemeBuilder
         {
             ThemeType.Fluent => BuiltInThemes.CreateFluent(_scheme),
             ThemeType.Material => BuiltInThemes.CreateMaterial(_scheme),
-            ThemeType.Bootstrap => BuiltInThemes.CreateBootstrap(_scheme),
-            ThemeType.Office => BuiltInThemes.CreateOffice(_scheme),
-            ThemeType.Modern => BuiltInThemes.CreateModern(_scheme),
-            ThemeType.Windows => BuiltInThemes.CreateWindows(_scheme),
+            ThemeType.Ribbon => BuiltInThemes.CreateRibbon(_scheme),
+            ThemeType.Horizon => BuiltInThemes.CreateHorizon(_scheme),
+            ThemeType.Glacier => BuiltInThemes.CreateGlacier(_scheme),
             ThemeType.HighContrast => BuiltInThemes.CreateHighContrast(_scheme != ColorScheme.Light),
             _ => BuiltInThemes.CreateDefault(_scheme)
         };
@@ -119,22 +118,14 @@ public sealed class ThemeManager : IThemeManager
         RegisterTheme(BuiltInThemes.CreateFluent(ColorScheme.Dark));
         RegisterTheme(BuiltInThemes.CreateMaterial(ColorScheme.Light));
         RegisterTheme(BuiltInThemes.CreateMaterial(ColorScheme.Dark));
-        RegisterTheme(BuiltInThemes.CreateBootstrap(ColorScheme.Light));
-        RegisterTheme(BuiltInThemes.CreateBootstrap(ColorScheme.Dark));
-        RegisterTheme(BuiltInThemes.CreateOffice(ColorScheme.Light));
-        RegisterTheme(BuiltInThemes.CreateOffice(ColorScheme.Dark));
-        RegisterTheme(BuiltInThemes.CreateModern(ColorScheme.Light));
-        RegisterTheme(BuiltInThemes.CreateModern(ColorScheme.Dark));
-        RegisterTheme(BuiltInThemes.CreateWindows(ColorScheme.Light));
-        RegisterTheme(BuiltInThemes.CreateWindows(ColorScheme.Dark));
+        RegisterTheme(BuiltInThemes.CreateRibbon(ColorScheme.Light));
+        RegisterTheme(BuiltInThemes.CreateRibbon(ColorScheme.Dark));
+        RegisterTheme(BuiltInThemes.CreateHorizon(ColorScheme.Light));
+        RegisterTheme(BuiltInThemes.CreateHorizon(ColorScheme.Dark));
+        RegisterTheme(BuiltInThemes.CreateGlacier(ColorScheme.Light));
+        RegisterTheme(BuiltInThemes.CreateGlacier(ColorScheme.Dark));
         RegisterTheme(BuiltInThemes.CreateHighContrast(isDark: true));
         RegisterTheme(BuiltInThemes.CreateHighContrast(isDark: false));
-        RegisterTheme(BuiltInThemes.CreateStudio(ColorScheme.Light));
-        RegisterTheme(BuiltInThemes.CreateStudio(ColorScheme.Dark));
-        RegisterTheme(BuiltInThemes.CreateModernOffice(ColorScheme.Light));
-        RegisterTheme(BuiltInThemes.CreateModernOffice(ColorScheme.Dark));
-        RegisterTheme(BuiltInThemes.CreateCompactBusiness(ColorScheme.Light));
-        RegisterTheme(BuiltInThemes.CreateCompactBusiness(ColorScheme.Dark));
 
         _currentTheme = _registeredThemes["Fluent-Light"];
     }

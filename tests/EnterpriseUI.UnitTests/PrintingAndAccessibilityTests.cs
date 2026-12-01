@@ -268,11 +268,10 @@ public class GridAccessibilityTests
         foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
         {
             yield return new object[] { BuiltInThemes.CreateFluent(scheme) };
-            yield return new object[] { BuiltInThemes.CreateOffice(scheme) };
             yield return new object[] { BuiltInThemes.CreateMaterial(scheme) };
-            yield return new object[] { BuiltInThemes.CreateBootstrap(scheme) };
-            yield return new object[] { BuiltInThemes.CreateModern(scheme) };
-            yield return new object[] { BuiltInThemes.CreateWindows(scheme) };
+            yield return new object[] { BuiltInThemes.CreateRibbon(scheme) };
+            yield return new object[] { BuiltInThemes.CreateHorizon(scheme) };
+            yield return new object[] { BuiltInThemes.CreateGlacier(scheme) };
             yield return new object[] { BuiltInThemes.CreateDefault(scheme) };
         }
         yield return new object[] { BuiltInThemes.CreateHighContrast(true) };

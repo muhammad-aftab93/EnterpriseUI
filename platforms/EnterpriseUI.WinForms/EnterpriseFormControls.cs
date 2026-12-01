@@ -186,13 +186,13 @@ public class EnterpriseTextBoxControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var rect = new Rectangle(0, 0, Width, Height);
         Chrome.FillRounded(g, rect, Enabled ? Colors.Surface : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.CornerRadius);
         var focused = _inner.Focused;
         var border = _hasError ? Colors.Danger : focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border;
-        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, focused || _hasError ? Chrome.FocusWidth : Chrome.BorderWidth);
+        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
 
         if (PrefixGlyph.Length > 0)
         {
@@ -372,7 +372,7 @@ public class EnterpriseButtonTextBoxControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var rect = new Rectangle(0, 0, Width, Height);
         Chrome.FillRounded(g, rect, Enabled ? Colors.Surface : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.CornerRadius);
@@ -396,7 +396,7 @@ public class EnterpriseButtonTextBoxControl : EnterpriseControlBase
 
         g.Restore(state);
         var focused = _inner.Focused;
-        Chrome.DrawRoundedBorder(g, rect, focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border, Chrome.CornerRadius, focused ? Chrome.FocusWidth : Chrome.BorderWidth);
+        Chrome.DrawRoundedBorder(g, rect, focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border, Chrome.CornerRadius, focused ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
     }
 }
 
@@ -467,7 +467,7 @@ public class EnterpriseRepeatButtonControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var tint = Chrome.Blend(Colors.Surface, Colors.Primary, _pressed ? 0.3 : IsHovered ? 0.2 : 0.12);
         FormChrome.PaintFace(g, new Rectangle(0, 0, Width, Height), Colors, tint, true, false, false, Focused, Enabled);
@@ -536,7 +536,7 @@ public class EnterpriseToggleSwitchControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var track = new Rectangle(1, 1, Width - 2, Height - 2);
         var fill = !Enabled ? Chrome.Blend(Colors.Surface, Colors.Border, 0.5) : _isOn ? Colors.Primary : Chrome.Blend(Colors.Surface, Colors.Muted, 0.55);

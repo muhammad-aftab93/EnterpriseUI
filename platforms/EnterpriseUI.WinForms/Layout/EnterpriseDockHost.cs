@@ -865,7 +865,7 @@ public class EnterpriseDockHost : EnterpriseContainerBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Chrome.Blend(c.Header, c.Border, 0.35));
         foreach (var (position, bounds) in _splitters)
         {

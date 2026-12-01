@@ -467,7 +467,7 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var c = Colors;
         var thickness = Math.Max(3, S(4));

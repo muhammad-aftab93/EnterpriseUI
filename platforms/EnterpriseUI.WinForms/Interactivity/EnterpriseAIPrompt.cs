@@ -365,7 +365,7 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Colors.Surface);
         _hits.Clear();
         var c = Colors;

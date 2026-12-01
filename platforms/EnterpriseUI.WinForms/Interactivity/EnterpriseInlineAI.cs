@@ -466,7 +466,7 @@ internal sealed class InlineAIWindow : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         var c = _colors;
         g.Clear(c.Surface);
         _hits.Clear();

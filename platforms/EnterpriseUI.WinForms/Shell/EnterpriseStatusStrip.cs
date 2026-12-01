@@ -291,7 +291,7 @@ public class EnterpriseStatusStrip : EnterpriseControlBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(c.Header);
         using (var line = new Pen(c.Border)) g.DrawLine(line, 0, 0, Width, 0);
         var pad = S(8);

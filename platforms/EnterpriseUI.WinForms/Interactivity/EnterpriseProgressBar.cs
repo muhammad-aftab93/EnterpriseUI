@@ -234,7 +234,7 @@ public class EnterpriseProgressBarControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var c = Colors;
         var track = new Rectangle(0, 0, Width, Height);

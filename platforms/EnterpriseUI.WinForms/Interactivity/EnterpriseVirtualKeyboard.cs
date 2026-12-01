@@ -397,7 +397,7 @@ public class EnterpriseVirtualKeyboardControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Chrome.Blend(Colors.Surface, Colors.Header, 0.55));
         if (_keys.Count == 0) RebuildKeys();
         var c = Colors;

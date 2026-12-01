@@ -28,7 +28,7 @@ public class ThemingTests
     [Fact]
     public void DesignerExportPreservesTokenJsonAndImportedBrandMetadata()
     {
-        var document = ThemeDocument.FromTheme(BuiltInThemes.CreateStudio());
+        var document = ThemeDocument.FromTheme(BuiltInThemes.CreateHorizon());
         document.Version = "2.4.0";
         document.Brand = "Example Brand";
         document.Author = "Example Author";
@@ -57,11 +57,11 @@ public class ThemingTests
     }
 
     [Fact]
-    public void OriginalProfilesHaveDistinctDensityAndOnlyLightDarkVariants()
+    public void ThemeFamiliesHaveDistinctDensityAndLightDarkVariants()
     {
         var manager = new ThemeManager();
         var names = manager.AvailableThemes.Select(theme => theme.Name).ToList();
-        foreach (var name in new[] { "Studio", "ModernOffice", "CompactBusiness" })
+        foreach (var name in new[] { "Fluent", "Material", "Ribbon", "Horizon", "Glacier" })
         {
             Assert.Contains(manager.AvailableThemes, theme => theme.Name == name + "-Light");
             Assert.Contains(manager.AvailableThemes, theme => theme.Name == name + "-Dark");
@@ -69,20 +69,17 @@ public class ThemingTests
             Assert.DoesNotContain(manager.AvailableThemes, theme => theme.Name == name + "-HighContrast");
             Assert.Throws<KeyNotFoundException>(() => manager.ApplyTheme(name + "-HighContrast"));
         }
-        Assert.Throws<ArgumentOutOfRangeException>(() => BuiltInThemes.CreateStudio(ColorScheme.HighContrast));
-        Assert.Throws<ArgumentOutOfRangeException>(() => BuiltInThemes.CreateModernOffice(ColorScheme.HighContrast));
-        Assert.Throws<ArgumentOutOfRangeException>(() => BuiltInThemes.CreateCompactBusiness(ColorScheme.HighContrast));
         Assert.Contains(manager.AvailableThemes, theme => theme.Name == "HighContrast-Black");
         Assert.Contains(manager.AvailableThemes, theme => theme.Name == "HighContrast-White");
-        Assert.Equal(20, manager.AvailableThemes.Count);
-        Assert.NotEqual(BuiltInThemes.CreateStudio().GetToken(DesignTokens.ControlHeight), BuiltInThemes.CreateCompactBusiness().GetToken(DesignTokens.ControlHeight));
-        Assert.NotEqual(BuiltInThemes.CreateStudio().GetToken(DesignTokens.Primary), BuiltInThemes.CreateModernOffice().GetToken(DesignTokens.Primary));
+        Assert.Equal(12, manager.AvailableThemes.Count);
+        Assert.NotEqual(BuiltInThemes.CreateRibbon().GetToken(DesignTokens.ControlHeight), BuiltInThemes.CreateMaterial().GetToken(DesignTokens.ControlHeight));
+        Assert.NotEqual(BuiltInThemes.CreateHorizon().GetToken(DesignTokens.Primary), BuiltInThemes.CreateGlacier().GetToken(DesignTokens.Primary));
     }
 
     [Fact]
     public void ThemeDocumentRoundTripsAllTokensAndMetadata()
     {
-        var original = ThemeBuilder.Create("Brand").BasedOn(ThemeType.Office).WithColorScheme(ColorScheme.Dark)
+        var original = ThemeBuilder.Create("Brand").BasedOn(ThemeType.Ribbon).WithColorScheme(ColorScheme.Dark)
             .WithToken("brand-accent", "#123456").WithToken(DesignTokens.ControlHeight, "38px").Build();
         var document = ThemeDocument.FromTheme(original, "2.3.0");
         document.Brand = "Example";
@@ -155,7 +152,7 @@ public class ThemingTests
     [Fact]
     public void BuilderCanInheritCustomThemeWithoutMutatingItsParent()
     {
-        var parent = ThemeBuilder.Create("Parent").BasedOn(ThemeType.Office)
+        var parent = ThemeBuilder.Create("Parent").BasedOn(ThemeType.Ribbon)
             .WithColorScheme(ColorScheme.Dark).WithToken("brand-accent", "#123456").Build();
         var child = ThemeBuilder.Create("Child").BasedOn(parent)
             .WithToken("brand-accent", "#654321").Build();
@@ -182,11 +179,11 @@ public class ThemingTests
     [Fact]
     public void Theme_ToCssVariables_OutputsValidCssBlock()
     {
-        var theme = BuiltInThemes.CreateBootstrap(ColorScheme.Light);
+        var theme = BuiltInThemes.CreateMaterial(ColorScheme.Light);
         var css = theme.ToCssVariables("eui");
 
-        Assert.Contains(":root[data-theme=\"bootstrap-light\"] {", css);
-        Assert.Contains("--eui-primary: #0d6efd;", css);
+        Assert.Contains(":root[data-theme=\"material-light\"] {", css);
+        Assert.Contains("--eui-primary: #3f51b5;", css);
         Assert.EndsWith("}\n", css);
     }
 

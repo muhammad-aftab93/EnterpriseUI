@@ -268,7 +268,7 @@ public class EnterpriseStarRatingControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var c = Colors;
         var shown = _hot ?? _value;

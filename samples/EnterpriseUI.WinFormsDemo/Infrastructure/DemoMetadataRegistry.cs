@@ -427,7 +427,7 @@ await assistant.SendPromptAsync(""Show pending high-priority orders above $2,500
         {
             Id = "theming-design-tokens",
             Title = "Theming - Live Theme Switching & Design Token Explorer",
-            Description = "Instant live theme switching across Fluent, Material, Bootstrap, Office, Modern, and High-Contrast palettes with design tokens browser.",
+            Description = "Instant live theme switching across Fluent, Material, Ribbon, Horizon, Glacier, and High-Contrast palettes with design tokens browser.",
             Category = DemoCategoryType.ThemingAndStyling,
             SubCategory = "Theming",
             TargetControlName = "ThemeManager, DesignTokens, BuiltInThemes",

@@ -255,7 +255,7 @@ public class ThemePlaygroundView : UserControl
                 throw new InvalidOperationException($"Unreadable or empty preview: {name}.");
             using var image = new Bitmap(Width, Height);
             DrawToBitmap(image, ClientRectangle);
-            if (name is "Studio-Dark" or "HighContrast-Black")
+            if (name is "Ribbon-Dark" or "HighContrast-Black")
                 image.Save(Path.Combine(directory, $"theme-playground-{name}.png"), System.Drawing.Imaging.ImageFormat.Png);
         }
     }

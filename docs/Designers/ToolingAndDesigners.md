@@ -18,7 +18,7 @@ The Theme Designer enables designers and frontend engineers to customize brand c
 
 ```mermaid
 flowchart LR
-    BaseTheme["Select Base Theme<br/>(Fluent / Material / Bootstrap / Modern)"]
+    BaseTheme["Select Base Theme<br/>(Fluent / Material / Ribbon / Horizon / Glacier)"]
     Customize["Customize Tokens<br/>(Primary, Surface, Radius, Font)"]
     Preview["Live Preview in Component Canvas"]
     Export["Export Engine"]

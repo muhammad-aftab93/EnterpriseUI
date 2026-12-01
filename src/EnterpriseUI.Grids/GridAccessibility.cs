@@ -10,8 +10,8 @@ namespace EnterpriseUI.Grids;
 
 /// <summary>
 /// Resolved grid colors as #RRGGBB, derived from the active theme's design tokens. Every grid visual, including the new
-/// selection, search highlight, error and focus indicators, takes its color from here, so all themes (Fluent, Office,
-/// Material, dark, high contrast) are supported without feature-specific colors.
+/// selection, search highlight, error and focus indicators, takes its color from here, so all themes (Fluent, Ribbon,
+/// Material, Horizon, Glacier, dark, high contrast) are supported without feature-specific colors.
 /// </summary>
 public sealed record GridPalette(
     string Surface,

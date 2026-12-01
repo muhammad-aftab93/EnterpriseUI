@@ -103,7 +103,7 @@ public class EnterpriseDiagramControl : Control, IThemeableControl
     {
         base.OnPaint(e);
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
         var bg = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.Surface, Color.White);

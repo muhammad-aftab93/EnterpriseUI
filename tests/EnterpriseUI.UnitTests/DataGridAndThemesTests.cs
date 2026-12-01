@@ -123,15 +123,15 @@ public class DataGridAndThemesTests
     }
 
     [Fact]
-    public void WindowsAndHighContrastThemesProvideCompleteTokens()
+    public void GlacierAndHighContrastThemesProvideCompleteTokens()
     {
-        var winLight = BuiltInThemes.CreateWindows(ColorScheme.Light);
-        var winDark = BuiltInThemes.CreateWindows(ColorScheme.Dark);
+        var winLight = BuiltInThemes.CreateGlacier(ColorScheme.Light);
+        var winDark = BuiltInThemes.CreateGlacier(ColorScheme.Dark);
         var hcBlack = BuiltInThemes.CreateHighContrast(isDark: true);
         var hcWhite = BuiltInThemes.CreateHighContrast(isDark: false);
 
-        Assert.Equal("Windows-Light", winLight.Name);
-        Assert.Equal("Windows-Dark", winDark.Name);
+        Assert.Equal("Glacier-Light", winLight.Name);
+        Assert.Equal("Glacier-Dark", winDark.Name);
         Assert.Equal("HighContrast-Black", hcBlack.Name);
         Assert.Equal("HighContrast-White", hcWhite.Name);
         Assert.Equal("#000000", hcBlack.GetToken(DesignTokens.Background));

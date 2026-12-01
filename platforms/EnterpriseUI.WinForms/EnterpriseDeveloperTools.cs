@@ -250,7 +250,7 @@ public sealed class EnterpriseShapeEditor : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(e.Graphics);
         var bounds = RectangleF.Inflate(ClientRectangle, -18, -18);
         using var gridPen = new Pen(Color.FromArgb(225, 230, 232));
         e.Graphics.DrawRectangle(gridPen, bounds.X, bounds.Y, bounds.Width, bounds.Height);

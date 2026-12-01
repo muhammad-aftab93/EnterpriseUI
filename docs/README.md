@@ -45,7 +45,7 @@ Welcome to the comprehensive technical documentation for the **EnterpriseUI Comp
 
 ### 6. Theming & Design Tokens
 - [Design Token Architecture & Inventory](Themes/ThemingEngineAndTokens.md)
-- [Built-In Themes (Fluent, Material, Bootstrap, Office, Modern)](Themes/ThemingEngineAndTokens.md#3-built-in-themes)
+- [Built-In Themes (Fluent, Material, Ribbon, Horizon, Glacier)](Themes/ThemingEngineAndTokens.md#3-built-in-themes)
 - [CSS Variable Architecture](Themes/ThemingEngineAndTokens.md#4-css-variable-compilation)
 - [Runtime Theme Switching & ThemeBuilder](Themes/ThemingEngineAndTokens.md#5-runtime-theme-hot-reloading)
 - [Theme Designer Application](Themes/ThemingEngineAndTokens.md#7-theme-designer-application)

@@ -203,7 +203,7 @@ public class EnterpriseStepProgressBarControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var c = Colors;
         var steps = _flow.Steps;
@@ -433,7 +433,7 @@ public class EnterpriseWaitingBarControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var c = Colors;
         var color = !Enabled ? c.Disabled : _indicatorColor.IsEmpty ? c.Primary : _indicatorColor;

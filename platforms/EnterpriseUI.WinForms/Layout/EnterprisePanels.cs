@@ -269,7 +269,7 @@ public class EnterpriseSurfacePanel : EnterpriseContainerBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? c.Surface);
         var radius = S(_cornerRadius);
         var back = _surfaceStyle == EnterpriseSurfaceStyle.Filled ? c.Header : c.Surface;
@@ -363,7 +363,7 @@ public class EnterpriseGroupPanel : EnterpriseContainerBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? c.Surface);
         var radius = S(Chrome.CornerRadius);
         var caption = CaptionHeight;

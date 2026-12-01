@@ -101,7 +101,7 @@ internal sealed class CommandLinkButton : EnterpriseControlBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? c.Surface);
         var face = new Rectangle(0, 0, Width, Height);
         var back = _pressed ? c.SelectionBack : IsHovered || Focused ? c.HoverBack : c.Surface;

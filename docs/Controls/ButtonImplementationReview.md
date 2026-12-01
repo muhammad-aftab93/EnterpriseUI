@@ -1,6 +1,6 @@
 # Button implementation review
 
-Review of the EnterpriseUI button family after the feature work described in [ButtonFeatureComparison.md](ButtonFeatureComparison.md). Scope: `EnterpriseButtonBase`, `EnterpriseButtonControl`, `EnterpriseToggleButtonControl`, `EnterpriseSplitButtonControl`, `EnterpriseDropDownButtonControl`, `EnterpriseSvgImage`, `ButtonLayoutEngine`, `ButtonAccessibleObject`, `ButtonActions`, and their use in the WinForms demo and in TestDataGrid.
+Review of the EnterpriseUI button family after the recent feature work. Scope: `EnterpriseButtonBase`, `EnterpriseButtonControl`, `EnterpriseToggleButtonControl`, `EnterpriseSplitButtonControl`, `EnterpriseDropDownButtonControl`, `EnterpriseSvgImage`, `ButtonLayoutEngine`, `ButtonAccessibleObject`, `ButtonActions`, and their use in the WinForms demo and in TestDataGrid.
 
 ## How this was verified
 

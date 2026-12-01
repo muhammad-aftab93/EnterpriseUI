@@ -479,7 +479,7 @@ internal sealed class LayeredSurface : IDisposable
         g.CompositingMode = CompositingMode.SourceCopy;
         g.Clear(Color.Transparent);
         g.CompositingMode = CompositingMode.SourceOver;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
         return g;
     }
@@ -680,7 +680,7 @@ public sealed class EnterpriseMenuRenderer : ToolStripProfessionalRenderer
         if (!e.Item.Enabled || !(e.Item.Selected || e.Item.Pressed)) return;
         var inDropDown = e.Item.Owner is ToolStripDropDown;
         var rect = inDropDown ? new Rectangle(3, 1, e.Item.Width - 6, e.Item.Height - 2) : new Rectangle(1, 2, e.Item.Width - 2, e.Item.Height - 4);
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(e.Graphics);
         Chrome.FillRounded(e.Graphics, rect, e.Item.Pressed && !inDropDown ? Chrome.Blend(_c.SelectionBack, _c.Primary, 0.25) : _c.SelectionBack, 3);
     }
 
@@ -689,14 +689,14 @@ public sealed class EnterpriseMenuRenderer : ToolStripProfessionalRenderer
         var button = e.Item as ToolStripButton;
         var active = e.Item.Selected || e.Item.Pressed || button?.Checked == true;
         if (!active || !e.Item.Enabled) return;
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(e.Graphics);
         var rect = new Rectangle(1, 1, e.Item.Width - 2, e.Item.Height - 2);
         Chrome.FillRounded(e.Graphics, rect, e.Item.Pressed || button?.Checked == true ? _c.SelectionBack : _c.HoverBack, 3);
     }
 
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(e.Graphics);
         var box = e.ImageRectangle;
         box.Inflate(2, 2);
         Chrome.FillRounded(e.Graphics, box, Chrome.Blend(_c.Surface, _c.Primary, 0.18), 3);

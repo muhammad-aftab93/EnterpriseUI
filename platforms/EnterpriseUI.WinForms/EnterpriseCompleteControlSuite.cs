@@ -148,7 +148,7 @@ public class EnterpriseBulletGraphControl : Control, IThemeableControl
     {
         base.OnPaint(e);
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         var bg = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.Surface, Color.White);
         var fg = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.TextColor, Color.Black);
         var primary = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.Primary, Color.FromArgb(0, 120, 212));

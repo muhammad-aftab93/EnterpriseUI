@@ -153,7 +153,7 @@ internal sealed class PopupContent : IDisposable
         if (closeHot) Chrome.FillRounded(g, _close, Chrome.Blend(_c.Surface, _c.Muted, 0.25), _close.Width / 2);
         using var pen = new Pen(closeHot ? _c.Text : _c.Muted, Math.Max(1.5f, S(1.6))) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         var m = S(7);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.DrawLine(pen, _close.X + m, _close.Y + m, _close.Right - m, _close.Bottom - m);
         g.DrawLine(pen, _close.X + m, _close.Bottom - m, _close.Right - m, _close.Y + m);
     }

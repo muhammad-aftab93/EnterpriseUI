@@ -124,7 +124,7 @@ public class EnterpriseInputControl : EnterpriseControlBase
         Chrome.FillRounded(g, rect, back, Chrome.CornerRadius);
         var focused = _text.Focused;
         var border = _hasError ? Colors.Danger : focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border;
-        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, focused || _hasError ? Chrome.FocusWidth : Chrome.BorderWidth);
+        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
     }
 }
 
@@ -268,7 +268,7 @@ public class EnterpriseDropDownControl : EnterpriseControlBase
         var rect = new Rectangle(0, 0, Width, Height);
         Chrome.FillRounded(g, rect, Enabled ? Colors.Surface : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.CornerRadius);
         var border = _hasError ? Colors.Danger : Focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border;
-        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, Focused || _hasError ? Chrome.FocusWidth : Chrome.BorderWidth);
+        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, Focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
 
         var text = SelectedItem;
         Chrome.DrawText(g, text ?? PlaceholderText, Font, new Rectangle(S(10), 0, Math.Max(0, Width - S(40)), Height), text is null || !Enabled ? Colors.Muted : Colors.Text);

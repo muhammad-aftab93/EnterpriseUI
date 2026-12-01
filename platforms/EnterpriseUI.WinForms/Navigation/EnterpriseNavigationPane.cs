@@ -601,7 +601,7 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(c.Header);
         using (var border = new Pen(c.Border)) g.DrawLine(border, Width - 1, 0, Width - 1, Height);
 
@@ -960,7 +960,7 @@ public class EnterpriseCompactNavBar : EnterpriseControlBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(c.Header);
         using (var pen = new Pen(c.Border))
         {

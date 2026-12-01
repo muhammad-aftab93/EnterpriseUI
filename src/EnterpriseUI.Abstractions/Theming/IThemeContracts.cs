@@ -5,10 +5,9 @@ public enum ThemeType
     Default,
     Fluent,
     Material,
-    Bootstrap,
-    Office,
-    Modern,
-    Windows,
+    Ribbon,
+    Horizon,
+    Glacier,
     HighContrast
 }
 

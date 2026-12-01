@@ -53,14 +53,14 @@ flowchart TD
 
 ## 3. Built-In Themes
 
-EnterpriseUI ships with 6 production-ready themes, each with Light and Dark modes:
+EnterpriseUI ships with 5 theme families, each with Light and Dark modes, plus a High Contrast theme. See [ThemeFamilies.md](ThemeFamilies.md) for palettes, metrics and the mapping strategy.
 
-1. **Fluent** (`BuiltInThemes.CreateFluent`): Microsoft Fluent Design 2 / Windows 11 style.
-2. **Material** (`BuiltInThemes.CreateMaterial`): Google Material Design 3 elevation system.
-3. **Bootstrap** (`BuiltInThemes.CreateBootstrap`): Bootstrap 5.3+ web standards.
-4. **Office** (`BuiltInThemes.CreateOffice`): Microsoft 365 / Office desktop look and feel.
-5. **Modern** (`BuiltInThemes.CreateModern`): Contemporary slate/indigo SaaS aesthetic.
-6. **Default** (`BuiltInThemes.CreateDefault`): Neutral enterprise standard.
+1. **Fluent** (`BuiltInThemes.CreateFluent`): Windows 11 style, rounded, airy. This is also the default (`CreateDefault`).
+2. **Material** (`BuiltInThemes.CreateMaterial`): indigo accent, elevation shadows, generous padding.
+3. **Ribbon** (`BuiltInThemes.CreateRibbon`): desktop-productivity look, square corners, compact controls, deep-blue accent on a grey canvas.
+4. **Horizon** (`BuiltInThemes.CreateHorizon`): flat, soft blue-grey, light borders, small corner radius.
+5. **Glacier** (`BuiltInThemes.CreateGlacier`): light-blue, defined borders, slightly rounded, blue-tinted elevation.
+6. **HighContrast** (`BuiltInThemes.CreateHighContrast`): black and white variants with square corners and no shadows.
 
 ---
 
@@ -112,7 +112,7 @@ Create bespoke brand themes with full token inheritance:
 
 ```csharp
 var customCorporateTheme = ThemeBuilder.Create("AcmeCorporate")
-    .BasedOn(ThemeType.Modern)
+    .BasedOn(ThemeType.Horizon)
     .WithColorScheme(ColorScheme.Light)
     .WithPrimaryColor("#ff6600", hover: "#e65c00", active: "#cc5200")
     .WithFontFamily("'Inter', 'Segoe UI', sans-serif")

@@ -396,7 +396,7 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent is EnterpriseTitleBarControl ? c.Header : c.Surface);
         foreach (var item in Items.Where(i => i.Visible && !_overflow.Contains(i)))
         {

@@ -99,7 +99,7 @@ public class EnterpriseMapControl : Control, IThemeableControl
     {
         base.OnPaint(e);
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
 
         var bg = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.Surface, Color.White);
         var border = EnterpriseThemeEngine.GetColor(_theme, DesignTokens.BorderColor, Color.FromArgb(220, 220, 220));

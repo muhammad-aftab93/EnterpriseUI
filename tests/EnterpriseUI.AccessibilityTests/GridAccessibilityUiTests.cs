@@ -579,8 +579,10 @@ public class ThemeDrivenColorTests
     {
         yield return new object[] { BuiltInThemes.CreateFluent(ColorScheme.Light) };
         yield return new object[] { BuiltInThemes.CreateFluent(ColorScheme.Dark) };
-        yield return new object[] { BuiltInThemes.CreateOffice(ColorScheme.Light) };
+        yield return new object[] { BuiltInThemes.CreateRibbon(ColorScheme.Light) };
         yield return new object[] { BuiltInThemes.CreateMaterial(ColorScheme.Dark) };
+        yield return new object[] { BuiltInThemes.CreateHorizon(ColorScheme.Dark) };
+        yield return new object[] { BuiltInThemes.CreateGlacier(ColorScheme.Light) };
         yield return new object[] { BuiltInThemes.CreateHighContrast(true) };
         yield return new object[] { BuiltInThemes.CreateHighContrast(false) };
     }

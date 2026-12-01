@@ -295,7 +295,7 @@ public class EnterpriseShapedForm : Form, IThemeableControl
         base.OnPaint(e);
         if (_borderWidth <= 0) return;
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         using var path = CreateShapePath();
         using var pen = new Pen(_borderColor.IsEmpty ? _colors.Primary : _borderColor, _borderWidth) { Alignment = PenAlignment.Inset };
         g.DrawPath(pen, path);

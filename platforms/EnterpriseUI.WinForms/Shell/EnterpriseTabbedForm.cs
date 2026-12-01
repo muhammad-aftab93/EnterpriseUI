@@ -300,7 +300,7 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent is EnterpriseTitleBarControl ? c.Header : c.Surface);
         foreach (var tab in _form.Tabs)
         {

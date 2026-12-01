@@ -561,7 +561,7 @@ public class EnterpriseTitleBarControl : EnterpriseControlBase
         var g = e.Graphics;
         var c = Colors;
         if (_parts.Count == 0 && Width > 0) ComputeLayout();
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(c.Header);
         using (var line = new Pen(c.Border)) g.DrawLine(line, 0, Height - 1, Width, Height - 1);
         if (_form is EnterpriseForm { WindowState: FormWindowState.Normal } f)
@@ -633,7 +633,7 @@ public class EnterpriseTitleBarControl : EnterpriseControlBase
                 break;
         }
 
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
     }
 
     protected override void Dispose(bool disposing)

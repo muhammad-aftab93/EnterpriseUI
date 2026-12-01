@@ -16,7 +16,7 @@ Feature status (from the feature catalog):
 
 | Feature | Implementation | Status | Notes |
 |---|---|---|---|
-| Fluent, Office, Material, Bootstrap, Windows, Modern; light and dark | All grid colors come from theme tokens | Implemented |  |
+| Fluent, Material, Ribbon, Horizon, Glacier; light and dark | All grid colors come from theme tokens | Implemented |  |
 | Live theme switching | Palette cache invalidated and repaint on ThemeChanged | Implemented |  |
 
 ## Architecture notes

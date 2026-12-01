@@ -256,7 +256,7 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? c.Surface);
         if (ShowFrame) Chrome.DrawFrame(g, new Rectangle(0, 0, Width, Height), c, Focused, IsHovered, Chrome.CornerRadius, Enabled);
         else g.Clear(c.Surface);
@@ -397,7 +397,7 @@ public class EnterpriseSparklineControl : EnterpriseControlBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         if (ShowFrame)
         {
             g.Clear(Parent?.BackColor ?? c.Surface);

@@ -336,7 +336,7 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Colors.Surface);
         var c = Colors;
         if (_panels.Count == 0)

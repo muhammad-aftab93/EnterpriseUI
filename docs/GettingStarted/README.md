@@ -53,7 +53,7 @@ builder.Services.AddSingleton(ThemeManager.Instance);
 
 var app = builder.Build();
 
-// Set default theme (Fluent Light, Material, Bootstrap, Office, Modern)
+// Set default theme (Fluent, Material, Ribbon, Horizon, Glacier; light or dark)
 ThemeManager.Instance.ApplyTheme(BuiltInThemes.CreateFluent(ColorScheme.Light));
 
 app.Run();
@@ -182,7 +182,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        ThemeManager.Instance.ApplyTheme(BuiltInThemes.CreateModern(ColorScheme.Dark));
+        ThemeManager.Instance.ApplyTheme(BuiltInThemes.CreateHorizon(ColorScheme.Dark));
     }
 }
 ```

@@ -265,7 +265,7 @@ public abstract class EnterpriseDropDownEditorBase : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var rect = new Rectangle(0, 0, Width, Height);
         Chrome.FillRounded(g, rect, Enabled ? (_inner.ReadOnly ? Chrome.Blend(Colors.Surface, Colors.Header, 0.5) : Colors.Surface) : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.CornerRadius);
@@ -281,7 +281,7 @@ public abstract class EnterpriseDropDownEditorBase : EnterpriseControlBase
 
         var focused = _inner.Focused || _drop is not null;
         var border = _hasError ? Colors.Danger : focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border;
-        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, focused || _hasError ? Chrome.FocusWidth : Chrome.BorderWidth);
+        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
         Chrome.DrawChevron(g, ButtonRect, _drop is not null ? ChevronDirection.Up : ChevronDirection.Down, Enabled ? Colors.Muted : Colors.Disabled);
     }
 

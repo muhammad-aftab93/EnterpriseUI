@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.Windows.Forms;
 using EnterpriseUI.Abstractions.Theming;
 using EnterpriseUI.Grids;
@@ -48,12 +49,34 @@ public sealed class ControlColors
     }
 }
 
+/// <summary>Spacing scale in logical pixels; use these instead of ad-hoc values.</summary>
+public static class Spacing
+{
+    public const int Xxs = 2, Xs = 4, Sm = 6, Md = 8, Lg = 12, Xl = 16, Xxl = 20, Huge = 24, Max = 32;
+}
+
+/// <summary>Corner radius per control family in logical pixels.</summary>
+public static class Radii
+{
+    public const int CheckBox = 2, Button = 4, Input = 4, Toolbar = 4, Menu = 4, Panel = 6, Popup = 6, Card = 8, Dialog = 8;
+}
+
 /// <summary>The shared visual language: 1 px borders, 4 px corners, a 2 px focus ring, tinted hover and selection with an accent bar.</summary>
 public static class Chrome
 {
     public const int CornerRadius = 4;
     public const float BorderWidth = 1f;
     public const float FocusWidth = 2f;
+
+    /// <summary>Focus ring width scaled to the DPI of the surface being painted.</summary>
+    public static float FocusWidthFor(Graphics g) => FocusWidth * Math.Max(1f, g.DpiX / 96f);
+
+    /// <summary>Anti-aliased shapes and grid-fitted ClearType text; call at the start of a paint.</summary>
+    public static void Prepare(Graphics g)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+    }
 
     public static Color Blend(Color start, Color end, double amount)
     {
@@ -100,13 +123,13 @@ public static class Chrome
     {
         FillRounded(g, rect, enabled ? c.Surface : Blend(c.Surface, c.Border, 0.12), radius);
         var border = !enabled ? c.Border : focused ? c.FocusRing : hovered ? Blend(c.Border, c.Primary, 0.55) : c.Border;
-        DrawRoundedBorder(g, rect, border, radius, focused ? FocusWidth : BorderWidth);
+        DrawRoundedBorder(g, rect, border, radius, focused ? FocusWidthFor(g) : BorderWidth);
     }
 
     public static void DrawFocusRing(Graphics g, Rectangle rect, ControlColors c, int radius = CornerRadius)
     {
         using var path = RoundedRect(Rectangle.Inflate(rect, -1, -1), radius);
-        using var pen = new Pen(c.FocusRing, FocusWidth);
+        using var pen = new Pen(c.FocusRing, FocusWidthFor(g));
         g.DrawPath(pen, path);
     }
 
@@ -321,7 +344,7 @@ public abstract class EnterpriseControlBase : Control, IThemeableControl
     /// <summary>Fills the control with the surface and draws the frame; call first in OnPaint.</summary>
     protected void PaintFrame(Graphics g, bool drawFocus = true, int radius = Chrome.CornerRadius)
     {
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         Chrome.DrawFrame(g, new Rectangle(0, 0, Width, Height), Colors, drawFocus && Focused, IsHovered, radius, Enabled);
     }

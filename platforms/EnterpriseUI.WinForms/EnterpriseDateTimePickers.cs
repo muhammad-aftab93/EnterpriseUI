@@ -221,7 +221,7 @@ internal sealed class TimeSelectorPanel : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Colors.Surface);
         using var borderPen = new Pen(Colors.Border);
         g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
@@ -419,7 +419,7 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Colors.Surface);
         using var borderPen = new Pen(Colors.Border);
         g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);

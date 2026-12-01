@@ -715,7 +715,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     /// <summary>Face, content, badge and focus ring exactly as a plain button paints them.</summary>
     protected void PaintStandard(Graphics g)
     {
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var outline = Variant == EnterpriseButtonVariant.Outline;
         var fill = FillFor(Variant);
@@ -770,7 +770,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     protected void PaintFocus(Graphics g)
     {
         if (!ShowFocusVisual) return;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         Chrome.DrawFocusRing(g, new Rectangle(0, 0, Width, Height), Colors, ScaledRadius + 2);
     }
 

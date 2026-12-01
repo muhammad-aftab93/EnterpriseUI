@@ -130,7 +130,7 @@ public sealed class EnterpriseScrollBar : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Chrome.Blend(_colors.Surface, _colors.Alt, 0.7));
         if (MaxValue <= _minimum) return;
 

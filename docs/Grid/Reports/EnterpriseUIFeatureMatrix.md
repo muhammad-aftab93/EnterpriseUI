@@ -110,7 +110,7 @@ Summary: 64 implemented, 10 partial, 10 planned, 1 out of scope. Weighted covera
 | Accessibility | Announcements | Sort, filter, page, selection moves and errors via automation notifications | Implemented | P1 | M |  |
 | Accessibility | Contrast-corrected palette and high contrast | Theme-derived colors audited for WCAG; system colors in Windows high contrast | Implemented | P1 | M |  |
 | Accessibility | Keyboard-only operation | Every action has a key path; documented key map | Implemented | P1 | M |  |
-| Themes | Fluent, Office, Material, Bootstrap, Windows, Modern; light and dark | All grid colors come from theme tokens | Implemented | P1 | M |  |
+| Themes | Fluent, Material, Ribbon, Horizon, Glacier; light and dark | All grid colors come from theme tokens | Implemented | P1 | M |  |
 | Themes | Live theme switching | Palette cache invalidated and repaint on ThemeChanged | Implemented | P1 | S |  |
 | Enterprise | Fluent configuration API | GridBuilder<T> | Implemented | P2 | S |  |
 | Enterprise | Code generation from live state | C#, Designer, Fluent, JSON, XML and a complete exportable example (compiled in CI-style validation) | Implemented | P2 | M |  |

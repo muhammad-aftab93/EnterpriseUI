@@ -381,7 +381,7 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(c.Surface);
         var selected = SelectedPage;
         switch (_mode)
@@ -730,7 +730,7 @@ public class EnterprisePanoramaControl : EnterpriseControlBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(c.Surface);
         if (!string.IsNullOrEmpty(Model.HeaderTitle))
         {

@@ -120,7 +120,7 @@ public class EnterpriseSplitPanel : SplitContainer, IThemeableControl
         base.OnPaint(e);
         var g = e.Graphics;
         var c = _colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         var bar = SplitterRectangle;
         if (Panel1Collapsed || Panel2Collapsed) bar = Panel1Collapsed ? new Rectangle(0, 0, Horizontal ? SplitterWidth : Width, Horizontal ? Height : SplitterWidth) : bar;
         using (var brush = new SolidBrush(_hot || Capture ? Chrome.Blend(c.Header, c.Primary, 0.25) : c.Header)) g.FillRectangle(brush, bar);
@@ -533,7 +533,7 @@ public class EnterpriseCustomizableLayout : EnterpriseContainerBase
     {
         var g = e.Graphics;
         var c = Colors;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(c.Surface);
         g.TranslateTransform(AutoScrollPosition.X, AutoScrollPosition.Y);
         foreach (var item in _items.Where(i => i.Visible))

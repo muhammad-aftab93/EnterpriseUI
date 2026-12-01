@@ -41,7 +41,7 @@ public class EnterpriseClockControl : Control, IThemeableControl
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
 
         var surface = WinFormsColorHelper.ParseHexColor(_theme.GetToken(DesignTokens.Surface), Color.White);
         var text = WinFormsColorHelper.ParseHexColor(_theme.GetToken(DesignTokens.TextColor), Color.FromArgb(30, 35, 45));
@@ -211,7 +211,7 @@ public class EnterpriseRangeSelectorControl : Control, IThemeableControl
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
 
         var surface = WinFormsColorHelper.ParseHexColor(_theme.GetToken(DesignTokens.Surface), Color.White);
         var primary = WinFormsColorHelper.ParseHexColor(_theme.GetToken(DesignTokens.Primary), Color.FromArgb(0, 120, 212));
@@ -335,7 +335,7 @@ public class EnterpriseSlideRotatorPipsControl : Control, IThemeableControl
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
 
         var surface = WinFormsColorHelper.ParseHexColor(_theme.GetToken(DesignTokens.Surface), Color.White);
         var text = WinFormsColorHelper.ParseHexColor(_theme.GetToken(DesignTokens.TextColor), Color.FromArgb(30, 35, 45));
