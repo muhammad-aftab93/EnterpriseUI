@@ -16,7 +16,7 @@ Feature status (from the feature catalog):
 
 | Feature | Implementation | Status | Notes |
 |---|---|---|---|
-| Fluent, Material, Ribbon, Horizon, Glacier; light and dark | All grid colors come from theme tokens | Implemented |  |
+| Fluent, Material, Ribbon, Horizon, Glacier, Slate; light and dark | All grid colors come from theme tokens | Implemented |  |
 | Live theme switching | Palette cache invalidated and repaint on ThemeChanged | Implemented |  |
 
 ## Architecture notes

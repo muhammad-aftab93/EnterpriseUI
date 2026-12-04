@@ -53,7 +53,7 @@ builder.Services.AddSingleton(ThemeManager.Instance);
 
 var app = builder.Build();
 
-// Set default theme (Fluent, Material, Ribbon, Horizon, Glacier; light or dark)
+// Set default theme (Fluent, Material, Ribbon, Horizon, Glacier, Slate; light or dark)
 ThemeManager.Instance.ApplyTheme(BuiltInThemes.CreateFluent(ColorScheme.Light));
 
 app.Run();

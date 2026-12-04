@@ -412,7 +412,7 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
             if (item.Checked || hot || (_down == item && item.Enabled))
             {
                 var back = _down == item ? c.SelectionBack : item.Checked ? Chrome.Blend(c.Header, c.Primary, 0.25) : c.HoverBack;
-                Chrome.FillRounded(g, b, back, Chrome.CornerRadius);
+                Chrome.FillRounded(g, b, back, Chrome.Radius);
             }
 
             var fore = item.Enabled ? c.Text : c.Disabled;
@@ -434,7 +434,7 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
 
         if (_overflow.Count > 0)
         {
-            if (_hotOverflow) Chrome.FillRounded(g, _overflowBounds, c.HoverBack, Chrome.CornerRadius);
+            if (_hotOverflow) Chrome.FillRounded(g, _overflowBounds, c.HoverBack, Chrome.Radius);
             Chrome.DrawText(g, "»", Font, _overflowBounds, c.Text, ContentAlignment.MiddleCenter);
         }
     }

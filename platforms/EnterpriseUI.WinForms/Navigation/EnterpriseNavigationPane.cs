@@ -637,7 +637,7 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
         if (_showToggle)
         {
             var toggle = ToggleBounds;
-            if (_toggleHot) Chrome.FillRounded(g, toggle, c.HoverBack, Chrome.CornerRadius);
+            if (_toggleHot) Chrome.FillRounded(g, toggle, c.HoverBack, Chrome.Radius);
             using var pen = new Pen(c.Text, Math.Max(1.6f, S(1.6))) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             var cx = toggle.X + toggle.Width / 2;
             var cy = toggle.Y + toggle.Height / 2;
@@ -674,8 +674,8 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
         var selected = item == _selected || (_effectiveCompact && item.Children.Count > 0 && item.Descendants().Contains(_selected!));
         var hot = _hot?.Item == item;
         var rect = new Rectangle(S(4), bounds.Y + S(2), Width - S(9), bounds.Height - S(4));
-        if (selected) Chrome.FillRounded(g, rect, c.SelectionBack, Chrome.CornerRadius);
-        else if (hot && item.IsEnabled) Chrome.FillRounded(g, rect, c.HoverBack, Chrome.CornerRadius);
+        if (selected) Chrome.FillRounded(g, rect, c.SelectionBack, Chrome.Radius);
+        else if (hot && item.IsEnabled) Chrome.FillRounded(g, rect, c.HoverBack, Chrome.Radius);
         if (selected) Chrome.DrawSelectionBar(g, new Rectangle(rect.X, rect.Y, rect.Width, rect.Height), c, S(3));
         if (Focused && index == _focusIndex) Chrome.DrawFocusRing(g, rect, c);
 
@@ -973,8 +973,8 @@ public class EnterpriseCompactNavBar : EnterpriseControlBase
             var selected = item == SelectedItem;
             var hot = item == _hot;
             var rect = Rectangle.Inflate(bounds, -S(2), -S(4));
-            if (selected) Chrome.FillRounded(g, rect, c.SelectionBack, Chrome.CornerRadius);
-            else if (hot && item.IsEnabled) Chrome.FillRounded(g, rect, c.HoverBack, Chrome.CornerRadius);
+            if (selected) Chrome.FillRounded(g, rect, c.SelectionBack, Chrome.Radius);
+            else if (hot && item.IsEnabled) Chrome.FillRounded(g, rect, c.HoverBack, Chrome.Radius);
             if (selected)
             {
                 using var brush = new SolidBrush(c.Primary);
@@ -1012,7 +1012,7 @@ public class EnterpriseCompactNavBar : EnterpriseControlBase
 
         if (_overflow != Rectangle.Empty)
         {
-            if (_hotOverflow) Chrome.FillRounded(g, Rectangle.Inflate(_overflow, -S(2), -S(4)), c.HoverBack, Chrome.CornerRadius);
+            if (_hotOverflow) Chrome.FillRounded(g, Rectangle.Inflate(_overflow, -S(2), -S(4)), c.HoverBack, Chrome.Radius);
             Chrome.DrawText(g, Ellipsis, BoldFont, _overflow, c.Text, ContentAlignment.MiddleCenter);
         }
     }

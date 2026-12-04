@@ -410,10 +410,10 @@ public class EnterpriseDataEntryControl : EnterpriseScrollableControl
         else if (_model is { HasChanges: true }) Chrome.DrawText(g, "Unsaved changes", Font, new Rectangle(bar.X + S(16), bar.Y, Math.Max(0, _resetRect.X - bar.X - S(24)), bar.Height), Colors.Muted);
 
         var pending = _model?.HasChanges == true;
-        Chrome.FillRounded(g, _resetRect, Colors.Surface, Chrome.CornerRadius);
-        Chrome.DrawRoundedBorder(g, _resetRect, Colors.Border, Chrome.CornerRadius);
+        Chrome.FillRounded(g, _resetRect, Colors.Surface, Chrome.Radius);
+        Chrome.DrawRoundedBorder(g, _resetRect, Colors.Border, Chrome.Radius);
         Chrome.DrawText(g, ResetText, Font, _resetRect, pending ? Colors.Text : Colors.Muted, ContentAlignment.MiddleCenter);
-        Chrome.FillRounded(g, _applyRect, Colors.Primary, Chrome.CornerRadius);
+        Chrome.FillRounded(g, _applyRect, Colors.Primary, Chrome.Radius);
         Chrome.DrawText(g, ApplyText, BoldFont, _applyRect, Colors.PrimaryText, ContentAlignment.MiddleCenter);
     }
 

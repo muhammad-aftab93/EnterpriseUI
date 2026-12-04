@@ -105,8 +105,8 @@ internal sealed class CommandLinkButton : EnterpriseControlBase
         g.Clear(Parent?.BackColor ?? c.Surface);
         var face = new Rectangle(0, 0, Width, Height);
         var back = _pressed ? c.SelectionBack : IsHovered || Focused ? c.HoverBack : c.Surface;
-        Chrome.FillRounded(g, face, back, Chrome.CornerRadius);
-        Chrome.DrawRoundedBorder(g, face, Focused ? c.FocusRing : IsHovered ? c.Primary : c.Border, Chrome.CornerRadius, Focused ? 2f : 1f);
+        Chrome.FillRounded(g, face, back, Chrome.Radius);
+        Chrome.DrawRoundedBorder(g, face, Focused ? c.FocusRing : IsHovered ? c.Primary : c.Border, Chrome.Radius, Focused ? 2f : 1f);
         TextRenderer.DrawText(g, "➜", GlyphFonts.Get(12f), new Rectangle(S(8), 0, S(32), Height), c.Primary, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         var textX = S(48);
         var textWidth = Width - textX - S(10);

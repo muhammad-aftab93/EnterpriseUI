@@ -43,7 +43,7 @@ docs/
 2. **Platform-Agnostic Core**: Core logic, data querying, virtualization math, theming tokens, validation, accessibility, and AI copilots are completely decoupled from UI renderers.
 3. **Pluggable Renderers**: Thin platform adapters for Windows Forms, WPF, Blazor WebAssembly/Server, ASP.NET Core, and .NET MAUI.
 4. **Extreme Performance**: Expression Tree-based LINQ query engine (~3.5 ms over 100,000 items) and constant-memory 2D virtualization (~0.010 microseconds per viewport update).
-5. **Universal Theming**: 5 theme families (Fluent, Material, Ribbon, Horizon, Glacier) in light and dark plus High Contrast, with runtime hot-reloading and CSS variable emission.
+5. **Universal Theming**: 6 theme families (Fluent, Material, Ribbon, Horizon, Glacier, Slate) in light and dark plus High Contrast, with accent swatches, density presets, Windows light/dark and accent tracking, runtime hot-reloading and CSS variable emission.
 6. **Strict Enterprise Compliance**: WCAG 2.2 AA, Section 508, Role-Based Access Control (RBAC), and Ahead-of-Time (AOT) / Trimming readiness.
 
 ---

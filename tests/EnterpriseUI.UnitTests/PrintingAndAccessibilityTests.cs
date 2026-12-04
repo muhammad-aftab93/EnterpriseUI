@@ -272,6 +272,7 @@ public class GridAccessibilityTests
             yield return new object[] { BuiltInThemes.CreateRibbon(scheme) };
             yield return new object[] { BuiltInThemes.CreateHorizon(scheme) };
             yield return new object[] { BuiltInThemes.CreateGlacier(scheme) };
+            yield return new object[] { BuiltInThemes.CreateSlate(scheme) };
             yield return new object[] { BuiltInThemes.CreateDefault(scheme) };
         }
         yield return new object[] { BuiltInThemes.CreateHighContrast(true) };

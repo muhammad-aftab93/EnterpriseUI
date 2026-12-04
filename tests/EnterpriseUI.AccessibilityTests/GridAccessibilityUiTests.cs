@@ -583,6 +583,7 @@ public class ThemeDrivenColorTests
         yield return new object[] { BuiltInThemes.CreateMaterial(ColorScheme.Dark) };
         yield return new object[] { BuiltInThemes.CreateHorizon(ColorScheme.Dark) };
         yield return new object[] { BuiltInThemes.CreateGlacier(ColorScheme.Light) };
+        yield return new object[] { BuiltInThemes.CreateSlate(ColorScheme.Dark) };
         yield return new object[] { BuiltInThemes.CreateHighContrast(true) };
         yield return new object[] { BuiltInThemes.CreateHighContrast(false) };
     }

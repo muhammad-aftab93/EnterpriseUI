@@ -226,7 +226,7 @@ public enum EnterpriseSurfaceStyle
 public class EnterpriseSurfacePanel : EnterpriseContainerBase
 {
     private EnterpriseSurfaceStyle _surfaceStyle = EnterpriseSurfaceStyle.Outlined;
-    private int _cornerRadius = Chrome.CornerRadius;
+    private int _cornerRadius = Chrome.ThemeRadius;
     private int _shadowDepth = 3;
 
     public EnterpriseSurfacePanel()
@@ -242,8 +242,12 @@ public class EnterpriseSurfacePanel : EnterpriseContainerBase
         set { _surfaceStyle = value; PerformLayout(); Invalidate(); }
     }
 
-    [DefaultValue(Chrome.CornerRadius)]
-    public int CornerRadius { get => _cornerRadius; set { _cornerRadius = Math.Clamp(value, 0, 32); Invalidate(); } }
+    [Description("Radius of the rounded corners in logical pixels; follows the theme until set.")]
+    public int CornerRadius { get => _cornerRadius < 0 ? Chrome.RadiusLarge : _cornerRadius; set { _cornerRadius = Math.Clamp(value, 0, 32); Invalidate(); } }
+
+    private bool ShouldSerializeCornerRadius() => _cornerRadius >= 0;
+
+    private void ResetCornerRadius() { _cornerRadius = Chrome.ThemeRadius; Invalidate(); }
 
     /// <summary>Depth of the shadow of <see cref="EnterpriseSurfaceStyle.Raised"/> in logical pixels.</summary>
     [DefaultValue(3)]
@@ -271,7 +275,7 @@ public class EnterpriseSurfacePanel : EnterpriseContainerBase
         var c = Colors;
         Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? c.Surface);
-        var radius = S(_cornerRadius);
+        var radius = S(CornerRadius);
         var back = _surfaceStyle == EnterpriseSurfaceStyle.Filled ? c.Header : c.Surface;
         if (_surfaceStyle == EnterpriseSurfaceStyle.Raised)
         {
@@ -365,7 +369,7 @@ public class EnterpriseGroupPanel : EnterpriseContainerBase
         var c = Colors;
         Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? c.Surface);
-        var radius = S(Chrome.CornerRadius);
+        var radius = S(Chrome.Radius);
         var caption = CaptionHeight;
         var textWidth = string.IsNullOrEmpty(Text) ? 0 : Chrome.MeasureText(Text, Font) + S(10);
         switch (_groupStyle)

@@ -94,7 +94,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     private AutoSizeMode _autoSizeMode = AutoSizeMode.GrowOnly;
     private string? _badgeText;
     private int _badgeCount;
-    private int _cornerRadius = Chrome.CornerRadius;
+    private int _cornerRadius = Chrome.ThemeRadius;
     private Color _fillColor;
     private Color _borderColor;
     private Color _textColor;
@@ -318,14 +318,17 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         set { _badgeCount = Math.Max(0, value); BadgeChanged(); }
     }
 
-    /// <summary>Radius of the rounded corners in logical pixels.</summary>
-    [Category("Appearance"), Description("Radius of the rounded corners in logical pixels.")]
-    [DefaultValue(Chrome.CornerRadius)]
+    /// <summary>Radius of the rounded corners in logical pixels; follows the theme's border radius until set.</summary>
+    [Category("Appearance"), Description("Radius of the rounded corners in logical pixels; follows the theme until set.")]
     public int CornerRadius
     {
-        get => _cornerRadius;
+        get => _cornerRadius < 0 ? Chrome.Radius : _cornerRadius;
         set { _cornerRadius = Math.Max(0, value); Invalidate(); }
     }
+
+    private bool ShouldSerializeCornerRadius() => _cornerRadius >= 0;
+
+    private void ResetCornerRadius() { _cornerRadius = Chrome.ThemeRadius; Invalidate(); }
 
     /// <summary>Replaces the variant color of the face; the accent of the outline variant. Empty follows the theme. Ignored in Windows high contrast mode.</summary>
     [Category("Appearance"), Description("Replaces the variant color; empty follows the theme.")]
@@ -508,7 +511,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     protected Rectangle FaceBounds => Rectangle.Inflate(new Rectangle(0, 0, Width, Height), -S(2), -S(2));
 
     /// <summary>Corner radius in device pixels.</summary>
-    protected int ScaledRadius => S(_cornerRadius);
+    protected int ScaledRadius => S(CornerRadius);
 
     /// <summary>The accent of the outline variant and of unchecked toggles: <see cref="FillColor"/> or the theme primary color.</summary>
     protected Color AccentColor => CustomColor(_fillColor) ?? Colors.Primary;
@@ -753,6 +756,11 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         else if (outline)
         {
             back = Chrome.Blend(c.Surface, accent, 0.12 * HoverAmount + 0.14 * PressAmount);
+        }
+        else if (fill == c.Primary && !c.HighContrast)
+        {
+            back = Chrome.Blend(fill, c.PrimaryHover, HoverAmount);
+            back = Chrome.Blend(back, c.PrimaryActive, PressAmount);
         }
         else
         {

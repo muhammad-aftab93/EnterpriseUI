@@ -245,7 +245,7 @@ The QA Verification Center (`QaValidationDemoView`) acts as a quality gate:
 ## 15. Theming Demonstrations
 
 The Theming Module (`ThemingDemoView`) showcases EnterpriseUI's design token system:
-- **Live Theme Switching**: Fluent, Material, Ribbon, Horizon and Glacier (each Light/Dark) and High Contrast, listed from the theme manager.
+- **Live Theme Switching**: Fluent, Material, Ribbon, Horizon, Glacier and Slate (each Light/Dark) and High Contrast, listed from the theme manager.
 - **Design Tokens Explorer**: Live table displaying resolved values for Surface, Primary, Text, Borders, Radii, and Spacing tokens.
 
 ---

@@ -570,7 +570,7 @@ public class EnterpriseChatControl : EnterpriseControlBase
 
         if (!_stickToBottom && _scroll.Visible) PaintScrollDown(g, c, view);
         PaintComposer(g, c);
-        Chrome.DrawRoundedBorder(g, new Rectangle(0, 0, Width, Height), c.Border, Chrome.CornerRadius);
+        Chrome.DrawRoundedBorder(g, new Rectangle(0, 0, Width, Height), c.Border, Chrome.Radius);
     }
 
     private int FindFirst(int y)

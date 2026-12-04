@@ -16,7 +16,7 @@ EnterpriseUI.slnx
 ├── src/
 │   ├── EnterpriseUI.Core            # Foundational primitives, MVVM, events, licensing, telemetry
 │   ├── EnterpriseUI.Abstractions    # Core component contracts, lifecycle, theming, a11y interfaces
-│   ├── EnterpriseUI.Theming         # Tokens, Fluent, Material, Ribbon, Horizon, Glacier themes
+│   ├── EnterpriseUI.Theming         # Tokens, Fluent, Material, Ribbon, Horizon, Glacier, Slate themes
 │   ├── EnterpriseUI.Icons           # SVG & Font icon systems, Fluent & Material icon catalogs
 │   ├── EnterpriseUI.Data            # Expression tree query engine, remote data, virtualization
 │   ├── EnterpriseUI.Validation      # Async fluent validators, rules engine, data annotations
@@ -80,13 +80,16 @@ EnterpriseUI.slnx
 
 ## 3. Theming Engine & Design Tokens
 
-The theming engine supports 5 built-in design families with Light and Dark color schemes, plus High Contrast:
+The theming engine supports 6 built-in design families with Light and Dark color schemes, plus High Contrast:
 1. **Fluent (Default)**: Windows 11 aesthetics.
 2. **Material**: indigo accent, elevation and token structure.
 3. **Ribbon**: compact desktop-productivity look.
 4. **Horizon**: flat, soft blue-grey.
 5. **Glacier**: light-blue with defined borders.
-6. **HighContrast**: black and white accessibility themes.
+6. **Slate**: neutral graphite with a teal accent, a second accent and a tinted header.
+7. **HighContrast**: black and white accessibility themes.
+
+Any family takes an accent swatch (`ThemeManager.SetAccent`) and a density preset (`ThemeManager.SetDensity`); `WindowsThemeSync` follows the Windows light/dark mode and accent.
 
 ### Token Architecture
 - Defined in `EnterpriseUI.Theming.DesignTokens` (colors, surface, typography, layout metrics, elevations).

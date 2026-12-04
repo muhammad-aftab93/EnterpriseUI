@@ -13,6 +13,14 @@ public class ThemePlaygroundView : UserControl
     private readonly ThemeDesignerEngine _designer = new();
     private readonly DataGridView _tokens;
     private readonly ComboBox _themes;
+    private readonly ComboBox _accentChoice;
+    private readonly ComboBox _densityChoice;
+    private readonly ToolStrip _toolbar;
+    private ITheme _familyTheme;
+    private readonly ITheme _restoreTheme;
+    private readonly string? _restoreAccent;
+    private readonly ThemeDensity _restoreDensity;
+    private bool _composing;
     private readonly TextBox _source;
     private readonly TextBox _json;
     private readonly Label _status;
@@ -31,22 +39,40 @@ public class ThemePlaygroundView : UserControl
         _ = metadata;
         Dock = DockStyle.Fill;
         _originalTheme = ThemeManager.Instance.CurrentTheme;
+        _familyTheme = _restoreTheme = ThemeManager.Instance.BaseTheme;
+        _restoreAccent = ThemeManager.Instance.Accent;
+        _restoreDensity = ThemeManager.Instance.Density;
         _designer.LoadTheme(ThemeBuilder.Create("Playground").BasedOn(_originalTheme).Build());
-        var toolbar = new ToolStrip { Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden, CanOverflow = true };
+        var toolbar = _toolbar = new ToolStrip { Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden, CanOverflow = true, Padding = new Padding(6, 2, 6, 2) };
         _themes = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
         _themes.Items.AddRange(ThemeManager.Instance.AvailableThemes.Select(theme => (object)theme.Name).ToArray());
-        _themes.SelectedItem = _originalTheme.Name;
+        _themes.SelectedItem = _familyTheme.Name;
         _themes.SelectedIndexChanged += (_, _) =>
         {
+            if (_composing) return;
             if (_themes.SelectedItem is string name)
             {
-                var theme = ThemeManager.Instance.AvailableThemes.Single(theme => theme.Name == name);
-                _designer.LoadTheme(ThemeBuilder.Create("Playground").BasedOn(theme).Build());
-                LoadTokens(); ApplyPreview();
+                _familyTheme = ThemeManager.Instance.AvailableThemes.Single(theme => theme.Name == name);
+                ComposeTheme();
             }
         };
         toolbar.Items.Add(new ToolStripLabel("Theme"));
         toolbar.Items.Add(new ToolStripControlHost(_themes));
+        _accentChoice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110 };
+        _accentChoice.Items.Add("Theme default");
+        _accentChoice.Items.AddRange(ThemeAccents.Swatches.Select(swatch => (object)swatch.Name).ToArray());
+        _accentChoice.SelectedItem = ThemeManager.Instance.Accent != null && _accentChoice.Items.Contains(ThemeManager.Instance.Accent) ? ThemeManager.Instance.Accent : "Theme default";
+        _densityChoice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 100 };
+        _densityChoice.Items.AddRange(Enum.GetNames(typeof(ThemeDensity)));
+        _densityChoice.SelectedItem = ThemeManager.Instance.Density.ToString();
+        _accentChoice.SelectedIndexChanged += (_, _) => { if (!_composing) ComposeTheme(); };
+        _densityChoice.SelectedIndexChanged += (_, _) => { if (!_composing) ComposeTheme(); };
+        toolbar.Items.Add(new ToolStripSeparator());
+        toolbar.Items.Add(new ToolStripLabel("Accent"));
+        toolbar.Items.Add(new ToolStripControlHost(_accentChoice));
+        toolbar.Items.Add(new ToolStripLabel("Density"));
+        toolbar.Items.Add(new ToolStripControlHost(_densityChoice));
+        toolbar.Items.Add(new ToolStripSeparator());
         _density = Number(24, 64, DesignTokens.ControlHeight);
         _spacing = Number(0, 32, DesignTokens.ControlPaddingX);
         _fontSize = Number(8, 24, DesignTokens.FontSizeBase);
@@ -62,22 +88,32 @@ public class ThemePlaygroundView : UserControl
             toolbar.Items.Add(item);
         }
         Command("Color", PickColor); Command("Font", PickFont); Command("Import", ImportTheme); Command("Export", ExportTheme);
-        Command("Reset", () => { _designer.LoadTheme(ThemeBuilder.Create("Playground").BasedOn(_originalTheme).Build()); LoadTokens(); ApplyPreview(); });
+        Command("Reset", () =>
+        {
+            _familyTheme = ThemeManager.Instance.AvailableThemes.FirstOrDefault(theme => theme.Name == _originalTheme.Name) ?? _originalTheme;
+            _composing = true;
+            try { _themes.SelectedItem = _familyTheme.Name; _accentChoice.SelectedIndex = 0; _densityChoice.SelectedItem = nameof(ThemeDensity.Comfortable); }
+            finally { _composing = false; }
+            ComposeTheme();
+        });
         _tokens = new DataGridView
         {
             Dock = DockStyle.Fill, AutoGenerateColumns = false, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
             RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window,
+            EnableHeadersVisualStyles = false, BorderStyle = BorderStyle.None,
+            CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal, ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single
         };
         _tokens.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Token", ReadOnly = true, FillWeight = 42 });
         _tokens.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Value", FillWeight = 58 });
         _tokens.CellEndEdit += (_, _) => { if (!_loading) { _debounce?.Stop(); _debounce?.Start(); } };
         _tokens.DataError += (_, e) => { e.ThrowException = false; };
         _preview = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
-        var editors = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 70, WrapContents = true };
-        editors.Controls.Add(new TextBox { Text = "Customer", Width = 140 });
-        editors.Controls.Add(new CheckBox { Text = "Active", Checked = true, AutoSize = true });
-        editors.Controls.Add(new Button { Text = "Save", Width = 80, ForeColor = SystemColors.ControlText });
+        var editors = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 76, WrapContents = true };
+        editors.Controls.Add(new EnterpriseTextBoxControl { Text = "Customer", Width = 170 });
+        editors.Controls.Add(new EnterpriseCheckControl { Text = "Active", Checked = true, Width = 90 });
+        editors.Controls.Add(new EnterpriseButtonControl { Text = "Save", Width = 90 });
+        editors.Controls.Add(new EnterpriseButtonControl { Text = "Cancel", Variant = EnterpriseButtonVariant.Outline, Width = 90 });
         _grid.Dock = DockStyle.Fill;
         _grid.ShowGroupPanel = false;
         _grid.ShowSearchPanel = false;
@@ -151,9 +187,22 @@ public class ThemePlaygroundView : UserControl
         catch (Exception exception) { _status.Text = exception.Message; return false; }
     }
 
+    private void ComposeTheme()
+    {
+        ITheme theme = _familyTheme;
+        if (Enum.TryParse<ThemeDensity>(_densityChoice.Text, out var density) && density != ThemeDensity.Comfortable) theme = ThemeAccents.Apply(theme, density);
+        if (_accentChoice.SelectedIndex > 0) theme = ThemeAccents.Apply(theme, _accentChoice.Text);
+        _designer.LoadTheme(ThemeBuilder.Create("Playground").BasedOn(theme).Build());
+        LoadTokens();
+        ApplyPreview();
+    }
+
     private void ApplyPreview()
     {
         var theme = _designer.ActiveTheme;
+        // Accent and density are part of the playground tokens; global overrides would hide the edits.
+        ThemeManager.Instance.SetAccent(null);
+        ThemeManager.Instance.SetDensity(ThemeDensity.Comfortable);
         ThemeManager.Instance.ApplyTheme(theme);
         var palette = GridPalette.FromTheme(theme);
         _preview.BackColor = ColorTranslator.FromHtml(palette.Surface);
@@ -170,14 +219,63 @@ public class ThemePlaygroundView : UserControl
                 {
                     input.Font = _previewFont;
                     input.Height = (int)_density.Value;
-                    if (input is Button button) { button.UseVisualStyleBackColor = true; button.ForeColor = SystemColors.ControlText; }
-                    else { input.BackColor = _preview.BackColor; input.ForeColor = _preview.ForeColor; }
                 }
+        StyleChrome(palette);
         previousFont?.Dispose();
         var export = _designer.Export();
         _source.Text = export.CSharpBuilderCode;
         _json.Text = export.DocumentJson;
         _status.Text = $"{theme.Name} | {theme.DesignTokens.Count} tokens | {theme.Scheme}";
+    }
+
+    /// <summary>Paints the native chrome of the view (toolbar, token table, code boxes) with the playground theme.</summary>
+    private void StyleChrome(GridPalette palette)
+    {
+        static Color C(string hex) => ColorTranslator.FromHtml(hex);
+        var surface = C(palette.Surface);
+        var text = C(palette.Text);
+        var header = C(palette.Header);
+        BackColor = C(_designer.ActiveTheme.GetToken(DesignTokens.Background, palette.Alt));
+
+        _toolbar.Renderer = new EnterpriseMenuRenderer(ControlColors.FromTheme(_designer.ActiveTheme));
+        _toolbar.BackColor = header;
+        _toolbar.ForeColor = text;
+        foreach (var combo in new[] { _themes, _accentChoice, _densityChoice })
+        {
+            combo.FlatStyle = FlatStyle.Flat;
+            combo.BackColor = surface;
+            combo.ForeColor = text;
+        }
+        foreach (var input in new[] { _density, _spacing, _fontSize })
+        {
+            input.BackColor = surface;
+            input.ForeColor = text;
+        }
+
+        _tokens.BackgroundColor = surface;
+        _tokens.GridColor = C(palette.Border);
+        _tokens.DefaultCellStyle.BackColor = surface;
+        _tokens.DefaultCellStyle.ForeColor = text;
+        _tokens.DefaultCellStyle.SelectionBackColor = C(palette.SelectionBack);
+        _tokens.DefaultCellStyle.SelectionForeColor = C(palette.SelectionText);
+        _tokens.AlternatingRowsDefaultCellStyle.BackColor = C(palette.Alt);
+        _tokens.AlternatingRowsDefaultCellStyle.ForeColor = text;
+        _tokens.AlternatingRowsDefaultCellStyle.SelectionBackColor = C(palette.SelectionBack);
+        _tokens.AlternatingRowsDefaultCellStyle.SelectionForeColor = C(palette.SelectionText);
+        _tokens.ColumnHeadersDefaultCellStyle.BackColor = header;
+        _tokens.ColumnHeadersDefaultCellStyle.ForeColor = text;
+        _tokens.ColumnHeadersDefaultCellStyle.SelectionBackColor = header;
+        _tokens.ColumnHeadersDefaultCellStyle.SelectionForeColor = text;
+        _tokens.RowTemplate.Height = Math.Max(22, (int)_density.Value - 6);
+        _tokens.ColumnHeadersHeight = Math.Max(26, (int)_density.Value);
+
+        foreach (var box in new[] { _source, _json })
+        {
+            box.BackColor = surface;
+            box.ForeColor = text;
+        }
+        _status.BackColor = header;
+        _status.ForeColor = text;
     }
 
     private void PickColor()
@@ -218,7 +316,16 @@ public class ThemePlaygroundView : UserControl
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _debounce?.Dispose(); _previewFont?.Dispose(); }
+        if (disposing)
+        {
+            _debounce?.Dispose(); _previewFont?.Dispose();
+            // Leaving the playground restores the theme, accent and density that were active when it opened.
+            var manager = ThemeManager.Instance;
+            manager.ApplyTheme(_restoreTheme);
+            manager.UnregisterTheme("Playground");
+            manager.SetAccent(_restoreAccent);
+            manager.SetDensity(_restoreDensity);
+        }
         base.Dispose(disposing);
     }
 
@@ -250,13 +357,30 @@ public class ThemePlaygroundView : UserControl
         {
             _themes.SelectedItem = name;
             await _grid.RefreshDataAsync();
-            var input = _preview.Controls.OfType<FlowLayoutPanel>().Single().Controls.OfType<TextBox>().Single();
+            var input = _preview.Controls.OfType<FlowLayoutPanel>().Single().Controls.OfType<EnterpriseTextBoxControl>().Single();
             if (input.BackColor == input.ForeColor || _grid.TotalRecordCount != 3)
                 throw new InvalidOperationException($"Unreadable or empty preview: {name}.");
             using var image = new Bitmap(Width, Height);
             DrawToBitmap(image, ClientRectangle);
-            if (name is "Ribbon-Dark" or "HighContrast-Black")
+            if (name is "Ribbon-Dark" or "HighContrast-Black" or "Slate-Light")
                 image.Save(Path.Combine(directory, $"theme-playground-{name}.png"), System.Drawing.Imaging.ImageFormat.Png);
+        }
+
+        // Accent and density: the tokens carry them, the global overrides stay off and the preview follows.
+        _themes.SelectedItem = "Slate-Dark";
+        _accentChoice.SelectedItem = "Pink";
+        _densityChoice.SelectedItem = nameof(ThemeDensity.Compact);
+        var expected = ThemeAccents.Apply(ThemeAccents.Apply(_familyTheme, ThemeDensity.Compact), "Pink");
+        if (_designer.ActiveTheme.GetToken(DesignTokens.Primary) != expected.GetToken(DesignTokens.Primary)
+            || ThemeManager.Instance.CurrentTheme.GetToken(DesignTokens.Primary) != expected.GetToken(DesignTokens.Primary)
+            || ThemeManager.Instance.Accent != null)
+            throw new InvalidOperationException("The accent must reach the active theme through the tokens only.");
+        if (_grid.ItemHeight != EnterpriseThemeEngine.GetControlHeight(expected))
+            throw new InvalidOperationException("Density must update the preview row height.");
+        using (var image = new Bitmap(Width, Height))
+        {
+            DrawToBitmap(image, ClientRectangle);
+            image.Save(Path.Combine(directory, "theme-playground-Slate-Dark-Pink-Compact.png"), System.Drawing.Imaging.ImageFormat.Png);
         }
     }
 }

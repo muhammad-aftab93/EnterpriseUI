@@ -244,8 +244,8 @@ internal sealed class TimeSelectorPanel : EnterpriseControlBase
                 var allowed = _isAllowed(Compose(column.Part, column.Items[row].Value));
                 var isSelected = row == selected;
                 var hot = _hot.X == i && _hot.Y == row && allowed;
-                if (isSelected) Chrome.FillRounded(g, cell, Colors.Primary, Chrome.CornerRadius);
-                else if (hot) Chrome.FillRounded(g, cell, Colors.HoverBack, Chrome.CornerRadius);
+                if (isSelected) Chrome.FillRounded(g, cell, Colors.Primary, Chrome.Radius);
+                else if (hot) Chrome.FillRounded(g, cell, Colors.HoverBack, Chrome.Radius);
                 var color = isSelected ? Colors.PrimaryText : allowed ? Colors.Text : Colors.Disabled;
                 Chrome.DrawText(g, column.Items[row].Label, Font, cell, color, ContentAlignment.MiddleCenter);
                 if (i == _active && Focused && isSelected) Chrome.DrawFocusRing(g, cell, Colors);
@@ -263,7 +263,7 @@ internal sealed class TimeSelectorPanel : EnterpriseControlBase
 
     private void DrawFooterButton(Graphics g, Rectangle rect, string text, bool hot)
     {
-        if (hot) Chrome.FillRounded(g, rect, Colors.HoverBack, Chrome.CornerRadius);
+        if (hot) Chrome.FillRounded(g, rect, Colors.HoverBack, Chrome.Radius);
         Chrome.DrawText(g, text, Font, rect, Colors.Primary, ContentAlignment.MiddleCenter);
     }
 }
@@ -425,8 +425,8 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
         g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
 
         var culture = CultureInfo.CurrentCulture;
-        if (_hotChrome == 1) Chrome.FillRounded(g, PreviousRect, Colors.HoverBack, Chrome.CornerRadius);
-        if (_hotChrome == 2) Chrome.FillRounded(g, NextRect, Colors.HoverBack, Chrome.CornerRadius);
+        if (_hotChrome == 1) Chrome.FillRounded(g, PreviousRect, Colors.HoverBack, Chrome.Radius);
+        if (_hotChrome == 2) Chrome.FillRounded(g, NextRect, Colors.HoverBack, Chrome.Radius);
         Chrome.DrawChevron(g, PreviousRect, ChevronDirection.Left, Colors.Text);
         Chrome.DrawChevron(g, NextRect, ChevronDirection.Right, Colors.Text);
         var title = _view.ToString("MMMM yyyy", culture);
@@ -450,12 +450,12 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
             var allowed = _isAllowed(date);
             var inMonth = date.Month == _view.Month;
             var isSelected = selected == date;
-            if (isSelected) Chrome.FillRounded(g, rect, Colors.Primary, Chrome.CornerRadius);
-            else if (_hot == i && allowed) Chrome.FillRounded(g, rect, Colors.HoverBack, Chrome.CornerRadius);
+            if (isSelected) Chrome.FillRounded(g, rect, Colors.Primary, Chrome.Radius);
+            else if (_hot == i && allowed) Chrome.FillRounded(g, rect, Colors.HoverBack, Chrome.Radius);
             if (date == today && !isSelected)
             {
                 using var ring = new Pen(Colors.Primary, 1.5f);
-                using var path = Chrome.RoundedRect(rect, Chrome.CornerRadius);
+                using var path = Chrome.RoundedRect(rect, Chrome.Radius);
                 g.DrawPath(ring, path);
             }
 
@@ -466,7 +466,7 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
 
         var footerTop = Height - FooterHeight;
         g.DrawLine(borderPen, 1, footerTop, Width - 2, footerTop);
-        if (_hotChrome == 3) Chrome.FillRounded(g, TodayRect, Colors.HoverBack, Chrome.CornerRadius);
+        if (_hotChrome == 3) Chrome.FillRounded(g, TodayRect, Colors.HoverBack, Chrome.Radius);
         Chrome.DrawText(g, "Today", Font, TodayRect, Colors.Primary, ContentAlignment.MiddleCenter);
     }
 }

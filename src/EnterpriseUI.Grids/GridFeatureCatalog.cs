@@ -172,7 +172,7 @@ public static class GridFeatureCatalog
         I("Accessibility", "Keyboard-only operation", "Every action has a key path; documented key map", 1, "M", "grid-accessibility", "Accessibility", A11y),
 
         // ---- Themes
-        I("Themes", "Fluent, Material, Ribbon, Horizon, Glacier; light and dark", "All grid colors come from theme tokens", 1, "M", "grid-theming", "Theming", A11y + "; UnitTests/ThemingTests"),
+        I("Themes", "Fluent, Material, Ribbon, Horizon, Glacier, Slate; light and dark", "All grid colors come from theme tokens", 1, "M", "grid-theming", "Theming", A11y + "; UnitTests/ThemingTests"),
         I("Themes", "Live theme switching", "Palette cache invalidated and repaint on ThemeChanged", 1, "S", "grid-theming", "Theming", Ui),
 
         // ---- Enterprise and tooling

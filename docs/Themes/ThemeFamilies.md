@@ -13,6 +13,7 @@ Themes are immutable token dictionaries (`Theme`, `DesignTokens`) produced by `B
 | Ribbon | `Ribbon` | `Ribbon-Light`, `Ribbon-Dark` | Square, compact, deep blue `#2b579a` on grey canvas | 24 | 0 | 12 |
 | Horizon | `Horizon` | `Horizon-Light`, `Horizon-Dark` | Flat, soft blue-grey, blue `#1e88e5` | 28 | 3 | 12 |
 | Glacier | `Glacier` | `Glacier-Light`, `Glacier-Dark` | Light blue, defined borders, blue-tinted shadows | 26 | 4 | 12 |
+| Slate | `Slate` | `Slate-Light`, `Slate-Dark` | Neutral graphite, teal `#0f766e` with violet second accent, tinted header | 30 | 6 | 13 |
 | High contrast | `HighContrast` | `HighContrast-Black`, `HighContrast-White` | Square, no shadows, system-style contrast | 36 | 0 | 15 |
 
 ## Mapping strategy
@@ -24,34 +25,59 @@ Themes are immutable token dictionaries (`Theme`, `DesignTokens`) produced by `B
 
 ## Naming conventions
 
-- Family names are single neutral words: `Fluent`, `Material`, `Ribbon`, `Horizon`, `Glacier`.
+- Family names are single neutral words: `Fluent`, `Material`, `Ribbon`, `Horizon`, `Glacier`, `Slate`.
 - Theme names are `<Family>-Light` and `<Family>-Dark`; high contrast uses `-Black` and `-White`.
 - CSS variable scope is the lowercase theme name (`:root[data-theme="ribbon-dark"]`).
 
+## Accents, density and state tokens
+
+The public documentation of commercial WinForms suites shows a common pattern: a small set of design families, each with swappable accent palettes, a compact mode, light/dark following Windows, and semantic state colors that are derived from the palette instead of authored per control. EnterpriseUI applies that pattern with its own palettes; no third-party assets or color values were copied.
+
+| Capability | API | Notes |
+|---|---|---|
+| Accent swatches | `ThemeAccents.Swatches`, `ThemeManager.SetAccent`, `ThemeBuilder.WithAccent` | Swatch name or `#rrggbb`; replaces primary, hover, active and text; kept at 3.6:1 against the surface; ignored by high contrast |
+| Density | `ThemeDensity`, `ThemeManager.SetDensity`, `ThemeBuilder.WithDensity` | Scales control height, padding and base font; family radius and colors stay |
+| Second accent | `accent-secondary` token, `ThemeBuilder.WithSecondaryAccent` | Optional; Slate defines it |
+| State overrides | `header-back`, `hover-back`, `selection-back`, `focus-ring` tokens | Optional; selection text and focus ring are still contrast-corrected |
+| Windows light/dark and accent | `WindowsThemeSync.Enable` | Registry values `AppsUseLightTheme` and `AccentColor`; updates on `UserPreferenceChanged` |
+| Theme-driven corners | `Chrome.Radius`, `Chrome.RadiusLarge` | Square families paint square controls |
+
+`ThemeManager.CurrentTheme` is the base theme plus accent and density; `BaseTheme` is the registered theme. `SetColorScheme` and `ApplyTheme` keep the accent and density.
+
+## Controls fixed in this pass
+
+- Controls painted a fixed 4 px corner whatever the theme, so Ribbon and High Contrast were not square. All paint code now reads the theme radius.
+- `EnterpriseThemeEngine.GetColor` returned the fallback for `rgba()` tokens (the Fluent borders) and read `#rrggbbaa` as `#aarrggbb`; charts, scheduler, gauges, map and other token readers now get the real border colors. `WinFormsColorHelper.ParseHexColor` had the same gap.
+- Primary buttons derived hover and pressed by blending white or black and ignored `primary-hover` and `primary-active`.
+- The theme playground previewed native controls that did not follow the theme; it now previews EnterpriseUI controls.
+
 ## Files modified
 
-- Theme model: `src/EnterpriseUI.Abstractions/Theming/IThemeContracts.cs`, `src/EnterpriseUI.Theming/Themes/BuiltInThemes.cs`, `src/EnterpriseUI.Theming/ThemeManager.cs`, `src/EnterpriseUI.Theming/Packaging/README.md`
-- Grid text: `src/EnterpriseUI.Grids/GridAccessibility.cs`, `src/EnterpriseUI.Grids/GridFeatureCatalog.cs`
-- Demo: `samples/EnterpriseUI.WinFormsDemo/Infrastructure/DemoMetadataRegistry.cs`, `Modules/QaValidationDemoView.cs`, `Modules/ThemePlaygroundView.cs`
-- Tests: `ThemingTests.cs`, `DataGridAndThemesTests.cs`, `PrintingAndAccessibilityTests.cs`, `GridAccessibilityUiTests.cs`
+- Theme model: `src/EnterpriseUI.Abstractions/Theming/IThemeContracts.cs`, `src/EnterpriseUI.Theming/Themes/BuiltInThemes.cs`, `src/EnterpriseUI.Theming/ThemeManager.cs`, `src/EnterpriseUI.Theming/ThemeAccents.cs`, `src/EnterpriseUI.Theming/DesignTokens.cs`, `src/EnterpriseUI.Theming/Packaging/README.md`
+- Grid text and palette: `src/EnterpriseUI.Grids/GridAccessibility.cs`, `src/EnterpriseUI.Grids/GridFeatureCatalog.cs`
+- WinForms: `Chrome.cs`, `EnterpriseThemeEngine.cs`, `WindowsThemeSync.cs`, `EnterpriseFormControls.cs`, `Interactivity/EnterpriseButtonBase.cs`, `Layout/EnterprisePanels.cs` and the controls that paint corners
+- Demo: `samples/EnterpriseUI.WinFormsDemo/MainForm.cs`, `Infrastructure/DemoMetadataRegistry.cs`, `Infrastructure/ThemeVerification.cs`, `Modules/QaValidationDemoView.cs`, `Modules/ThemePlaygroundView.cs`
+- Tests: `ThemingTests.cs`, `ThemeAccentAndDensityTests.cs`, `ThemeTokenBridgeTests.cs`, `DataGridAndThemesTests.cs`, `PrintingAndAccessibilityTests.cs`, `GridAccessibilityUiTests.cs`
 - Docs: this file, `README.md`, `ARCHITECTURE.md`, and the theme lists in the Getting Started, Introduction, Grid, Designers, Samples and Themes guides
-- TestDataGrid: `TestDataGrid/Form1.cs` (startup theme `Ribbon-Dark`)
+- TestDataGrid: `Form1.cs` (startup theme `Ribbon-Dark`), `MainForm.cs` (accent, density and Windows items in the theme menu), `Views/SchoolUi.cs`, `Views/SettingsView.cs`, `Models/SchoolData.cs` (saved accent, density and Windows tracking), `Verification/SchoolVerification.cs`
 - Removed: the legacy families `Bootstrap`, `Office`, `Modern`, `Windows`, `Studio`, `ModernOffice`, `CompactBusiness`, and two button comparison documents.
 
 ## Controls affected
 
-All controls take colors, fonts, radius and density from tokens, so every control in the WinForms platform changes with the theme: buttons, text boxes, combo boxes, lists, trees, tabs, menus, toolbars, data grid, group containers, panels, dialogs, status bars, progress indicators, navigation and custom controls. The WinForms demo and TestDataGrid list themes from `ThemeManager.AvailableThemes`, so they show the new set without further change. Saved settings that name a removed theme fall back to the default (`MainForm` checks the name before applying).
+All controls take colors and corner radius from tokens, so every control in the WinForms platform changes with the theme: buttons, text boxes, combo boxes, lists, trees, tabs, menus, toolbars, data grid, group containers, panels, dialogs, status bars, progress indicators, navigation and custom controls. The WinForms demo and TestDataGrid list themes from `ThemeManager.AvailableThemes`, so they show the new set without further change. Saved settings that name a removed theme fall back to the default (`MainForm` checks the name before applying).
 
 ## Validation performed
 
-- Solution build: 0 errors.
-- Unit tests: 384 passed. Accessibility theme tests: 9 passed (contrast checks for every family and variant through `GridAccessibility`).
-- Demo `--verify-themes`: JSON and generated-C# round trip passed for all 12 themes; playground screenshots saved to `artifacts/theme-verification`.
-- TestDataGrid builds against the new themes.
+- Solution build (`net8.0`, `net8.0-windows`, `net48`): 0 errors.
+- Unit tests: 516 passed, including every swatch on every family and variant through `GridAccessibility.Audit`. Accessibility tests: 39 passed. Integration tests: 12 passed.
+- UI automation tests: 212 pass when the test host stays up; the host itself crashes intermittently on the unmodified repository too (an unhandled exception inside a WinForms callback), so a full run is not a stable signal.
+- Demo `--verify-themes`: JSON and generated-C# round trip passed for all 14 themes; 14 themes x 10 swatches keep the WCAG contrast checks; playground screenshots (including Slate with a Pink accent and Compact density) saved to `artifacts/theme-verification`.
+- TestDataGrid: `--verify-school` 130 checks (including accent and density persistence) and `--verify-grid` 49 checks passed.
 
 ## Known limitations
 
 - Themes are token sets. Gradient fills, glyph sets, per-state bevels and exact easing curves are not tokens and are not reproduced.
 - Palettes and metrics are authored from each family's public design language; they were not measured against any third-party control suite, so pixel-level parity is not claimed or verified.
 - DPI scaling (100% to 250%), Windows 10 versus 11 rendering and per-control state screenshots were not run in this pass and need a manual review on those configurations.
-- `Glacier` and `Horizon` dark variants are derived, not based on an existing reference.
+- `Glacier`, `Horizon` and `Slate` dark variants are derived, not based on an existing reference.(TestDataGrid scales every grid) 
+- Controls still use fixed sizes for most inputs; `control-height` and density reach the data grid row height and the demo previews, not every control.

@@ -20,12 +20,21 @@ public static class DesignTokens
     public const string Danger = "danger";
     public const string Info = "info";
 
+    /// <summary>Second brand color for charts, badges and highlights; optional.</summary>
+    public const string AccentSecondary = "accent-secondary";
+
     // Surface & Background
     public const string Background = "background";
     public const string Surface = "surface";
     public const string SurfaceAlt = "surface-alt";
     public const string BorderColor = "border-color";
     public const string BorderColorHover = "border-color-hover";
+
+    // Optional state colors; when absent, controls derive them from primary and surface.
+    public const string HeaderBack = "header-back";
+    public const string HoverBack = "hover-back";
+    public const string SelectionBack = "selection-back";
+    public const string FocusRing = "focus-ring";
 
     // Typography
     public const string FontFamily = "font-family";
@@ -42,6 +51,7 @@ public static class DesignTokens
     public const string ControlHeight = "control-height";
     public const string ControlPaddingX = "control-padding-x";
     public const string ControlPaddingY = "control-padding-y";
+    public const string Density = "density";
 
     // Elevation & Shadows
     public const string ShadowSm = "shadow-sm";

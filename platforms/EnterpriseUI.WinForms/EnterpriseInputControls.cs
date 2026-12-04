@@ -121,10 +121,10 @@ public class EnterpriseInputControl : EnterpriseControlBase
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var rect = new Rectangle(0, 0, Width, Height);
         var back = _text.ReadOnly || !Enabled ? Chrome.Blend(Colors.Surface, Colors.Header, 0.5) : Colors.Surface;
-        Chrome.FillRounded(g, rect, back, Chrome.CornerRadius);
+        Chrome.FillRounded(g, rect, back, Chrome.Radius);
         var focused = _text.Focused;
         var border = _hasError ? Colors.Danger : focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border;
-        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
+        Chrome.DrawRoundedBorder(g, rect, border, Chrome.Radius, focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
     }
 }
 
@@ -266,9 +266,9 @@ public class EnterpriseDropDownControl : EnterpriseControlBase
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var rect = new Rectangle(0, 0, Width, Height);
-        Chrome.FillRounded(g, rect, Enabled ? Colors.Surface : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.CornerRadius);
+        Chrome.FillRounded(g, rect, Enabled ? Colors.Surface : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.Radius);
         var border = _hasError ? Colors.Danger : Focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border;
-        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, Focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
+        Chrome.DrawRoundedBorder(g, rect, border, Chrome.Radius, Focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
 
         var text = SelectedItem;
         Chrome.DrawText(g, text ?? PlaceholderText, Font, new Rectangle(S(10), 0, Math.Max(0, Width - S(40)), Height), text is null || !Enabled ? Colors.Muted : Colors.Text);

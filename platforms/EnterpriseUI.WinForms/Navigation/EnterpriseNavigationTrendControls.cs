@@ -258,7 +258,7 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
         var c = Colors;
         Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? c.Surface);
-        if (ShowFrame) Chrome.DrawFrame(g, new Rectangle(0, 0, Width, Height), c, Focused, IsHovered, Chrome.CornerRadius, Enabled);
+        if (ShowFrame) Chrome.DrawFrame(g, new Rectangle(0, 0, Width, Height), c, Focused, IsHovered, Chrome.Radius, Enabled);
         else g.Clear(c.Surface);
 
         var sepWidth = S(18);
@@ -280,7 +280,7 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
     private void DrawSegment(Graphics g, Rectangle bounds, string text, bool hot, bool current, bool focused)
     {
         var c = Colors;
-        if (hot && Enabled) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.CornerRadius);
+        if (hot && Enabled) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.Radius);
         if (focused) Chrome.DrawFocusRing(g, bounds, c);
         Chrome.DrawText(g, text, current ? BoldFont : Font, bounds, !Enabled ? c.Disabled : current ? c.Text : hot ? c.Primary : c.Muted, ContentAlignment.MiddleCenter);
     }
@@ -401,7 +401,7 @@ public class EnterpriseSparklineControl : EnterpriseControlBase
         if (ShowFrame)
         {
             g.Clear(Parent?.BackColor ?? c.Surface);
-            Chrome.DrawFrame(g, new Rectangle(0, 0, Width, Height), c, false, IsHovered, Chrome.CornerRadius, Enabled);
+            Chrome.DrawFrame(g, new Rectangle(0, 0, Width, Height), c, false, IsHovered, Chrome.Radius, Enabled);
         }
 
         var values = Model.Values;
@@ -785,7 +785,7 @@ public class EnterpriseBindingNavigatorControl : EnterpriseControlBase
             var enabled = IsEnabledAction(pair.Key);
             var rect = pair.Value;
             if (enabled && (_hot == pair.Key || _pressed == pair.Key))
-                Chrome.FillRounded(g, rect, _pressed == pair.Key ? c.SelectionBack : c.HoverBack, Chrome.CornerRadius);
+                Chrome.FillRounded(g, rect, _pressed == pair.Key ? c.SelectionBack : c.HoverBack, Chrome.Radius);
             DrawGlyph(g, pair.Key, rect, !enabled ? c.Disabled : pair.Key == Action.Delete ? c.Danger : c.Text);
         }
 

@@ -406,7 +406,7 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
     {
         var state = g.Save();
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        using (var clip = Chrome.RoundedRect(bounds, Chrome.CornerRadius + 2))
+        using (var clip = Chrome.RoundedRect(bounds, Chrome.Radius + 2))
         {
             g.SetClip(clip);
             if (attributes == null) g.DrawImage(bmp, bounds);
@@ -417,7 +417,7 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
         if (selected)
         {
             using var ring = new Pen(Focused ? Colors.FocusRing : Colors.Primary, Focused ? 3f : 2f);
-            using var path = Chrome.RoundedRect(Rectangle.Inflate(bounds, 1, 1), Chrome.CornerRadius + 2);
+            using var path = Chrome.RoundedRect(Rectangle.Inflate(bounds, 1, 1), Chrome.Radius + 2);
             g.DrawPath(ring, path);
         }
     }

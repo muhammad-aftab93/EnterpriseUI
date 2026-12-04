@@ -35,16 +35,17 @@ internal static class FormChrome
     public static void PaintFace(Graphics g, Rectangle rect, ControlColors colors, Color fill, bool outline, bool hovered, bool pressed, bool focused, bool enabled)
     {
         var face = fill;
+        var themed = fill == colors.Primary && !outline && !colors.HighContrast;
         if (!enabled) face = Chrome.Blend(colors.Surface, colors.Border, 0.35);
-        else if (pressed) face = Chrome.Blend(fill, Color.Black, 0.18);
-        else if (hovered) face = outline ? Chrome.Blend(colors.Surface, fill == colors.Surface ? colors.Primary : fill, 0.12) : Chrome.Blend(fill, Color.White, 0.14);
+        else if (pressed) face = themed ? colors.PrimaryActive : Chrome.Blend(fill, Color.Black, 0.18);
+        else if (hovered) face = outline ? Chrome.Blend(colors.Surface, fill == colors.Surface ? colors.Primary : fill, 0.12) : themed ? colors.PrimaryHover : Chrome.Blend(fill, Color.White, 0.14);
 
-        Chrome.FillRounded(g, rect, face, Chrome.CornerRadius);
+        Chrome.FillRounded(g, rect, face, Chrome.Radius);
         var border = !enabled ? colors.Border : outline ? colors.Primary : face;
-        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, outline ? 1.5f : 1f);
+        Chrome.DrawRoundedBorder(g, rect, border, Chrome.Radius, outline ? 1.5f : 1f);
         if (focused)
         {
-            using var path = Chrome.RoundedRect(Rectangle.Inflate(rect, -3, -3), Math.Max(1, Chrome.CornerRadius - 1));
+            using var path = Chrome.RoundedRect(Rectangle.Inflate(rect, -3, -3), Math.Max(1, Chrome.Radius - 1));
             using var pen = new Pen(outline ? colors.FocusRing : Color.FromArgb(200, TextOn(face)), 1.25f) { DashStyle = DashStyle.Dot };
             g.DrawPath(pen, path);
         }
@@ -189,10 +190,10 @@ public class EnterpriseTextBoxControl : EnterpriseControlBase
         Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var rect = new Rectangle(0, 0, Width, Height);
-        Chrome.FillRounded(g, rect, Enabled ? Colors.Surface : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.CornerRadius);
+        Chrome.FillRounded(g, rect, Enabled ? Colors.Surface : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.Radius);
         var focused = _inner.Focused;
         var border = _hasError ? Colors.Danger : focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border;
-        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
+        Chrome.DrawRoundedBorder(g, rect, border, Chrome.Radius, focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
 
         if (PrefixGlyph.Length > 0)
         {
@@ -375,10 +376,10 @@ public class EnterpriseButtonTextBoxControl : EnterpriseControlBase
         Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var rect = new Rectangle(0, 0, Width, Height);
-        Chrome.FillRounded(g, rect, Enabled ? Colors.Surface : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.CornerRadius);
+        Chrome.FillRounded(g, rect, Enabled ? Colors.Surface : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.Radius);
 
         var state = g.Save();
-        using (var clip = Chrome.RoundedRect(Rectangle.Inflate(rect, -1, -1), Chrome.CornerRadius - 1)) g.SetClip(clip);
+        using (var clip = Chrome.RoundedRect(Rectangle.Inflate(rect, -1, -1), Chrome.Radius - 1)) g.SetClip(clip);
         if (LeftWidth > 0)
         {
             using var back = new SolidBrush(Chrome.Blend(Colors.Surface, Colors.Primary, _hotButton == 1 || _downButton == 1 ? 0.22 : 0.1));
@@ -396,7 +397,7 @@ public class EnterpriseButtonTextBoxControl : EnterpriseControlBase
 
         g.Restore(state);
         var focused = _inner.Focused;
-        Chrome.DrawRoundedBorder(g, rect, focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border, Chrome.CornerRadius, focused ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
+        Chrome.DrawRoundedBorder(g, rect, focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border, Chrome.Radius, focused ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
     }
 }
 

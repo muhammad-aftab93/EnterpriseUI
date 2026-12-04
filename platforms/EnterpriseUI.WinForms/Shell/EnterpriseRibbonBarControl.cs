@@ -134,7 +134,7 @@ internal sealed class RibbonHeaderStrip : EnterpriseTitleBarContentControl
         g.Clear(Parent is EnterpriseTitleBarControl ? c.Header : Chrome.Blend(c.Surface, c.Header, 0.7));
         foreach (var (item, bounds) in _quick)
         {
-            if (_hotQuick == item && item.IsEnabled) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.CornerRadius);
+            if (_hotQuick == item && item.IsEnabled) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.Radius);
             var glyph = string.IsNullOrEmpty(item.Icon) ? (item.Text.Length > 0 ? item.Text[..1] : "•") : item.Icon;
             TextRenderer.DrawText(g, glyph, GlyphFonts.Get(Font.SizeInPoints * 1.15f), bounds, item.IsEnabled ? c.Primary : c.Disabled, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
@@ -145,7 +145,7 @@ internal sealed class RibbonHeaderStrip : EnterpriseTitleBarContentControl
             var accent = ColorUtil.Parse(tab.ContextualColor) ?? c.Primary;
             var contextual = !string.IsNullOrEmpty(tab.ContextualGroup);
             if (contextual) using (var tint = new SolidBrush(Color.FromArgb(selected ? 70 : 38, accent))) g.FillRectangle(tint, bounds);
-            else if (_hotTab == tab && !selected) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.CornerRadius);
+            else if (_hotTab == tab && !selected) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.Radius);
             if (contextual) using (var bar = new SolidBrush(accent)) g.FillRectangle(bar, bounds.X, bounds.Y, bounds.Width, S(3));
             Chrome.DrawText(g, tab.Title, selected ? BoldFont : Font, bounds, selected ? c.Text : c.Muted, ContentAlignment.MiddleCenter);
             if (selected && !contextual)
@@ -496,7 +496,7 @@ public class EnterpriseRibbonBarControl : EnterpriseControlBase
             foreach (var (item, bounds) in _itemBounds)
             {
                 var hot = _hot == item && item.IsEnabled;
-                if (hot) Chrome.FillRounded(g, bounds, _down == item ? c.SelectionBack : c.HoverBack, Chrome.CornerRadius);
+                if (hot) Chrome.FillRounded(g, bounds, _down == item ? c.SelectionBack : c.HoverBack, Chrome.Radius);
                 var fore = item.IsEnabled ? c.Text : c.Disabled;
                 var glyph = string.IsNullOrEmpty(item.Icon) ? string.Empty : item.Icon;
                 if (item.IsLarge)

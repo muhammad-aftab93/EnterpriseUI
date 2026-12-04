@@ -425,7 +425,7 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
                         using var accent = new SolidBrush(c.Primary);
                         g.FillRectangle(accent, bounds.X, bounds.Y, bounds.Width, S(3));
                     }
-                    else if (hot) Chrome.FillRounded(g, Rectangle.Inflate(bounds, -S(1), -S(2)), c.HoverBack, Chrome.CornerRadius);
+                    else if (hot) Chrome.FillRounded(g, Rectangle.Inflate(bounds, -S(1), -S(2)), c.HoverBack, Chrome.Radius);
                     break;
                 case PageViewMode.Backstage:
                     if (isSelected) { using var brush = new SolidBrush(Color.FromArgb(70, Color.White)); g.FillRectangle(brush, bounds); }
@@ -438,8 +438,8 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
                     using (var line = new Pen(c.Border)) g.DrawLine(line, bounds.X, bounds.Y, bounds.Right, bounds.Y);
                     break;
                 default:
-                    if (isSelected) Chrome.FillRounded(g, bounds, c.SelectionBack, Chrome.CornerRadius);
-                    else if (hot) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.CornerRadius);
+                    if (isSelected) Chrome.FillRounded(g, bounds, c.SelectionBack, Chrome.Radius);
+                    else if (hot) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.Radius);
                     if (isSelected) Chrome.DrawSelectionBar(g, bounds, c, S(3));
                     break;
             }
@@ -749,7 +749,7 @@ public class EnterprisePanoramaControl : EnterpriseControlBase
             if (rect.Right < 0 || rect.X > Width) continue;
             var color = TileColor(groupIndex);
             var hot = tile == _hot;
-            Chrome.FillRounded(g, rect, hot ? Chrome.Blend(color, Color.White, 0.12) : color, Chrome.CornerRadius);
+            Chrome.FillRounded(g, rect, hot ? Chrome.Blend(color, Color.White, 0.12) : color, Chrome.Radius);
             var fore = Color.White;
             var inner = Rectangle.Inflate(rect, -S(10), -S(8));
             var clipState = g.Save();

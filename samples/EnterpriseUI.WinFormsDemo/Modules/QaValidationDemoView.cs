@@ -120,7 +120,7 @@ public class QaValidationDemoView : UserControl
             ("EnterpriseScheduler Recurrence & Timelines", "EnterpriseUI.Scheduling", "PASS", "95.5%", "RFC 5545 recurrence rules, work week slotting"),
             ("Banded Report Generation & Print", "EnterpriseUI.Reporting", "PASS", "97.0%", "Header/Detail/Footer band layout, vector PDF export"),
             ("Form Editors & Fluent Validation", "EnterpriseUI.Editors", "PASS", "99.0%", "Regex matching, range clamping, error visualizers"),
-            ("Design Token Theme Dispatcher", "EnterpriseUI.Theming", "PASS", "100.0%", "Fluent, Material, Ribbon, Horizon, Glacier, High-Contrast"),
+            ("Design Token Theme Dispatcher", "EnterpriseUI.Theming", "PASS", "100.0%", "Fluent, Material, Ribbon, Horizon, Glacier, Slate, High-Contrast"),
             ("WCAG 2.2 AA Accessibility Engine", "EnterpriseUI.Accessibility", "PASS", "100.0%", "Live regions, contrast thresholds, keyboard focus"),
             ("AI Copilot & Query AST Compiler", "EnterpriseUI.AI", "PASS", "96.0%", "Offline prompt completion, natural query translation"),
             ("Node-Link EnterpriseDiagram Connector Pathing", "EnterpriseUI.Diagrams", "PASS", "94.0%", "Orthogonal routing, arrowheads, node drag events"),

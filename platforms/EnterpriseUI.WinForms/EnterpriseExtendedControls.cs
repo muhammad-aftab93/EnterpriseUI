@@ -392,13 +392,7 @@ internal static class WinFormsColorHelper
     public static Color ParseHexColor(string? hex, Color fallback)
     {
         if (string.IsNullOrWhiteSpace(hex)) return fallback;
-        try
-        {
-            return ColorTranslator.FromHtml(hex);
-        }
-        catch
-        {
-            return fallback;
-        }
+        var surface = EnterpriseUI.Grids.GridPalette.TryParse(ThemeManager.Instance.CurrentTheme.GetToken(DesignTokens.Surface), "#FFFFFF", out var surfaceHex) ? surfaceHex : "#FFFFFF";
+        return EnterpriseUI.Grids.GridPalette.TryParse(hex!, surface, out var resolved) ? ColorTranslator.FromHtml(resolved) : fallback;
     }
 }

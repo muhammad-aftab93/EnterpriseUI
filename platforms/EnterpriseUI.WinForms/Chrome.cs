@@ -16,6 +16,7 @@ public sealed class ControlColors
 {
     public Color Surface, Alt, Header, Border, Text, Muted, Primary, PrimaryText, Danger, Success, Warning;
     public Color SelectionBack, SelectionText, HoverBack, FocusRing, HighlightBack, HighlightText, ErrorBack, Disabled;
+    public Color PrimaryHover, PrimaryActive;
     public bool HighContrast;
 
     public static ControlColors FromTheme(ITheme theme)
@@ -28,7 +29,8 @@ public sealed class ControlColors
                 Text = SystemColors.WindowText, Muted = SystemColors.GrayText, Primary = SystemColors.Highlight, PrimaryText = SystemColors.HighlightText,
                 Danger = Color.Red, Success = SystemColors.WindowText, Warning = SystemColors.WindowText, SelectionBack = SystemColors.Highlight,
                 SelectionText = SystemColors.HighlightText, HoverBack = SystemColors.Control, FocusRing = SystemColors.WindowText, HighlightBack = SystemColors.Highlight,
-                HighlightText = SystemColors.HighlightText, ErrorBack = SystemColors.Window, Disabled = SystemColors.GrayText, HighContrast = true
+                HighlightText = SystemColors.HighlightText, ErrorBack = SystemColors.Window, Disabled = SystemColors.GrayText, HighContrast = true,
+                PrimaryHover = SystemColors.Highlight, PrimaryActive = SystemColors.Highlight
             };
         }
 
@@ -38,7 +40,9 @@ public sealed class ControlColors
             Surface = Hex(p.Surface), Alt = Hex(p.Alt), Header = Hex(p.Header), Border = Hex(p.Border), Text = Hex(p.Text), Muted = Hex(p.Muted),
             Primary = Hex(p.Primary), PrimaryText = Hex(p.PrimaryText), Danger = Hex(p.Danger), Success = Hex(p.Success), Warning = Hex(p.Warning),
             SelectionBack = Hex(p.SelectionBack), SelectionText = Hex(p.SelectionText), HoverBack = Hex(p.HoverBack), FocusRing = Hex(p.FocusRing),
-            HighlightBack = Hex(p.HighlightBack), HighlightText = Hex(p.HighlightText), ErrorBack = Hex(p.ErrorBack), Disabled = Hex(p.Muted), HighContrast = p.HighContrast
+            HighlightBack = Hex(p.HighlightBack), HighlightText = Hex(p.HighlightText), ErrorBack = Hex(p.ErrorBack), Disabled = Hex(p.Muted), HighContrast = p.HighContrast,
+            PrimaryHover = Hex(GridPalette.Resolve(theme, DesignTokens.PrimaryHover, GridPalette.Blend(p.Primary, "#FFFFFF", 0.14), p.Surface)),
+            PrimaryActive = Hex(GridPalette.Resolve(theme, DesignTokens.PrimaryActive, GridPalette.Blend(p.Primary, "#000000", 0.18), p.Surface))
         };
     }
 
@@ -61,12 +65,53 @@ public static class Radii
     public const int CheckBox = 2, Button = 4, Input = 4, Toolbar = 4, Menu = 4, Panel = 6, Popup = 6, Card = 8, Dialog = 8;
 }
 
-/// <summary>The shared visual language: 1 px borders, 4 px corners, a 2 px focus ring, tinted hover and selection with an accent bar.</summary>
+/// <summary>The shared visual language: 1 px borders, theme-driven corners, a 2 px focus ring, tinted hover and selection with an accent bar.</summary>
 public static class Chrome
 {
+    /// <summary>Corner radius used when no theme token is available; controls read <see cref="Radius"/> instead.</summary>
     public const int CornerRadius = 4;
+
+    /// <summary>Pass as a radius to use the active theme's <c>border-radius</c>.</summary>
+    public const int ThemeRadius = -1;
+
     public const float BorderWidth = 1f;
     public const float FocusWidth = 2f;
+
+    private sealed class RadiusCache
+    {
+        public RadiusCache(ITheme theme, int radius, int large) { Theme = theme; Radius = radius; Large = large; }
+        public ITheme Theme { get; }
+        public int Radius { get; }
+        public int Large { get; }
+    }
+
+    private static RadiusCache? _radiusCache;
+
+    /// <summary>Corner radius of the active theme's <c>border-radius</c> token (0 for square families such as Ribbon and High Contrast), in logical pixels.</summary>
+    public static int Radius => Current().Radius;
+
+    /// <summary>Corner radius of the active theme's <c>border-radius-lg</c> token, for panels, cards and popups.</summary>
+    public static int RadiusLarge => Current().Large;
+
+    /// <summary>Corner radius a theme asks for, without reading the active theme.</summary>
+    public static int RadiusFor(ITheme theme) => Measure(theme).Radius;
+
+    private static RadiusCache Current()
+    {
+        var theme = EnterpriseUI.Theming.ThemeManager.Instance.CurrentTheme;
+        var cache = _radiusCache;
+        if (cache != null && ReferenceEquals(cache.Theme, theme)) return cache;
+        return _radiusCache = Measure(theme);
+    }
+
+    private static RadiusCache Measure(ITheme theme)
+    {
+        var radius = Math.Clamp(EnterpriseThemeEngine.GetPixels(theme, DesignTokens.BorderRadius, CornerRadius), 0, 12);
+        var large = Math.Clamp(EnterpriseThemeEngine.GetPixels(theme, DesignTokens.BorderRadiusLg, radius * 2), 0, 16);
+        return new RadiusCache(theme, radius, large);
+    }
+
+    private static int ResolveRadius(int radius) => radius < 0 ? Radius : radius;
 
     /// <summary>Focus ring width scaled to the DPI of the surface being painted.</summary>
     public static float FocusWidthFor(Graphics g) => FocusWidth * Math.Max(1f, g.DpiX / 96f);
@@ -119,16 +164,17 @@ public static class Chrome
     }
 
     /// <summary>Surface with a border that turns into the accent when focused; the frame every input-like control starts with.</summary>
-    public static void DrawFrame(Graphics g, Rectangle rect, ControlColors c, bool focused, bool hovered, int radius = CornerRadius, bool enabled = true)
+    public static void DrawFrame(Graphics g, Rectangle rect, ControlColors c, bool focused, bool hovered, int radius = ThemeRadius, bool enabled = true)
     {
+        radius = ResolveRadius(radius);
         FillRounded(g, rect, enabled ? c.Surface : Blend(c.Surface, c.Border, 0.12), radius);
         var border = !enabled ? c.Border : focused ? c.FocusRing : hovered ? Blend(c.Border, c.Primary, 0.55) : c.Border;
         DrawRoundedBorder(g, rect, border, radius, focused ? FocusWidthFor(g) : BorderWidth);
     }
 
-    public static void DrawFocusRing(Graphics g, Rectangle rect, ControlColors c, int radius = CornerRadius)
+    public static void DrawFocusRing(Graphics g, Rectangle rect, ControlColors c, int radius = ThemeRadius)
     {
-        using var path = RoundedRect(Rectangle.Inflate(rect, -1, -1), radius);
+        using var path = RoundedRect(Rectangle.Inflate(rect, -1, -1), ResolveRadius(radius));
         using var pen = new Pen(c.FocusRing, FocusWidthFor(g));
         g.DrawPath(pen, path);
     }
@@ -342,7 +388,7 @@ public abstract class EnterpriseControlBase : Control, IThemeableControl
     }
 
     /// <summary>Fills the control with the surface and draws the frame; call first in OnPaint.</summary>
-    protected void PaintFrame(Graphics g, bool drawFocus = true, int radius = Chrome.CornerRadius)
+    protected void PaintFrame(Graphics g, bool drawFocus = true, int radius = Chrome.ThemeRadius)
     {
         Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);

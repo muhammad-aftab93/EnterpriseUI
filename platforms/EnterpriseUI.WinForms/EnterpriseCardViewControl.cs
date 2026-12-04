@@ -472,7 +472,7 @@ public class EnterpriseCardViewControl : EnterpriseScrollableControl
         EnsureLayout(view.Width);
         g.SetClip(view);
         g.Clear(Chrome.Blend(Colors.Surface, Colors.Header, 0.4));
-        Chrome.DrawRoundedBorder(g, new Rectangle(0, 0, Width, Height), Focused ? Colors.FocusRing : Colors.Border, Chrome.CornerRadius, Focused ? Chrome.FocusWidthFor(g) : 1f);
+        Chrome.DrawRoundedBorder(g, new Rectangle(0, 0, Width, Height), Focused ? Colors.FocusRing : Colors.Border, Chrome.Radius, Focused ? Chrome.FocusWidthFor(g) : 1f);
         g.SetClip(view);
 
         if (_entries.Count == 0) Chrome.DrawText(g, EmptyText, Font, view, Colors.Muted, ContentAlignment.MiddleCenter);

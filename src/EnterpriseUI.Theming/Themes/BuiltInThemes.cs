@@ -3,7 +3,7 @@
 namespace EnterpriseUI.Theming.Themes;
 
 /// <summary>
-/// Built-in theme families: Fluent, Material, Ribbon, Horizon and Glacier (each with light and dark variants) and HighContrast.
+/// Built-in theme families: Fluent, Material, Ribbon, Horizon, Glacier and Slate (each with light and dark variants) and HighContrast.
 /// Palettes and metrics are defined as design tokens; see docs/Themes/ThemeFamilies.md for the mapping strategy and limits.
 /// </summary>
 public static class BuiltInThemes
@@ -255,6 +255,58 @@ public static class BuiltInThemes
         };
 
         return new Theme(isDark ? "Glacier-Dark" : "Glacier-Light", ThemeType.Glacier, scheme, tokens);
+    }
+
+    /// <summary>Neutral graphite family with a teal accent and a violet second accent, tinted header and selection, medium radius.</summary>
+    public static Theme CreateSlate(ColorScheme scheme = ColorScheme.Light)
+    {
+        var isDark = scheme == ColorScheme.Dark;
+        var tokens = new Dictionary<string, string>
+        {
+            [DesignTokens.Primary] = isDark ? "#2dd4bf" : "#0f766e",
+            [DesignTokens.PrimaryHover] = isDark ? "#5eead4" : "#115e59",
+            [DesignTokens.PrimaryActive] = isDark ? "#14b8a6" : "#134e4a",
+            [DesignTokens.PrimaryText] = isDark ? "#042f2e" : "#ffffff",
+            [DesignTokens.AccentSecondary] = isDark ? "#a78bfa" : "#6d28d9",
+
+            [DesignTokens.Secondary] = isDark ? "#334155" : "#e2e8f0",
+            [DesignTokens.SecondaryHover] = isDark ? "#475569" : "#cbd5e1",
+            [DesignTokens.SecondaryText] = isDark ? "#f1f5f9" : "#0f172a",
+
+            [DesignTokens.Success] = isDark ? "#4ade80" : "#15803d",
+            [DesignTokens.Warning] = isDark ? "#fbbf24" : "#d97706",
+            [DesignTokens.Danger] = isDark ? "#f87171" : "#dc2626",
+            [DesignTokens.Info] = isDark ? "#38bdf8" : "#0369a1",
+
+            [DesignTokens.Background] = isDark ? "#0b1120" : "#f1f5f9",
+            [DesignTokens.Surface] = isDark ? "#111827" : "#ffffff",
+            [DesignTokens.SurfaceAlt] = isDark ? "#182234" : "#f8fafc",
+            [DesignTokens.HeaderBack] = isDark ? "#1e293b" : "#eaf0f6",
+            [DesignTokens.BorderColor] = isDark ? "#334155" : "#cbd5e1",
+            [DesignTokens.BorderColorHover] = isDark ? "#64748b" : "#94a3b8",
+
+            [DesignTokens.FontFamily] = "'Segoe UI Variable', 'Segoe UI', Inter, -apple-system, sans-serif",
+            [DesignTokens.FontSizeBase] = "13px",
+            [DesignTokens.FontSizeSm] = "12px",
+            [DesignTokens.FontSizeLg] = "15px",
+            [DesignTokens.TextColor] = isDark ? "#e2e8f0" : "#0f172a",
+            [DesignTokens.TextMuted] = isDark ? "#94a3b8" : "#475569",
+
+            [DesignTokens.BorderRadius] = "6px",
+            [DesignTokens.BorderRadiusSm] = "4px",
+            [DesignTokens.BorderRadiusLg] = "10px",
+            [DesignTokens.ControlHeight] = "30px",
+            [DesignTokens.ControlPaddingX] = "12px",
+            [DesignTokens.ControlPaddingY] = "5px",
+
+            [DesignTokens.ShadowSm] = isDark ? "0 1px 2px rgba(0,0,0,0.40)" : "0 1px 2px rgba(15,23,42,0.08)",
+            [DesignTokens.ShadowMd] = isDark ? "0 4px 10px rgba(0,0,0,0.45)" : "0 4px 10px rgba(15,23,42,0.10)",
+            [DesignTokens.ShadowLg] = isDark ? "0 10px 24px rgba(0,0,0,0.50)" : "0 10px 24px rgba(15,23,42,0.14)",
+            [DesignTokens.TransitionDuration] = "140ms",
+            [DesignTokens.TransitionTiming] = "cubic-bezier(0.2, 0, 0, 1)"
+        };
+
+        return new Theme(isDark ? "Slate-Dark" : "Slate-Light", ThemeType.Slate, scheme, tokens);
     }
 
     public static Theme CreateHighContrast(bool isDark = true)

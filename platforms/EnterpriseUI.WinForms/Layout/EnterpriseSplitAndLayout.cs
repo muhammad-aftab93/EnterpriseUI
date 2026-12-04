@@ -542,8 +542,8 @@ public class EnterpriseCustomizableLayout : EnterpriseContainerBase
             var dragging = item == _dragItem;
             if (_customizing)
             {
-                Chrome.FillRounded(g, frame, Chrome.Blend(c.Surface, c.Header, dragging ? 1 : 0.6), Chrome.CornerRadius);
-                Chrome.DrawRoundedBorder(g, frame, dragging || item == _hotItem ? c.Primary : c.Border, Chrome.CornerRadius, dragging ? 2f : 1f);
+                Chrome.FillRounded(g, frame, Chrome.Blend(c.Surface, c.Header, dragging ? 1 : 0.6), Chrome.Radius);
+                Chrome.DrawRoundedBorder(g, frame, dragging || item == _hotItem ? c.Primary : c.Border, Chrome.Radius, dragging ? 2f : 1f);
             }
             else if (_showCaptions)
             {

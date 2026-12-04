@@ -11,7 +11,8 @@ namespace EnterpriseUI.Grids;
 /// <summary>
 /// Resolved grid colors as #RRGGBB, derived from the active theme's design tokens. Every grid visual, including the new
 /// selection, search highlight, error and focus indicators, takes its color from here, so all themes (Fluent, Ribbon,
-/// Material, Horizon, Glacier, dark, high contrast) are supported without feature-specific colors.
+/// Material, Horizon, Glacier, Slate, dark, high contrast) are supported without feature-specific colors. The optional
+/// header-back, hover-back, selection-back and focus-ring tokens override the derived state colors.
 /// </summary>
 public sealed record GridPalette(
     string Surface,
@@ -50,19 +51,21 @@ public sealed record GridPalette(
         var success = Resolve(theme, DesignTokens.Success, "#107C10", surface);
 
         var border = highContrast ? text : Resolve(theme, DesignTokens.BorderColor, Blend(surface, text, 0.18), surface);
+        var header = highContrast ? alt : Resolve(theme, DesignTokens.HeaderBack, alt, surface);
         var muted = EnsureContrast(Resolve(theme, DesignTokens.TextMuted, Blend(surface, text, 0.6), surface), alt, 4.5);
-        muted = EnsureContrast(muted, surface, 4.5);
+        muted = EnsureContrast(EnsureContrast(muted, surface, 4.5), header, 4.5);
 
-        var selectionBack = highContrast ? primary : Blend(surface, primary, 0.22);
+        var selectionBack = highContrast ? primary : Resolve(theme, DesignTokens.SelectionBack, Blend(surface, primary, 0.22), surface);
         var selectionText = highContrast ? EnsureContrast(primaryText, primary, 4.5) : EnsureContrast(text, selectionBack, 4.5);
-        var hover = highContrast ? alt : Blend(surface, primary, 0.09);
+        var hover = highContrast ? alt : Resolve(theme, DesignTokens.HoverBack, Blend(surface, primary, 0.09), surface);
         var highlightBack = highContrast ? warning : Blend(surface, warning, 0.55);
         var errorBack = highContrast ? surface : Blend(surface, danger, 0.14);
+        var focusRing = highContrast ? text : EnsureContrast(Resolve(theme, DesignTokens.FocusRing, primary, surface), surface, 3.0);
 
         return new GridPalette(
-            surface, alt, Resolve(theme, DesignTokens.SurfaceAlt, alt, surface), border, text, muted, primary, primaryText, danger, warning, success,
+            surface, alt, header, border, text, muted, primary, primaryText, danger, warning, success,
             selectionBack, selectionText, hover,
-            highContrast ? text : primary,
+            focusRing,
             highlightBack, BestTextOn(highlightBack), errorBack, highContrast);
     }
 

@@ -428,8 +428,8 @@ public class EnterpriseItemSpinner : EnterpriseControlBase
 
         foreach (var (rect, button, direction) in new[] { (UpRect, 1, ChevronDirection.Up), (DownRect, 2, ChevronDirection.Down) })
         {
-            if (_downButton == button) Chrome.FillRounded(g, rect, Chrome.Blend(Colors.Surface, Colors.Primary, 0.25), Chrome.CornerRadius);
-            else if (_hotButton == button) Chrome.FillRounded(g, rect, Colors.HoverBack, Chrome.CornerRadius);
+            if (_downButton == button) Chrome.FillRounded(g, rect, Chrome.Blend(Colors.Surface, Colors.Primary, 0.25), Chrome.Radius);
+            else if (_hotButton == button) Chrome.FillRounded(g, rect, Colors.HoverBack, Chrome.Radius);
             Chrome.DrawChevron(g, rect, direction, Enabled && !ReadOnly ? Colors.Muted : Colors.Disabled, 1.4f);
         }
     }
@@ -729,7 +729,7 @@ public class EnterpriseCalculatorPad : EnterpriseControlBase
             var fill = isEquals ? Colors.Primary : isOperator || isMemory ? Colors.Header : Colors.Alt;
             if (_downKey == key) fill = Chrome.Blend(fill, Color.Black, 0.18);
             else if (_hotKey == key) fill = isEquals ? Chrome.Blend(fill, Color.White, 0.14) : Chrome.Blend(fill, Colors.Primary, 0.18);
-            Chrome.FillRounded(g, rect, fill, Chrome.CornerRadius);
+            Chrome.FillRounded(g, rect, fill, Chrome.Radius);
             Chrome.DrawText(g, key, isMemory ? Font : BoldFont, rect, isEquals ? Colors.PrimaryText : isMemory ? Colors.Muted : Colors.Text, ContentAlignment.MiddleCenter);
         }
     }

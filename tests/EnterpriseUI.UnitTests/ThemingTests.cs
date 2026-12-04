@@ -61,7 +61,7 @@ public class ThemingTests
     {
         var manager = new ThemeManager();
         var names = manager.AvailableThemes.Select(theme => theme.Name).ToList();
-        foreach (var name in new[] { "Fluent", "Material", "Ribbon", "Horizon", "Glacier" })
+        foreach (var name in new[] { "Fluent", "Material", "Ribbon", "Horizon", "Glacier", "Slate" })
         {
             Assert.Contains(manager.AvailableThemes, theme => theme.Name == name + "-Light");
             Assert.Contains(manager.AvailableThemes, theme => theme.Name == name + "-Dark");
@@ -71,7 +71,7 @@ public class ThemingTests
         }
         Assert.Contains(manager.AvailableThemes, theme => theme.Name == "HighContrast-Black");
         Assert.Contains(manager.AvailableThemes, theme => theme.Name == "HighContrast-White");
-        Assert.Equal(12, manager.AvailableThemes.Count);
+        Assert.Equal(14, manager.AvailableThemes.Count);
         Assert.NotEqual(BuiltInThemes.CreateRibbon().GetToken(DesignTokens.ControlHeight), BuiltInThemes.CreateMaterial().GetToken(DesignTokens.ControlHeight));
         Assert.NotEqual(BuiltInThemes.CreateHorizon().GetToken(DesignTokens.Primary), BuiltInThemes.CreateGlacier().GetToken(DesignTokens.Primary));
     }

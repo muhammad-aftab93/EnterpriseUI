@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using EnterpriseUI.Abstractions.Theming;
+using EnterpriseUI.Grids;
 using EnterpriseUI.ThemeDesigner;
 using EnterpriseUI.Theming;
 using EnterpriseUI.WinFormsDemo.Modules;
@@ -29,6 +30,13 @@ internal static class ThemeVerification
             log.AppendLine($"PASS JSON: {theme.Name}");
         }
         var compilation = Path.Combine(directory, "generated-source");
+        foreach (var theme in themes)
+            foreach (var swatch in ThemeAccents.Swatches)
+            {
+                var failures = GridAccessibility.Audit(ThemeAccents.Apply(theme, swatch.Name)).Where(check => !check.Passes).Select(check => check.Name).ToList();
+                if (failures.Count > 0) throw new InvalidOperationException($"Accent contrast: {theme.Name}+{swatch.Name}: {string.Join(", ", failures)}");
+            }
+        log.AppendLine($"PASS accents: {themes.Length} themes x {ThemeAccents.Swatches.Count} swatches keep WCAG contrast.");
         Directory.CreateDirectory(compilation);
         var project = new System.Xml.Linq.XDocument(new System.Xml.Linq.XElement("Project", new System.Xml.Linq.XAttribute("Sdk", "Microsoft.NET.Sdk"),
             new System.Xml.Linq.XElement("PropertyGroup", new System.Xml.Linq.XElement("TargetFramework", "net8.0")),

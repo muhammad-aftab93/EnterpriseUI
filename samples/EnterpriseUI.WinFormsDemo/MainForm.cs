@@ -27,6 +27,10 @@ public partial class MainForm : Form, IThemeableControl
     private readonly Button _btnFavorite=new Button();
     private readonly ComboBox _cmbRecent=new ComboBox();
     private readonly ComboBox _cmbThemes=new ComboBox();
+    private readonly ComboBox _cmbAccent=new ComboBox();
+    private readonly ComboBox _cmbDensity=new ComboBox();
+    private readonly CheckBox _chkFollowWindows=new CheckBox();
+    private bool _syncingStyle;
     private readonly Panel _demoHost=new Panel();
     private readonly EnterprisePropertyInspectorControl _inspector=new EnterprisePropertyInspectorControl();
     private readonly EnterpriseStatusStrip _statusStrip=new EnterpriseStatusStrip();
@@ -57,7 +61,7 @@ public partial class MainForm : Form, IThemeableControl
         DoubleBuffered = true;
         _ribbon.BackstageClicked += ShowBackstageDialog;
         _ribbon.TabChanged += OnRibbonTabChanged;
-        _statusTheme = new EnterpriseStatusPanel("theme", $"Theme: {_theme.Name}") { Width = 210 };
+        _statusTheme = new EnterpriseStatusPanel("theme", $"Theme: {_theme.Name}") { Width = 280 };
         _statusDemo = new EnterpriseStatusPanel("demo", "Demo: Ready") { Spring = true };
         _statusMemory = new EnterpriseStatusPanel("memory", "RAM: 0.0 MB") { Width = 150 };
         _statusLatency = new EnterpriseStatusPanel("latency", "Latency: 0 ms") { Width = 150 };
@@ -194,11 +198,53 @@ public partial class MainForm : Form, IThemeableControl
         PopulateThemeSelector();
         _cmbThemes.SelectedIndexChanged += OnThemeComboChanged;
 
+        var lblAccent = new Label
+        {
+            Text = "Accent:",
+            AutoSize = true,
+            Padding = new Padding(8, 6, 2, 0),
+            Font = new Font("Segoe UI", 10f)
+        };
+        _cmbAccent.DropDownStyle = ComboBoxStyle.DropDownList;
+        _cmbAccent.Size = new Size(116, 28);
+        _cmbAccent.Font = new Font("Segoe UI", 10f);
+        _cmbAccent.Items.Add("Theme default");
+        foreach (var swatch in ThemeAccents.Swatches) _cmbAccent.Items.Add(swatch.Name);
+        _cmbAccent.SelectedIndex = 0;
+        _cmbAccent.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_syncingStyle) ThemeManager.Instance.SetAccent(_cmbAccent.SelectedIndex <= 0 ? null : _cmbAccent.Text);
+        };
+
+        _cmbDensity.DropDownStyle = ComboBoxStyle.DropDownList;
+        _cmbDensity.Size = new Size(104, 28);
+        _cmbDensity.Font = new Font("Segoe UI", 10f);
+        _cmbDensity.Items.AddRange(Enum.GetNames(typeof(ThemeDensity)));
+        _cmbDensity.SelectedItem = ThemeManager.Instance.Density.ToString();
+        _cmbDensity.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_syncingStyle && Enum.TryParse<ThemeDensity>(_cmbDensity.Text, out var density)) ThemeManager.Instance.SetDensity(density);
+        };
+
+        _chkFollowWindows.Text = "Follow Windows";
+        _chkFollowWindows.AutoSize = true;
+        _chkFollowWindows.Padding = new Padding(8, 4, 0, 0);
+        _chkFollowWindows.Font = new Font("Segoe UI", 10f);
+        _chkFollowWindows.CheckedChanged += (_, _) =>
+        {
+            if (_chkFollowWindows.Checked) WindowsThemeSync.Enable(followDarkMode: true, followAccent: true);
+            else WindowsThemeSync.Disable();
+        };
+
         rightToolbar.Controls.Add(_btnFavorite);
         rightToolbar.Controls.Add(lblRecent);
         rightToolbar.Controls.Add(_cmbRecent);
         rightToolbar.Controls.Add(lblThemes);
         rightToolbar.Controls.Add(_cmbThemes);
+        rightToolbar.Controls.Add(lblAccent);
+        rightToolbar.Controls.Add(_cmbAccent);
+        rightToolbar.Controls.Add(_cmbDensity);
+        rightToolbar.Controls.Add(_chkFollowWindows);
 
         _breadcrumbBar.Controls.Add(_lblBreadcrumb);
         _breadcrumbBar.Controls.Add(rightToolbar);
@@ -365,7 +411,9 @@ public partial class MainForm : Form, IThemeableControl
     public void OnThemeChanged(ITheme newTheme)
     {
         _theme = newTheme;
-        _statusTheme.Text = $"Theme: {newTheme.Name}";
+        var manager = ThemeManager.Instance;
+        _statusTheme.Text = manager.Accent == null ? $"Theme: {newTheme.Name}" : $"Theme: {newTheme.Name} + {manager.Accent}";
+        SyncStyleSelectors();
         if (_cmbThemes.SelectedItem?.ToString() != newTheme.Name)
         {
             _cmbThemes.SelectedIndexChanged -= OnThemeComboChanged;
@@ -381,11 +429,26 @@ public partial class MainForm : Form, IThemeableControl
 
     private void HandleThemeChanged(object? sender, ITheme theme) => OnThemeChanged(theme);
 
+    private void SyncStyleSelectors()
+    {
+        var manager = ThemeManager.Instance;
+        _syncingStyle = true;
+        try
+        {
+            var accent = manager.Accent;
+            if (accent != null && !_cmbAccent.Items.Contains(accent)) _cmbAccent.Items.Add(accent);
+            _cmbAccent.SelectedItem = accent ?? "Theme default";
+            _cmbDensity.SelectedItem = manager.Density.ToString();
+        }
+        finally { _syncingStyle = false; }
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
             ThemeManager.Instance.ThemeChanged -= HandleThemeChanged;
+            WindowsThemeSync.Disable();
             DemoNavigationManager.Instance.DemoSelected -= LoadDemo;
             _memoryMonitorTimer?.Dispose();
         }

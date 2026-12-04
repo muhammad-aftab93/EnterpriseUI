@@ -8,7 +8,8 @@ public enum ThemeType
     Ribbon,
     Horizon,
     Glacier,
-    HighContrast
+    HighContrast,
+    Slate
 }
 
 public enum ColorScheme

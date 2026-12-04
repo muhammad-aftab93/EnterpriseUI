@@ -378,7 +378,7 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
             default: PaintHistory(g, c); break;
         }
 
-        Chrome.DrawRoundedBorder(g, new Rectangle(0, 0, Width, Height), Focused ? c.FocusRing : c.Border, Chrome.CornerRadius);
+        Chrome.DrawRoundedBorder(g, new Rectangle(0, 0, Width, Height), Focused ? c.FocusRing : c.Border, Chrome.Radius);
     }
 
     private void PaintHeader(Graphics g, ControlColors c)

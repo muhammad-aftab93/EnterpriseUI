@@ -291,7 +291,7 @@ public class EnterpriseDockHost : EnterpriseContainerBase
                 }
                 else if (hot)
                 {
-                    Chrome.FillRounded(g, Rectangle.Inflate(rect, -S(2), -S(2)), c.HoverBack, Chrome.CornerRadius);
+                    Chrome.FillRounded(g, Rectangle.Inflate(rect, -S(2), -S(2)), c.HoverBack, Chrome.Radius);
                 }
 
                 var textWidth = IsDocument && panel.CanClose ? rect.Width - S(26) : rect.Width;
@@ -315,7 +315,7 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         {
             if (bounds == Rectangle.Empty) return;
             var c = Colors;
-            if (_hotButton == id) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.CornerRadius);
+            if (_hotButton == id) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.Radius);
             if (chevron is { } direction) { Chrome.DrawChevron(g, bounds, direction, c.Muted); return; }
             if (id == 1) { DrawCross(g, bounds, c.Muted); return; }
             using var pen = new Pen(c.Muted, Math.Max(1.4f, S(1.4))) { StartCap = LineCap.Round, EndCap = LineCap.Round };
@@ -884,7 +884,7 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         foreach (var (side, panel, bounds) in _stripTabs)
         {
             var active = _overlay?.Active == panel;
-            Chrome.FillRounded(g, Rectangle.Inflate(bounds, -S(2), -S(2)), active ? c.SelectionBack : c.Surface, Chrome.CornerRadius);
+            Chrome.FillRounded(g, Rectangle.Inflate(bounds, -S(2), -S(2)), active ? c.SelectionBack : c.Surface, Chrome.Radius);
             var vertical = side is DockPosition.Left or DockPosition.Right;
             if (!vertical)
             {

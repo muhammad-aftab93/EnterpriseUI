@@ -268,12 +268,12 @@ public abstract class EnterpriseDropDownEditorBase : EnterpriseControlBase
         Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var rect = new Rectangle(0, 0, Width, Height);
-        Chrome.FillRounded(g, rect, Enabled ? (_inner.ReadOnly ? Chrome.Blend(Colors.Surface, Colors.Header, 0.5) : Colors.Surface) : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.CornerRadius);
+        Chrome.FillRounded(g, rect, Enabled ? (_inner.ReadOnly ? Chrome.Blend(Colors.Surface, Colors.Header, 0.5) : Colors.Surface) : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.Radius);
 
         if (_buttonHot || _drop is not null)
         {
             var state = g.Save();
-            using (var clip = Chrome.RoundedRect(Rectangle.Inflate(rect, -1, -1), Chrome.CornerRadius - 1)) g.SetClip(clip);
+            using (var clip = Chrome.RoundedRect(Rectangle.Inflate(rect, -1, -1), Chrome.Radius - 1)) g.SetClip(clip);
             using var hover = new SolidBrush(Chrome.Blend(Colors.Surface, Colors.Primary, 0.14));
             g.FillRectangle(hover, ButtonRect);
             g.Restore(state);
@@ -281,7 +281,7 @@ public abstract class EnterpriseDropDownEditorBase : EnterpriseControlBase
 
         var focused = _inner.Focused || _drop is not null;
         var border = _hasError ? Colors.Danger : focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border;
-        Chrome.DrawRoundedBorder(g, rect, border, Chrome.CornerRadius, focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
+        Chrome.DrawRoundedBorder(g, rect, border, Chrome.Radius, focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
         Chrome.DrawChevron(g, ButtonRect, _drop is not null ? ChevronDirection.Up : ChevronDirection.Down, Enabled ? Colors.Muted : Colors.Disabled);
     }
 

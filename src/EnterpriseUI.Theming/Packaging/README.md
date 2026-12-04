@@ -4,7 +4,7 @@ Theme tokens, palettes, styles, and runtime theming services for EnterpriseUI.
 
 ## What it provides
 
-- Fluent, Material, Ribbon, Horizon, Glacier, and high-contrast theme foundations.
+- Fluent, Material, Ribbon, Horizon, Glacier, Slate, and high-contrast theme foundations.
 - Design tokens for colors, typography, spacing, metrics, and states.
 - Runtime theme switching and high-contrast integration contracts.
 
