@@ -57,19 +57,30 @@ public class CustomControlAccessibilityTests
             Assert.Equal(AccessibleRole.OutlineItem, accessibleRoot.Role);
             Assert.Equal("Root", accessibleRoot.Name);
             Assert.True(accessibleRoot.State.HasFlag(AccessibleStates.Collapsed));
-            Assert.Equal("Expand", accessibleRoot.DefaultAction);
+            Assert.Equal("Check", accessibleRoot.DefaultAction);
 
             accessibleRoot.DoDefaultAction();
-            Assert.True(root.Expanded);
+            Assert.True(root.Checked);
+            Assert.Equal("Uncheck", accessibleRoot.DefaultAction);
+
+            root.Expanded = true;
             Assert.True(accessibleRoot.State.HasFlag(AccessibleStates.Expanded));
 
             var accessibleChild = accessibleRoot.GetChild(0)!;
             Assert.Equal("Child", accessibleChild.Name);
             child.Checked = true;
             Assert.True(accessibleChild.State.HasFlag(AccessibleStates.Checked));
-            accessibleChild.DoDefaultAction();
+            accessibleChild.Select(AccessibleSelection.TakeSelection);
             Assert.Same(child, tree.SelectedNode);
             Assert.True(accessibleChild.State.HasFlag(AccessibleStates.Selected));
+
+            using var plain = new EnterpriseTreeViewControl();
+            var plainRoot = plain.Nodes.Add("Root");
+            plainRoot.Nodes.Add("Child");
+            var accessiblePlain = plain.AccessibilityObject.GetChild(0)!;
+            Assert.Equal("Expand", accessiblePlain.DefaultAction);
+            accessiblePlain.DoDefaultAction();
+            Assert.True(plainRoot.Expanded);
         });
     }
 

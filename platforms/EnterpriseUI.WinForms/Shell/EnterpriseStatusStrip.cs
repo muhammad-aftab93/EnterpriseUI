@@ -136,6 +136,7 @@ public class EnterpriseStatusStrip : EnterpriseControlBase
     private readonly ToolTip _tip = new();
     private EnterpriseStatusPanel? _hot;
     private EnterpriseStatusPanel? _pressed;
+    private EnterpriseStatusPanel? _focus;
     private bool _showGrip = true;
 
     public EnterpriseStatusStrip()
@@ -188,11 +189,16 @@ public class EnterpriseStatusStrip : EnterpriseControlBase
 
     internal void RefreshPanels()
     {
+        var interactive = Panels.Any(p => p.Visible && p.Kind == EnterpriseStatusPanelKind.Link);
+        SetStyle(ControlStyles.Selectable, interactive);
+        TabStop = interactive;
         ComputeLayout();
         Invalidate();
     }
 
-    private Rectangle GripBounds => _showGrip ? new Rectangle(Width - S(16), Height - S(16), S(16), S(16)) : Rectangle.Empty;
+    private bool IsRtl => ShellNative.IsRtl(this);
+
+    private Rectangle GripBounds => _showGrip ? Rtl.Mirror(new Rectangle(Width - S(16), Height - S(16), S(16), S(16)), Width, IsRtl) : Rectangle.Empty;
 
     private void ComputeLayout()
     {
@@ -217,6 +223,16 @@ public class EnterpriseStatusStrip : EnterpriseControlBase
             p.Bounds = new Rectangle(x, 0, Math.Max(0, Math.Min(width, right - x)), Height);
             x += width;
         }
+
+        if (!IsRtl) return;
+        foreach (var p in visible) p.Bounds = Rtl.Mirror(p.Bounds, Width);
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        ComputeLayout();
+        Invalidate();
     }
 
     protected override void OnResize(EventArgs e)
@@ -242,7 +258,7 @@ public class EnterpriseStatusStrip : EnterpriseControlBase
         if (m.Msg == ShellNative.WmNcHitTest && _showGrip && FindForm() is { WindowState: FormWindowState.Normal, FormBorderStyle: FormBorderStyle.Sizable or FormBorderStyle.SizableToolWindow }
             && GripBounds.Contains(PointToClient(ShellNative.PointFromLParam(m.LParam))))
         {
-            m.Result = (IntPtr)ShellNative.HtBottomRight;
+            m.Result = (IntPtr)(IsRtl ? ShellNative.HtBottomLeft : ShellNative.HtBottomRight);
             return;
         }
 
@@ -278,7 +294,65 @@ public class EnterpriseStatusStrip : EnterpriseControlBase
         base.OnMouseUp(e);
         var pressed = _pressed;
         _pressed = null;
-        if (pressed != null && PanelAt(e.Location) == pressed) PanelClick?.Invoke(this, new EnterpriseStatusPanelEventArgs(pressed));
+        if (pressed == null || PanelAt(e.Location) != pressed) return;
+        if (pressed.Kind == EnterpriseStatusPanelKind.Link) _focus = pressed;
+        PanelClick?.Invoke(this, new EnterpriseStatusPanelEventArgs(pressed));
+    }
+
+    private List<EnterpriseStatusPanel> Links() => Panels.Where(p => p.Visible && p.Kind == EnterpriseStatusPanelKind.Link).ToList();
+
+    private void MoveFocus(List<EnterpriseStatusPanel> links, int index)
+    {
+        if (index < 0 || index >= links.Count) return;
+        _focus = links[index];
+        Invalidate();
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Focus, Panels.Where(p => p.Visible).ToList().IndexOf(_focus) + 1);
+    }
+
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right or Keys.Home or Keys.End || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        var links = Links();
+        if (links.Count == 0) return;
+        var index = _focus == null ? -1 : links.IndexOf(_focus);
+        switch (Rtl.FlipArrow(e.KeyData, IsRtl))
+        {
+            case Keys.Left: MoveFocus(links, Math.Max(0, index - 1)); break;
+            case Keys.Right: MoveFocus(links, Math.Min(links.Count - 1, index + 1)); break;
+            case Keys.Home: MoveFocus(links, 0); break;
+            case Keys.End: MoveFocus(links, links.Count - 1); break;
+            case Keys.Enter:
+            case Keys.Space:
+                if (index >= 0) PanelClick?.Invoke(this, new EnterpriseStatusPanelEventArgs(links[index]));
+                break;
+            default: return;
+        }
+
+        e.Handled = true;
+    }
+
+    protected override void OnGotFocus(EventArgs e)
+    {
+        var links = Links();
+        if (links.Count > 0 && (_focus == null || !links.Contains(_focus))) MoveFocus(links, 0);
+        base.OnGotFocus(e);
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() =>
+        new ShellContainerAccessibleObject(this, AccessibleRole.StatusBar, () => Panels.Count(p => p.Visible), PanelAccessible, () => _focus == null ? -1 : Panels.Where(p => p.Visible).ToList().IndexOf(_focus));
+
+    private AccessibleObject? PanelAccessible(int index)
+    {
+        var panel = Panels.Where(p => p.Visible).ElementAtOrDefault(index);
+        if (panel == null) return null;
+        var role = panel.Kind switch { EnterpriseStatusPanelKind.Link => AccessibleRole.Link, EnterpriseStatusPanelKind.Progress => AccessibleRole.ProgressBar, _ => AccessibleRole.StaticText };
+        var isLink = panel.Kind == EnterpriseStatusPanelKind.Link;
+        return new ShellItemAccessibleObject(this, AccessibilityObject, role, () => panel.Text.Length > 0 ? panel.Text : panel.ToolTip ?? panel.Name, () => GetPanelBounds(panel),
+            () => isLink ? AccessibleStates.Focusable | AccessibleStates.Linked | (Focused && _focus == panel ? AccessibleStates.Focused : 0) : AccessibleStates.ReadOnly,
+            isLink ? "Click" : null, isLink ? () => PanelClick?.Invoke(this, new EnterpriseStatusPanelEventArgs(panel)) : null, isLink ? () => _focus = panel : null,
+            panel.Kind == EnterpriseStatusPanelKind.Progress ? () => panel.Progress + "%" : null);
     }
 
     protected override void OnMouseDoubleClick(MouseEventArgs e)
@@ -296,13 +370,16 @@ public class EnterpriseStatusStrip : EnterpriseControlBase
         using (var line = new Pen(c.Border)) g.DrawLine(line, 0, 0, Width, 0);
         var pad = S(8);
         var first = true;
+        var rtl = IsRtl;
+        var direction = rtl ? RightToLeft.Yes : RightToLeft.No;
         foreach (var panel in Panels.Where(p => p.Visible))
         {
             var b = panel.Bounds;
             if (!first)
             {
                 using var sep = new Pen(Chrome.Blend(c.Header, c.Border, 0.8));
-                g.DrawLine(sep, b.X, S(5), b.X, Height - S(5));
+                var sx = rtl ? b.Right - 1 : b.X;
+                g.DrawLine(sep, sx, S(5), sx, Height - S(5));
             }
 
             first = false;
@@ -310,8 +387,9 @@ public class EnterpriseStatusStrip : EnterpriseControlBase
             if (panel.Image != null)
             {
                 var size = S(16);
-                g.DrawImage(panel.Image, new Rectangle(inner.X, (Height - size) / 2, size, size));
-                inner = new Rectangle(inner.X + size + S(4), inner.Y, Math.Max(0, inner.Width - size - S(4)), inner.Height);
+                var iconX = rtl ? inner.Right - size : inner.X;
+                g.DrawImage(panel.Image, new Rectangle(iconX, (Height - size) / 2, size, size));
+                inner = new Rectangle(rtl ? inner.X : inner.X + size + S(4), inner.Y, Math.Max(0, inner.Width - size - S(4)), inner.Height);
             }
 
             switch (panel.Kind)
@@ -320,16 +398,23 @@ public class EnterpriseStatusStrip : EnterpriseControlBase
                     var track = new Rectangle(inner.X, (Height - S(10)) / 2, inner.Width, S(10));
                     Chrome.FillRounded(g, track, Chrome.Blend(c.Header, c.Border, 0.6), track.Height / 2);
                     var fill = (int)(track.Width * panel.Progress / 100.0);
-                    if (fill > 0) Chrome.FillRounded(g, new Rectangle(track.X, track.Y, Math.Max(track.Height, fill), track.Height), c.Primary, track.Height / 2);
+                    if (fill > 0)
+                    {
+                        var bar = new Rectangle(track.X, track.Y, Math.Max(track.Height, fill), track.Height);
+                        Chrome.FillRounded(g, rtl ? Rtl.Mirror(bar, track) : bar, c.Primary, track.Height / 2);
+                    }
+
                     break;
                 case EnterpriseStatusPanelKind.Link:
                     using (var linkFont = new Font(Font, FontStyle.Underline))
-                        Chrome.DrawText(g, panel.Text, linkFont, inner, _hot == panel ? Chrome.Blend(c.Primary, c.Text, 0.3) : c.Primary, Align(panel.TextAlign));
+                        Chrome.DrawText(g, panel.Text, linkFont, inner, _hot == panel ? Chrome.Blend(c.Primary, c.Text, 0.3) : c.Primary, Align(panel.TextAlign), rightToLeft: direction);
                     break;
                 default:
-                    Chrome.DrawText(g, panel.Text, Font, inner, c.Text, Align(panel.TextAlign));
+                    Chrome.DrawText(g, panel.Text, Font, inner, c.Text, Align(panel.TextAlign), rightToLeft: direction);
                     break;
             }
+
+            if (Focused && _focus == panel) Chrome.DrawFocusRing(g, b, c);
         }
 
         if (_showGrip) PaintGrip(g, c);
@@ -345,13 +430,14 @@ public class EnterpriseStatusStrip : EnterpriseControlBase
     private void PaintGrip(Graphics g, ControlColors c)
     {
         var grip = GripBounds;
+        var rtl = IsRtl;
         var dot = Math.Max(2, S(2));
         using var brush = new SolidBrush(c.Muted);
         for (var row = 0; row < 3; row++)
         {
             for (var col = 0; col <= row; col++)
             {
-                var x = grip.Right - S(4) - col * (dot + S(2)) - dot;
+                var x = rtl ? grip.X + S(4) + col * (dot + S(2)) : grip.Right - S(4) - col * (dot + S(2)) - dot;
                 var y = grip.Bottom - S(4) - (2 - row) * (dot + S(2)) - dot;
                 g.FillRectangle(brush, x, y, dot, dot);
             }

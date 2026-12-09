@@ -12,7 +12,7 @@ public abstract class EnterpriseHierarchyToolForm : Form
 {
     private readonly TreeView _hierarchy = new() { Dock = DockStyle.Fill, HideSelection = false };
     private readonly PropertyGrid _properties = new() { Dock = DockStyle.Fill, HelpVisible = true, ToolbarVisible = true };
-    private readonly SplitContainer _split = new() { Dock = DockStyle.Fill, SplitterDistance = 270 };
+    private readonly SplitContainer _split = new() { Dock = DockStyle.Fill };
     private Control? _root;
 
     protected EnterpriseHierarchyToolForm(string title)
@@ -37,6 +37,19 @@ public abstract class EnterpriseHierarchyToolForm : Form
     public Control? SelectedControl => _properties.SelectedObject as Control;
     public event EventHandler<Control>? ControlSelected;
 
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        // The splitter is only valid once the container has its real size.
+        PerformLayout();
+        var available = _split.Width - _split.SplitterWidth;
+        if (available <= 0) return;
+        var minimum = Math.Min((int)(120 * DeviceDpi / 96f), available / 3);
+        _split.Panel1MinSize = minimum;
+        _split.Panel2MinSize = minimum;
+        _split.SplitterDistance = Math.Clamp((int)(270 * DeviceDpi / 96f), minimum, available - minimum);
+    }
+
     public void Inspect(Control root)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -51,7 +64,7 @@ public abstract class EnterpriseHierarchyToolForm : Form
         {
             _hierarchy.Nodes.Clear();
             if (_root is null) return;
-            var rootNode = CreateNode(_root);
+            var rootNode = CreateNode(_root, 0);
             _hierarchy.Nodes.Add(rootNode);
             rootNode.Expand();
             _hierarchy.SelectedNode = rootNode;
@@ -65,11 +78,21 @@ public abstract class EnterpriseHierarchyToolForm : Form
 
     protected virtual void OnControlSelected(Control selected) => ControlSelected?.Invoke(this, selected);
 
-    private static TreeNode CreateNode(Control control)
+    private static TreeNode CreateNode(Control control, int index)
     {
-        var node = new TreeNode($"{control.Name} ({control.GetType().Name})") { Tag = control };
-        foreach (Control child in control.Controls) node.Nodes.Add(CreateNode(child));
+        var node = new TreeNode($"{DisplayName(control, index)} ({control.GetType().Name})") { Tag = control };
+        var childIndex = 0;
+        foreach (Control child in control.Controls) node.Nodes.Add(CreateNode(child, childIndex++));
         return node;
+    }
+
+    // Unnamed controls fall back to their index among siblings plus a short text excerpt.
+    private static string DisplayName(Control control, int index)
+    {
+        if (!string.IsNullOrEmpty(control.Name)) return control.Name;
+        var text = control.Text.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (text.Length > 24) text = text.Substring(0, 24) + "...";
+        return text.Length == 0 ? $"#{index}" : $"#{index} \"{text}\"";
     }
 }
 
@@ -114,6 +137,8 @@ public sealed class EnterpriseFormConverter : Component
         if (source.GetType() == targetFormType) throw new ArgumentException("The source already uses the requested form type.", nameof(targetFormType));
 
         var target = (Form)Activator.CreateInstance(targetFormType)!;
+        var active = source.ActiveControl;
+        Control[]? children = null;
         try
         {
             target.Text = source.Text;
@@ -128,21 +153,33 @@ public sealed class EnterpriseFormConverter : Component
             target.ShowInTaskbar = source.ShowInTaskbar;
             target.Icon = source.Icon;
 
-            var children = source.Controls.Cast<Control>().ToArray();
+            children = source.Controls.Cast<Control>().ToArray();
             source.Controls.Clear();
             target.Controls.AddRange(children);
-            target.ActiveControl = source.ActiveControl;
+            if (active is not null) target.ActiveControl = active;
             Converted?.Invoke(this, new EnterpriseFormConvertedEventArgs(source, target));
             return target;
         }
         catch
         {
+            if (children is not null)
+            {
+                // Hand the controls back so the source form stays usable.
+                foreach (var child in children) if (child.Parent != source) source.Controls.Add(child);
+                if (active is not null && active.Parent is not null) source.ActiveControl = active;
+            }
             target.Dispose();
             throw;
         }
     }
 }
 
+/// <summary>
+/// Edits a normalized polygon/polyline. Mouse: click empty space adds a point, click selects, drag moves,
+/// right-click a point removes it, Shift+right-click a segment toggles its curve.
+/// Keyboard: arrows move the selected point (Shift = larger step), Tab/Shift+Tab step through points
+/// (focus leaves the control after the last/first point), Delete removes the selected point, C toggles the curve of the segment after it.
+/// </summary>
 [ToolboxItem(false)]
 public sealed class EnterpriseShapeEditor : Control
 {
@@ -159,6 +196,9 @@ public sealed class EnterpriseShapeEditor : Control
         ForeColor = Color.FromArgb(39, 93, 115);
         Size = new Size(320, 220);
         TabStop = true;
+        AccessibleRole = AccessibleRole.Graphic;
+        AccessibleName = "Shape editor";
+        AccessibleDescription = "Click to add a point, drag to move, right-click a point to remove. Arrow keys move the selected point, Tab steps through points, Delete removes, C toggles the next segment's curve.";
     }
 
     [Browsable(false)]
@@ -269,6 +309,7 @@ public sealed class EnterpriseShapeEditor : Control
             using var brush = new SolidBrush(index == _selectedPoint ? Color.FromArgb(207, 87, 54) : ForeColor);
             e.Graphics.FillEllipse(brush, marker);
         }
+        if (Focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -2, -2));
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -305,6 +346,94 @@ public sealed class EnterpriseShapeEditor : Control
     {
         base.OnMouseUp(e);
         if (e.Button == MouseButtons.Left && _selectedPoint >= 0) ShapeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected override bool IsInputKey(Keys keyData)
+    {
+        switch (keyData & Keys.KeyCode)
+        {
+            case Keys.Left or Keys.Right or Keys.Up or Keys.Down:
+                return _selectedPoint >= 0;
+            case Keys.Tab when (keyData & Keys.Control) == 0:
+                var backward = (keyData & Keys.Shift) != 0;
+                return _points.Count > 0 && (backward ? _selectedPoint > 0 : _selectedPoint < _points.Count - 1);
+            default:
+                return base.IsInputKey(keyData);
+        }
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (_points.Count == 0) return;
+        var step = e.Shift ? 0.05f : 0.01f;
+        switch (e.KeyCode)
+        {
+            case Keys.Left: MoveSelected(-step, 0); break;
+            case Keys.Right: MoveSelected(step, 0); break;
+            case Keys.Up: MoveSelected(0, -step); break;
+            case Keys.Down: MoveSelected(0, step); break;
+            case Keys.Tab when !e.Control:
+                SelectPoint(Math.Clamp(_selectedPoint + (e.Shift ? -1 : 1), 0, _points.Count - 1));
+                break;
+            case Keys.Delete when _selectedPoint >= 0:
+                var removed = _selectedPoint;
+                RemovePoint(removed);
+                SelectPoint(_points.Count == 0 ? -1 : Math.Min(removed, _points.Count - 1));
+                break;
+            case Keys.C when !e.Control && _selectedPoint >= 0 && _selectedPoint < (Closed ? _points.Count : _points.Count - 1):
+                SetSegmentCurved(_selectedPoint, !IsSegmentCurved(_selectedPoint));
+                break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new PartsAccessibleObject(this, AccessiblePoints, null, DescribeShape);
+
+    private string DescribeShape() => _points.Count == 0
+        ? "No points"
+        : $"{_points.Count} points, {(Closed ? "closed" : "open")}, {(_selectedPoint >= 0 ? $"point {_selectedPoint + 1} selected" : "no point selected")}";
+
+    private IReadOnlyList<AccessiblePart> AccessiblePoints()
+    {
+        var bounds = RectangleF.Inflate(ClientRectangle, -18, -18);
+        var parts = new List<AccessiblePart>(_points.Count);
+        for (var index = 0; index < _points.Count; index++)
+        {
+            var point = ToClient(_points[index], bounds);
+            var captured = index;
+            parts.Add(new AccessiblePart
+            {
+                Name = $"Point {index + 1}",
+                Value = FormattableString.Invariant($"{_points[index].X:P0}, {_points[index].Y:P0}"),
+                Role = AccessibleRole.Graphic,
+                Bounds = new Rectangle((int)point.X - 8, (int)point.Y - 8, 16, 16),
+                State = AccessibleStates.Selectable | (index == _selectedPoint ? AccessibleStates.Selected : AccessibleStates.None),
+                DefaultAction = "Select",
+                Invoke = () => SelectPoint(captured)
+            });
+        }
+        return parts;
+    }
+
+    private void SelectPoint(int index)
+    {
+        _selectedPoint = index;
+        Invalidate();
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+    }
+
+    private void MoveSelected(float dx, float dy)
+    {
+        if (_selectedPoint < 0 || _selectedPoint >= _points.Count) return;
+        var point = _points[_selectedPoint];
+        _points[_selectedPoint] = new PointF(Math.Clamp(point.X + dx, 0, 1), Math.Clamp(point.Y + dy, 0, 1));
+        Invalidate();
+        ShapeChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private int FindPoint(Point point)
@@ -475,10 +604,26 @@ public sealed class EnterpriseVisualStyleBuilder : Form
     {
         var primary = _tokens.Rows.Cast<DataGridViewRow>()
             .FirstOrDefault(row => !row.IsNewRow && string.Equals(Convert.ToString(row.Cells[0].Value), DesignTokens.Primary, StringComparison.OrdinalIgnoreCase));
-        if (ColorTranslator.FromHtml(Convert.ToString(primary?.Cells[1].Value) ?? "#315F72") is var color)
+        // A malformed value keeps the previous preview instead of throwing.
+        if (TryParseColor(Convert.ToString(primary?.Cells[1].Value) ?? "#315F72", out var color))
         {
             _preview.BackColor = color;
             if (_preview.Controls.Count > 0) _preview.Controls[0].ForeColor = color.GetBrightness() < 0.55f ? Color.White : Color.Black;
+        }
+    }
+
+    private static bool TryParseColor(string? text, out Color color)
+    {
+        color = default;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        try
+        {
+            color = ColorTranslator.FromHtml(text.Trim());
+            return !color.IsEmpty;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 }

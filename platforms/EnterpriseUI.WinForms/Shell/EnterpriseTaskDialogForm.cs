@@ -107,11 +107,13 @@ internal sealed class CommandLinkButton : EnterpriseControlBase
         var back = _pressed ? c.SelectionBack : IsHovered || Focused ? c.HoverBack : c.Surface;
         Chrome.FillRounded(g, face, back, Chrome.Radius);
         Chrome.DrawRoundedBorder(g, face, Focused ? c.FocusRing : IsHovered ? c.Primary : c.Border, Chrome.Radius, Focused ? 2f : 1f);
-        TextRenderer.DrawText(g, "➜", GlyphFonts.Get(12f), new Rectangle(S(8), 0, S(32), Height), c.Primary, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        var rtl = ShellNative.IsRtl(this);
+        var direction = rtl ? RightToLeft.Yes : RightToLeft.No;
+        TextRenderer.DrawText(g, rtl ? "←" : "➜", GlyphFonts.Get(12f), Rtl.Mirror(new Rectangle(S(8), 0, S(32), Height), Width, rtl), c.Primary, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         var textX = S(48);
         var textWidth = Width - textX - S(10);
-        Chrome.DrawText(g, _title, BoldFont, new Rectangle(textX, S(8), textWidth, BoldFont.Height), c.Text);
-        if (_note.Length > 0) Chrome.DrawText(g, _note, Font, new Rectangle(textX, S(8) + BoldFont.Height + S(2), textWidth, Height - BoldFont.Height - S(14)), c.Muted, ContentAlignment.TopLeft, true);
+        Chrome.DrawText(g, _title, BoldFont, Rtl.Mirror(new Rectangle(textX, S(8), textWidth, BoldFont.Height), Width, rtl), c.Text, rightToLeft: direction);
+        if (_note.Length > 0) Chrome.DrawText(g, _note, Font, Rtl.Mirror(new Rectangle(textX, S(8) + BoldFont.Height + S(2), textWidth, Height - BoldFont.Height - S(14)), Width, rtl), c.Muted, ContentAlignment.TopLeft, true, direction);
     }
 }
 
@@ -324,8 +326,39 @@ public class EnterpriseTaskDialogForm : EnterpriseForm
         Rebuild();
     }
 
+    private int S(int logical) => (int)Math.Round(logical * DeviceDpi / 96.0);
+
+    private int CW => S(ContentWidth);
+
+    private void ApplyMetrics()
+    {
+        _stack.Padding = new Padding(S(24), S(18), S(24), S(8));
+        _buttons.Height = S(52);
+        _buttons.Padding = new Padding(S(16), S(8), S(16), S(8));
+        _footer.Height = S(36);
+        _footer.Padding = new Padding(S(24), S(10), S(24), 0);
+        _icon.Size = new Size(S(40), S(40));
+        _icon.Margin = new Padding(0, 0, S(12), 0);
+        _instruction.Margin = new Padding(0, 0, 0, S(8));
+        _content.Margin = new Padding(0, 0, 0, S(8));
+        _radioHost.Margin = new Padding(0, 0, 0, S(8));
+        _verification.Margin = new Padding(0, S(6), 0, S(6));
+        _expander.Margin = new Padding(0, S(4), 0, S(4));
+        _expanded.MaximumSize = new Size(CW, 0);
+        _expanded.Margin = new Padding(0, 0, 0, S(8));
+        _progress.Size = new Size(CW, S(14));
+        _progress.Margin = new Padding(0, S(4), 0, S(8));
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        Rebuild();
+    }
+
     private void Rebuild()
     {
+        ApplyMetrics();
         var c = Colors;
         var hasIcon = _dialogIcon is MessageBoxIcon.Error or MessageBoxIcon.Warning or MessageBoxIcon.Information or MessageBoxIcon.Question;
         _stack.SuspendLayout();
@@ -361,15 +394,15 @@ public class EnterpriseTaskDialogForm : EnterpriseForm
         {
             var row = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0), BackColor = c.Surface };
             if (hasIcon) row.Controls.Add(_icon);
-            _instruction.MaximumSize = new Size(ContentWidth - (hasIcon ? 52 : 0), 0);
+            _instruction.MaximumSize = new Size(CW - (hasIcon ? S(52) : 0), 0);
             row.Controls.Add(_instruction);
             _stack.Controls.Add(row);
         }
 
         if (_content.Text.Length > 0)
         {
-            using var layout = MarkupLayout.Create(LabelMarkup.Parse(_content.Text, LabelMarkupMode.Markdown), _content.Font, c, ContentWidth, true);
-            _content.Size = new Size(ContentWidth, Math.Max(layout.Size.Height, 18) + 4);
+            using var layout = MarkupLayout.Create(LabelMarkup.Parse(_content.Text, LabelMarkupMode.Markdown), _content.Font, c, CW, true);
+            _content.Size = new Size(CW, Math.Max(layout.Size.Height, S(18)) + S(4));
             _stack.Controls.Add(_content);
         }
 
@@ -379,8 +412,8 @@ public class EnterpriseTaskDialogForm : EnterpriseForm
         _links.Clear();
         foreach (var option in _model.CommandLinks)
         {
-            var link = new CommandLinkButton(option.Id, option.Title, option.Description) { Width = ContentWidth, Margin = new Padding(0, 0, 0, 6) };
-            link.Height = link.MeasureHeight(ContentWidth);
+            var link = new CommandLinkButton(option.Id, option.Title, option.Description) { Width = CW, Margin = new Padding(0, 0, 0, S(6)) };
+            link.Height = link.MeasureHeight(CW);
             link.Click += (_, _) => OnCommandLink(link.Id);
             _links.Add(link);
             _stack.Controls.Add(link);
@@ -417,10 +450,10 @@ public class EnterpriseTaskDialogForm : EnterpriseForm
             var radio = new RadioButton { Text = _radioItems[i], AutoSize = true, Location = new Point(0, y), Checked = i == Math.Max(0, selected), BackColor = Colors.Surface, ForeColor = Colors.Text };
             _radios.Add(radio);
             _radioHost.Controls.Add(radio);
-            y += radio.PreferredSize.Height + 4;
+            y += radio.PreferredSize.Height + S(4);
         }
 
-        _radioHost.Size = new Size(ContentWidth, y);
+        _radioHost.Size = new Size(CW, y);
     }
 
     private void BuildButtons()
@@ -438,7 +471,7 @@ public class EnterpriseTaskDialogForm : EnterpriseForm
         foreach (var (flag, caption, result) in order)
         {
             if (!_commonButtons.HasFlag(flag)) continue;
-            var button = new EnterpriseButtonControl { Text = caption, DialogResult = result, Size = new Size(92, 34), Margin = new Padding(8, 0, 0, 0), Tag = flag, Variant = EnterpriseButtonVariant.Outline };
+            var button = new EnterpriseButtonControl { Text = caption, DialogResult = result, Size = new Size(S(92), S(34)), Margin = new Padding(S(8), 0, 0, 0), Tag = flag, Variant = EnterpriseButtonVariant.Outline };
             _buttons.Controls.Add(button);
             added.Add(button);
             if (result == DialogResult.Cancel) CancelButton = button;
@@ -456,15 +489,15 @@ public class EnterpriseTaskDialogForm : EnterpriseForm
 
     private void ResizeToContent()
     {
-        var stackHeight = _stack.GetPreferredSize(new Size(ContentWidth + 48, 0)).Height;
+        var stackHeight = _stack.GetPreferredSize(new Size(CW + S(48), 0)).Height;
         var footer = _footer.Visible ? _footer.Height : 0;
         var buttons = _buttons.Visible ? _buttons.Height : 0;
         var screen = Owner is not null ? Screen.FromControl(Owner)
             : IsHandleCreated ? Screen.FromControl(this) : Screen.FromPoint(Cursor.Position);
-        var maxWidth = Math.Max(320, screen.WorkingArea.Width - 32);
-        var maxHeight = Math.Max(200, screen.WorkingArea.Height - 32);
-        var width = Math.Min(ContentWidth + 48, maxWidth);
-        var fixedHeight = TitleBar.Height + 8 + footer + buttons;
+        var maxWidth = Math.Max(S(320), screen.WorkingArea.Width - S(32));
+        var maxHeight = Math.Max(S(200), screen.WorkingArea.Height - S(32));
+        var width = Math.Min(CW + S(48), maxWidth);
+        var fixedHeight = TitleBar.Height + S(8) + footer + buttons;
         var height = Math.Min(fixedHeight + stackHeight, maxHeight);
         _stack.AutoScroll = stackHeight > Math.Max(0, height - fixedHeight);
         ClientSize = new Size(width, height);

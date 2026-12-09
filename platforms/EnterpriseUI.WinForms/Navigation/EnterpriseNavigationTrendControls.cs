@@ -25,6 +25,8 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
 {
     private const string Ellipsis = "\u2026";
     private readonly List<(int Index, Rectangle Bounds)> _segments = new();
+    private readonly ToolTip _tip = new() { ShowAlways = true };
+    private string? _tipText;
     private Rectangle _overflowBounds;
     private int _firstVisible;
     private int _hotIndex = -1;
@@ -96,6 +98,18 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
 
     private int SegmentWidth(string text) => Chrome.MeasureText(text, Font) + S(16);
 
+    private bool Rtl => RightToLeft == RightToLeft.Yes;
+
+    // Segments are laid out left-to-right and mirrored, so the root sits at the right edge under RTL.
+    private Rectangle Mirror(Rectangle r) => Rtl ? new Rectangle(Width - r.Right, r.Y, r.Width, r.Height) : r;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Relayout();
+        Invalidate();
+    }
+
     private void Relayout()
     {
         _segments.Clear();
@@ -117,21 +131,22 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
             first++;
         }
 
+        if (Focused && _focusIndex >= 0 && _focusIndex < first) first = _focusIndex;
         _firstVisible = first;
         var x = S(4);
         var h = Height - S(6);
         var y = S(3);
         if (first > 0)
         {
-            _overflowBounds = new Rectangle(x, y, SegmentWidth(Ellipsis), h);
-            x += _overflowBounds.Width + sep;
+            _overflowBounds = Mirror(new Rectangle(x, y, SegmentWidth(Ellipsis), h));
+            x += SegmentWidth(Ellipsis) + sep;
         }
 
         for (var i = first; i < items.Count; i++)
         {
             var width = widths[i];
             if (i == items.Count - 1 && x + width > Width - S(4)) width = Math.Max(S(24), Width - S(4) - x);
-            _segments.Add((i, new Rectangle(x, y, width, h)));
+            _segments.Add((i, Mirror(new Rectangle(x, y, width, h))));
             x += width + sep;
         }
     }
@@ -169,6 +184,14 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
         _hotIndex = hot;
         _hotOverflow = overflow;
         Cursor = hot >= 0 || overflow ? Cursors.Hand : Cursors.Default;
+        var tip = overflow ? string.Join(" > ", Model.Items.Take(_firstVisible).Select(i => i.Text))
+            : hot >= 0 && _segments.Any(s => s.Index == hot && s.Bounds.Width < SegmentWidth(Model.Items[hot].Text)) ? Model.Items[hot].Text : null;
+        if (tip != _tipText)
+        {
+            _tipText = tip;
+            _tip.SetToolTip(this, tip);
+        }
+
         Invalidate();
     }
 
@@ -200,7 +223,7 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
 
     private void ShowOverflow()
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { RightToLeft = RightToLeft };
         EnterpriseMenuRenderer.Apply(menu);
         for (var i = 0; i < _firstVisible; i++)
         {
@@ -209,7 +232,8 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
         }
 
         menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
-        menu.Show(this, new Point(_overflowBounds.X, _overflowBounds.Bottom));
+        if (Rtl) menu.Show(this, new Point(_overflowBounds.Right, _overflowBounds.Bottom), ToolStripDropDownDirection.BelowLeft);
+        else menu.Show(this, new Point(_overflowBounds.X, _overflowBounds.Bottom), ToolStripDropDownDirection.BelowRight);
     }
 
     /// <summary>Activates a segment as if it was clicked: runs its command and raises <see cref="ItemClicked"/>.</summary>
@@ -237,7 +261,8 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
         var last = Model.Items.Count - 1;
         if (last < 0) return;
         if (_focusIndex < 0) _focusIndex = last;
-        switch (e.KeyCode)
+        var key = Rtl ? e.KeyCode switch { Keys.Left => Keys.Right, Keys.Right => Keys.Left, _ => e.KeyCode } : e.KeyCode;
+        switch (key)
         {
             case Keys.Left: _focusIndex = Math.Max(0, _focusIndex - 1); break;
             case Keys.Right: _focusIndex = Math.Min(last, _focusIndex + 1); break;
@@ -247,9 +272,21 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
             default: return;
         }
 
-        if (_focusIndex < _firstVisible) _firstVisible = _focusIndex;
+        if (_focusIndex < _firstVisible) Relayout();
         e.Handled = true;
         Invalidate();
+    }
+
+    protected override void OnGotFocus(EventArgs e)
+    {
+        base.OnGotFocus(e);
+        Relayout();
+    }
+
+    protected override void OnLostFocus(EventArgs e)
+    {
+        base.OnLostFocus(e);
+        Relayout();
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -262,10 +299,12 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
         else g.Clear(c.Surface);
 
         var sepWidth = S(18);
+        var chevron = Rtl ? ChevronDirection.Left : ChevronDirection.Right;
+        Rectangle After(Rectangle b) => Rtl ? new Rectangle(b.X - sepWidth, b.Y, sepWidth, b.Height) : new Rectangle(b.Right, b.Y, sepWidth, b.Height);
         if (_overflowBounds != Rectangle.Empty)
         {
             DrawSegment(g, _overflowBounds, Ellipsis, _hotOverflow, false, false);
-            Chrome.DrawChevron(g, new Rectangle(_overflowBounds.Right, _overflowBounds.Y, sepWidth, _overflowBounds.Height), ChevronDirection.Right, c.Muted);
+            Chrome.DrawChevron(g, After(_overflowBounds), chevron, c.Muted);
         }
 
         for (var i = 0; i < _segments.Count; i++)
@@ -273,7 +312,7 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
             var (index, bounds) = _segments[i];
             var last = index == Model.Items.Count - 1;
             DrawSegment(g, bounds, Model.Items[index].Text, _hotIndex == index, last, Focused && _focusIndex == index);
-            if (!last) Chrome.DrawChevron(g, new Rectangle(bounds.Right, bounds.Y, sepWidth, bounds.Height), ChevronDirection.Right, c.Muted);
+            if (!last) Chrome.DrawChevron(g, After(bounds), chevron, c.Muted);
         }
     }
 
@@ -282,7 +321,13 @@ public class EnterpriseBreadcrumbControl : EnterpriseControlBase
         var c = Colors;
         if (hot && Enabled) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.Radius);
         if (focused) Chrome.DrawFocusRing(g, bounds, c);
-        Chrome.DrawText(g, text, current ? BoldFont : Font, bounds, !Enabled ? c.Disabled : current ? c.Text : hot ? c.Primary : c.Muted, ContentAlignment.MiddleCenter);
+        Chrome.DrawText(g, text, current ? BoldFont : Font, bounds, !Enabled ? c.Disabled : current ? c.Text : hot ? c.Primary : c.Muted, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _tip.Dispose();
+        base.Dispose(disposing);
     }
 }
 
@@ -303,9 +348,7 @@ public class EnterpriseSparklineControl : EnterpriseControlBase
     public EnterpriseSparklineControl(EnterpriseSparkline model)
     {
         Model = model ?? throw new ArgumentNullException(nameof(model));
-        SetStyle(ControlStyles.Selectable, false);
         SetStyle(ControlStyles.SupportsTransparentBackColor, true);
-        TabStop = false;
         Size = new Size(120, 32);
         AccessibleRole = AccessibleRole.Chart;
     }
@@ -346,7 +389,46 @@ public class EnterpriseSparklineControl : EnterpriseControlBase
         ArgumentNullException.ThrowIfNull(values);
         Model.Values.Clear();
         Model.Values.AddRange(values.Where(v => !double.IsNaN(v) && !double.IsInfinity(v)));
-        AccessibleDescription = Model.Values.Count == 0 ? "No data" : $"{Model.Values.Count} points, from {Model.Values[0]:0.##} to {Model.Values[^1]:0.##}";
+        AccessibleDescription = Model.Values.Count == 0 ? "No data" : $"{Model.Values.Count} points, from {Model.Values[0]:0.##} to {Model.Values[^1]:0.##}, minimum {Model.Values.Min():0.##}, maximum {Model.Values.Max():0.##}";
+        Invalidate();
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new SparklineAccessible(this);
+
+    private sealed class SparklineAccessible : ControlAccessibleObject
+    {
+        private readonly EnterpriseSparklineControl _spark;
+
+        public SparklineAccessible(EnterpriseSparklineControl owner) : base(owner) => _spark = owner;
+
+        public override string? Value => _spark._hotIndex >= 0 && _spark._hotIndex < _spark.Model.Values.Count
+            ? $"Point {_spark._hotIndex + 1} of {_spark.Model.Values.Count}: {_spark.Model.Values[_spark._hotIndex]:0.##}"
+            : null;
+    }
+
+    protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Home or Keys.End || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        var count = Model.Values.Count;
+        if (count == 0) return;
+        var index = _hotIndex < 0 ? 0 : _hotIndex;
+        var key = Rtl ? e.KeyCode switch { Keys.Left => Keys.Right, Keys.Right => Keys.Left, _ => e.KeyCode } : e.KeyCode;
+        switch (key)
+        {
+            case Keys.Left: index = _hotIndex < 0 ? count - 1 : Math.Max(0, index - 1); break;
+            case Keys.Right: index = Math.Min(count - 1, _hotIndex < 0 ? 0 : index + 1); break;
+            case Keys.Home: index = 0; break;
+            case Keys.End: index = count - 1; break;
+            default: return;
+        }
+
+        e.Handled = true;
+        if (index == _hotIndex) return;
+        _hotIndex = index;
+        _tip.SetToolTip(this, Model.Values[index].ToString("0.##", System.Globalization.CultureInfo.CurrentCulture));
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
         Invalidate();
     }
 
@@ -360,11 +442,21 @@ public class EnterpriseSparklineControl : EnterpriseControlBase
 
     private Rectangle Plot => new(S(3), S(4), Math.Max(1, Width - S(6)), Math.Max(1, Height - S(8)));
 
+    // Under RTL the series runs from the right edge (first point) to the left.
+    private bool Rtl => RightToLeft == RightToLeft.Yes;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
+    }
+
     private PointF PointAt(int index, double min, double max)
     {
         var plot = Plot;
         var count = Model.Values.Count;
-        var x = count <= 1 ? plot.X + plot.Width / 2f : plot.X + plot.Width * index / (float)(count - 1);
+        var along = count <= 1 ? plot.Width / 2f : plot.Width * index / (float)(count - 1);
+        var x = Rtl ? plot.Right - along : plot.X + along;
         var range = max - min;
         var y = range <= 0 ? plot.Y + plot.Height / 2f : (float)(plot.Bottom - (Model.Values[index] - min) / range * plot.Height);
         return new PointF(x, y);
@@ -376,9 +468,10 @@ public class EnterpriseSparklineControl : EnterpriseControlBase
         var count = Model.Values.Count;
         if (count == 0) return;
         var plot = Plot;
-        var index = count == 1 ? 0 : (int)Math.Round(Math.Clamp((e.X - plot.X) / (double)Math.Max(1, plot.Width), 0, 1) * (count - 1));
+        var offset = Rtl ? plot.Right - e.X : e.X - plot.X;
+        var index = count == 1 ? 0 : (int)Math.Round(Math.Clamp(offset / (double)Math.Max(1, plot.Width), 0, 1) * (count - 1));
         if (Kind is EnterpriseSparkline.SparklineKind.Column or EnterpriseSparkline.SparklineKind.WinLoss)
-            index = Math.Clamp((e.X - plot.X) * count / Math.Max(1, plot.Width), 0, count - 1);
+            index = Math.Clamp(offset * count / Math.Max(1, plot.Width), 0, count - 1);
         if (index == _hotIndex) return;
         _hotIndex = index;
         _tip.SetToolTip(this, Model.Values[index].ToString("0.##", System.Globalization.CultureInfo.CurrentCulture));
@@ -419,6 +512,8 @@ public class EnterpriseSparklineControl : EnterpriseControlBase
                 DrawLineOrArea(g, accent, min, max, plot);
                 break;
         }
+
+        if (Focused && ShowFocusCues) Chrome.DrawFocusRing(g, new Rectangle(0, 0, Width, Height), c);
     }
 
     private void DrawBars(Graphics g, Color accent, double min, double max, Rectangle plot)
@@ -451,7 +546,7 @@ public class EnterpriseSparklineControl : EnterpriseControlBase
             var color = v < 0 ? c.Danger : accent;
             if (i == _hotIndex) color = Chrome.Blend(color, c.Text, 0.35);
             using var brush = new SolidBrush(color);
-            g.FillRectangle(brush, plot.X + i * slot, top, width, bottom - top);
+            g.FillRectangle(brush, Rtl ? plot.Right - i * slot - width : plot.X + i * slot, top, width, bottom - top);
         }
     }
 
@@ -636,6 +731,7 @@ public class EnterpriseBindingNavigatorControl : EnterpriseControlBase
     private void OnSourceChanged(object? sender, EventArgs e)
     {
         Invalidate();
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
         PositionChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -646,6 +742,17 @@ public class EnterpriseBindingNavigatorControl : EnterpriseControlBase
     }
 
     private string PositionText => Count == 0 ? "0 of 0" : $"{Position + 1} of {Count}";
+
+    private bool Rtl => RightToLeft == RightToLeft.Yes;
+
+    private Rectangle Mirror(Rectangle r) => Rtl ? new Rectangle(Width - r.Right, r.Y, r.Width, r.Height) : r;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Relayout();
+        Invalidate();
+    }
 
     private bool IsEnabledAction(Action action) => Enabled && action switch
     {
@@ -661,16 +768,17 @@ public class EnterpriseBindingNavigatorControl : EnterpriseControlBase
         var size = Math.Min(Height - S(6), S(30));
         var y = (Height - size) / 2;
         var x = S(4);
+        // Laid out left-to-right, then mirrored so "first" sits at the right edge under RTL.
         void Place(Action action)
         {
-            _buttons[action] = new Rectangle(x, y, size, size);
+            _buttons[action] = Mirror(new Rectangle(x, y, size, size));
             x += size + S(2);
         }
 
         Place(Action.First);
         Place(Action.Previous);
         var positionWidth = Math.Max(S(72), Chrome.MeasureText(PositionText, Font) + S(20));
-        _positionBounds = new Rectangle(x, y, positionWidth, size);
+        _positionBounds = Mirror(new Rectangle(x, y, positionWidth, size));
         x += positionWidth + S(2);
         Place(Action.Next);
         Place(Action.Last);
@@ -761,7 +869,8 @@ public class EnterpriseBindingNavigatorControl : EnterpriseControlBase
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        switch (e.KeyCode)
+        var key = Rtl ? e.KeyCode switch { Keys.Left => Keys.Right, Keys.Right => Keys.Left, _ => e.KeyCode } : e.KeyCode;
+        switch (key)
         {
             case Keys.Home: MoveFirst(); break;
             case Keys.End: MoveLast(); break;
@@ -789,11 +898,12 @@ public class EnterpriseBindingNavigatorControl : EnterpriseControlBase
             DrawGlyph(g, pair.Key, rect, !enabled ? c.Disabled : pair.Key == Action.Delete ? c.Danger : c.Text);
         }
 
-        Chrome.DrawText(g, PositionText, Font, _positionBounds, Enabled ? c.Text : c.Disabled, ContentAlignment.MiddleCenter);
+        Chrome.DrawText(g, PositionText, Font, _positionBounds, Enabled ? c.Text : c.Disabled, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
         if (_showAddDelete && _buttons.TryGetValue(Action.Add, out var add))
         {
             using var pen = new Pen(c.Border);
-            g.DrawLine(pen, add.X - S(5), add.Y + S(4), add.X - S(5), add.Bottom - S(4));
+            var lineX = Rtl ? add.Right + S(5) : add.X - S(5);
+            g.DrawLine(pen, lineX, add.Y + S(4), lineX, add.Bottom - S(4));
         }
     }
 
@@ -803,18 +913,20 @@ public class EnterpriseBindingNavigatorControl : EnterpriseControlBase
         var cx = rect.X + rect.Width / 2f;
         var cy = rect.Y + rect.Height / 2f;
         var r = rect.Width / 5f;
+        // Offsets and arrow heads flip under RTL so "first" points toward the right edge.
+        float X(float offset) => Rtl ? cx - offset : cx + offset;
         void Tri(float x, bool left)
         {
-            var d = left ? -1 : 1;
+            var d = left != Rtl ? -1 : 1;
             g.DrawLines(pen, new[] { new PointF(x - d * r * 0.5f, cy - r), new PointF(x + d * r * 0.5f, cy), new PointF(x - d * r * 0.5f, cy + r) });
         }
 
         switch (action)
         {
             case Action.First:
-                g.DrawLine(pen, cx - r * 1.3f, cy - r, cx - r * 1.3f, cy + r);
-                Tri(cx - r * 0.1f, true);
-                Tri(cx + r * 0.9f, true);
+                g.DrawLine(pen, X(-r * 1.3f), cy - r, X(-r * 1.3f), cy + r);
+                Tri(X(-r * 0.1f), true);
+                Tri(X(r * 0.9f), true);
                 break;
             case Action.Previous:
                 Tri(cx, true);
@@ -823,9 +935,9 @@ public class EnterpriseBindingNavigatorControl : EnterpriseControlBase
                 Tri(cx, false);
                 break;
             case Action.Last:
-                g.DrawLine(pen, cx + r * 1.3f, cy - r, cx + r * 1.3f, cy + r);
-                Tri(cx + r * 0.1f, false);
-                Tri(cx - r * 0.9f, false);
+                g.DrawLine(pen, X(r * 1.3f), cy - r, X(r * 1.3f), cy + r);
+                Tri(X(r * 0.1f), false);
+                Tri(X(-r * 0.9f), false);
                 break;
             case Action.Add:
                 g.DrawLine(pen, cx - r, cy, cx + r, cy);
@@ -835,6 +947,63 @@ public class EnterpriseBindingNavigatorControl : EnterpriseControlBase
                 g.DrawLine(pen, cx - r, cy - r, cx + r, cy + r);
                 g.DrawLine(pen, cx - r, cy + r, cx + r, cy - r);
                 break;
+        }
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new NavigatorAccessible(this);
+
+    private static readonly Action[] AllActions = { Action.First, Action.Previous, Action.Next, Action.Last, Action.Add, Action.Delete };
+
+    private static string ActionName(Action action) => action switch
+    {
+        Action.First => "First record",
+        Action.Previous => "Previous record",
+        Action.Next => "Next record",
+        Action.Last => "Last record",
+        Action.Add => "Add record",
+        _ => "Delete record"
+    };
+
+    private sealed class NavigatorAccessible : ControlAccessibleObject
+    {
+        private readonly EnterpriseBindingNavigatorControl _nav;
+
+        public NavigatorAccessible(EnterpriseBindingNavigatorControl owner) : base(owner) => _nav = owner;
+
+        public override string? Value => _nav.PositionText;
+
+        public override int GetChildCount() => AllActions.Count(a => _nav._buttons.ContainsKey(a));
+
+        public override AccessibleObject? GetChild(int index)
+        {
+            var actions = AllActions.Where(a => _nav._buttons.ContainsKey(a)).ToList();
+            return index >= 0 && index < actions.Count ? new ButtonAccessible(_nav, actions[index], this) : null;
+        }
+    }
+
+    private sealed class ButtonAccessible : AccessibleObject
+    {
+        private readonly EnterpriseBindingNavigatorControl _nav;
+        private readonly Action _action;
+        private readonly AccessibleObject _parent;
+
+        public ButtonAccessible(EnterpriseBindingNavigatorControl nav, Action action, AccessibleObject parent)
+        {
+            _nav = nav;
+            _action = action;
+            _parent = parent;
+        }
+
+        public override string? Name { get => ActionName(_action); set { } }
+        public override AccessibleRole Role => AccessibleRole.PushButton;
+        public override AccessibleObject? Parent => _parent;
+        public override string? DefaultAction => "Press";
+        public override Rectangle Bounds => _nav.RectangleToScreen(_nav._buttons.TryGetValue(_action, out var bounds) ? bounds : Rectangle.Empty);
+        public override AccessibleStates State => _nav.IsEnabledAction(_action) ? AccessibleStates.Focusable : AccessibleStates.Unavailable;
+
+        public override void DoDefaultAction()
+        {
+            if (_nav.IsEnabledAction(_action)) _nav.Perform(_action);
         }
     }
 

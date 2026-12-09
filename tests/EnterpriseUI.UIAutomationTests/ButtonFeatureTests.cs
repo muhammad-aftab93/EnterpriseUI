@@ -439,6 +439,12 @@ public class ButtonFeatureTests
         typeof(Control).GetMethod("WndProc", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(control, new object[] { message });
     }
 
+    private static void SendKeyUpMessage(Control control, Keys key)
+    {
+        var message = Message.Create(control.Handle, 0x0101, (IntPtr)(int)key, (IntPtr)unchecked((int)0xC0000001));
+        typeof(Control).GetMethod("WndProc", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(control, new object[] { message });
+    }
+
     // ---- content, sizing and layout ----
 
     [Fact]
@@ -810,9 +816,10 @@ public class ButtonFeatureTests
             button.Click += (_, _) => clicks++;
 
             SendKeyMessage(button, Keys.Space, autoRepeat: false);
-            Assert.Equal(1, clicks);
             SendKeyMessage(button, Keys.Space, autoRepeat: true);
             SendKeyMessage(button, Keys.Space, autoRepeat: true);
+            Assert.Equal(0, clicks);
+            SendKeyUpMessage(button, Keys.Space);
             Assert.Equal(1, clicks);
             SendKeyMessage(button, Keys.Enter, autoRepeat: false);
             Assert.Equal(2, clicks);

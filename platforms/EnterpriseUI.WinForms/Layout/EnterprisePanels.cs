@@ -36,7 +36,15 @@ public abstract class EnterpriseContainerBase : Panel, IThemeableControl
     private Font? _emphasis;
 
     /// <summary>Bold variant of the control font, recreated when the font changes.</summary>
-    protected Font EmphasisFont => _emphasis is not null && Math.Abs(_emphasis.Size - Font.Size) < 0.01f && _emphasis.FontFamily.Name == Font.FontFamily.Name ? _emphasis : (_emphasis = new Font(Font, FontStyle.Bold));
+    protected Font EmphasisFont
+    {
+        get
+        {
+            if (_emphasis is not null && Math.Abs(_emphasis.Size - Font.Size) < 0.01f && _emphasis.FontFamily.Name == Font.FontFamily.Name) return _emphasis;
+            _emphasis?.Dispose();
+            return _emphasis = new Font(Font, FontStyle.Bold);
+        }
+    }
 
     public void OnThemeChanged(ITheme newTheme)
     {
@@ -140,6 +148,12 @@ public class EnterpriseDivider : EnterpriseControlBase
 
     protected override void OnThemeApplied() => BackColor = Color.Transparent;
 
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -163,13 +177,16 @@ public class EnterpriseDivider : EnterpriseControlBase
 
         var gap = S(8);
         var textWidth = Math.Min(Chrome.MeasureText(Text, Font), Math.Max(0, area.Width - gap * 4));
-        var textX = _textAlignment switch
+        var textAlignment = RightToLeft == RightToLeft.Yes && _textAlignment != HorizontalAlignment.Center
+            ? (_textAlignment == HorizontalAlignment.Left ? HorizontalAlignment.Right : HorizontalAlignment.Left)
+            : _textAlignment;
+        var textX = textAlignment switch
         {
             HorizontalAlignment.Left => area.X + gap * 2,
             HorizontalAlignment.Right => area.Right - gap * 2 - textWidth,
             _ => area.X + (area.Width - textWidth) / 2
         };
-        Chrome.DrawText(g, Text, Font, new Rectangle(textX, 0, textWidth, Height), Colors.Muted, ContentAlignment.MiddleLeft);
+        Chrome.DrawText(g, Text, Font, new Rectangle(textX, 0, textWidth, Height), Colors.Muted, ContentAlignment.MiddleLeft, rightToLeft: RightToLeft);
         var left = new Rectangle(area.X, y, Math.Max(0, textX - gap - area.X), t);
         var right = new Rectangle(textX + textWidth + gap, y, Math.Max(0, area.Right - (textX + textWidth + gap)), t);
         DrawLine(g, lineColor, left, false);
@@ -280,6 +297,15 @@ public class EnterpriseSurfacePanel : EnterpriseContainerBase
         if (_surfaceStyle == EnterpriseSurfaceStyle.Raised)
         {
             var depth = S(_shadowDepth);
+            var rtl = RightToLeft == RightToLeft.Yes;
+            var state = g.Save();
+            if (rtl)
+            {
+                // The shadow falls on the lower leading side under RTL, so the (text-free) shape is drawn mirrored.
+                g.TranslateTransform(Width, 0);
+                g.ScaleTransform(-1, 1);
+            }
+
             for (var i = depth; i >= 1; i--)
             {
                 var alpha = (int)(46f * (depth - i + 1) / depth / depth * 2);
@@ -290,11 +316,18 @@ public class EnterpriseSurfacePanel : EnterpriseContainerBase
             var body = new Rectangle(0, 0, Width - depth, Height - depth);
             Chrome.FillRounded(g, body, back, radius);
             Chrome.DrawRoundedBorder(g, body, c.Border, radius);
+            g.Restore(state);
             return;
         }
 
         Chrome.FillRounded(g, new Rectangle(0, 0, Width, Height), back, radius);
         if (_surfaceStyle != EnterpriseSurfaceStyle.Flat) Chrome.DrawRoundedBorder(g, new Rectangle(0, 0, Width, Height), c.Border, radius);
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
     }
 
     protected override void OnThemeApplied()
@@ -387,7 +420,7 @@ public class EnterpriseGroupPanel : EnterpriseContainerBase
                     g.Restore(state);
                     using var pen = new Pen(c.Border);
                     g.DrawLine(pen, 0, caption, Width, caption);
-                    Chrome.DrawText(g, Text, BoldFont(), new Rectangle(S(10), 0, Math.Max(0, Width - S(20)), caption), c.Text, Align());
+                    Chrome.DrawText(g, Text, BoldFont(), new Rectangle(S(10), 0, Math.Max(0, Width - S(20)), caption), c.Text, Align(), rightToLeft: RightToLeft);
                 }
 
                 Chrome.DrawRoundedBorder(g, frame, c.Border, radius);
@@ -398,7 +431,7 @@ public class EnterpriseGroupPanel : EnterpriseContainerBase
                 using var pen = new Pen(c.Border);
                 if (caption > 0)
                 {
-                    Chrome.DrawText(g, Text, BoldFont(), new Rectangle(0, 0, Width, caption), c.Text, Align());
+                    Chrome.DrawText(g, Text, BoldFont(), new Rectangle(0, 0, Width, caption), c.Text, Align(), rightToLeft: RightToLeft);
                     g.DrawLine(pen, 0, caption, Width, caption);
                 }
 
@@ -411,7 +444,7 @@ public class EnterpriseGroupPanel : EnterpriseContainerBase
                 Chrome.DrawRoundedBorder(g, frame, c.Border, radius);
                 if (textWidth > 0)
                 {
-                    var x = _captionAlignment switch
+                    var x = EffectiveCaptionAlignment() switch
                     {
                         HorizontalAlignment.Center => (Width - textWidth) / 2,
                         HorizontalAlignment.Right => Width - textWidth - S(12),
@@ -419,7 +452,7 @@ public class EnterpriseGroupPanel : EnterpriseContainerBase
                     };
                     var gap = new Rectangle(x, top - 1, textWidth, 3);
                     using (var back = new SolidBrush(BackColor)) g.FillRectangle(back, gap);
-                    Chrome.DrawText(g, Text, BoldFont(), new Rectangle(x, 0, textWidth, caption), c.Text, ContentAlignment.MiddleCenter);
+                    Chrome.DrawText(g, Text, BoldFont(), new Rectangle(x, 0, textWidth, caption), c.Text, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
                 }
 
                 break;
@@ -429,7 +462,22 @@ public class EnterpriseGroupPanel : EnterpriseContainerBase
 
     private Font? _bold;
 
-    private Font BoldFont() => _bold is not null && _bold.Size == Font.Size && _bold.FontFamily.Name == Font.FontFamily.Name ? _bold : (_bold = new Font(Font, FontStyle.Bold));
+    private Font BoldFont()
+    {
+        if (_bold is not null && _bold.Size == Font.Size && _bold.FontFamily.Name == Font.FontFamily.Name) return _bold;
+        _bold?.Dispose();
+        return _bold = new Font(Font, FontStyle.Bold);
+    }
+
+    private HorizontalAlignment EffectiveCaptionAlignment() => RightToLeft == RightToLeft.Yes && _captionAlignment != HorizontalAlignment.Center
+        ? (_captionAlignment == HorizontalAlignment.Left ? HorizontalAlignment.Right : HorizontalAlignment.Left)
+        : _captionAlignment;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
+    }
 
     private ContentAlignment Align() => _captionAlignment switch
     {

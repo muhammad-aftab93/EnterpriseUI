@@ -198,7 +198,7 @@ public class EnterpriseTreeViewControl : EnterpriseScrollableControl
     private int _indent = 20;
     private EnterpriseTreeNode? _selected;
     private EnterpriseTreeNode? _hot;
-
+    private readonly TypeAheadBuffer _typeAhead = new();
     public EnterpriseTreeViewControl()
     {
         Nodes = new EnterpriseTreeNodeCollection(this);
@@ -462,15 +462,21 @@ public class EnterpriseTreeViewControl : EnterpriseScrollableControl
 
     private int ExpanderX(EnterpriseTreeNode node, Rectangle row) => row.X + S(6) + node.Level * S(_indent);
 
-    private Rectangle ExpanderRect(EnterpriseTreeNode node, Rectangle row) => new(ExpanderX(node, row), row.Y, S(18), row.Height);
+    private Rectangle ExpanderRect(EnterpriseTreeNode node, Rectangle row) => MirrorInView(new Rectangle(ExpanderX(node, row), row.Y, S(18), row.Height));
 
     private Rectangle CheckRect(EnterpriseTreeNode node, Rectangle row)
     {
         var size = S(16);
-        return new Rectangle(ExpanderX(node, row) + S(22), row.Y + (row.Height - size) / 2, size, size);
+        return MirrorInView(new Rectangle(ExpanderX(node, row) + S(22), row.Y + (row.Height - size) / 2, size, size));
     }
 
     private int TextX(EnterpriseTreeNode node, Rectangle row) => ExpanderX(node, row) + S(22) + (_checkBoxes ? S(24) : 0);
+
+    private Rectangle TextRect(EnterpriseTreeNode node, Rectangle row)
+    {
+        var textX = TextX(node, row);
+        return MirrorInView(new Rectangle(textX, row.Y, Math.Max(0, row.Right - textX - S(6)), row.Height));
+    }
 
     private int PositionAt(Point location)
     {
@@ -575,18 +581,26 @@ public class EnterpriseTreeViewControl : EnterpriseScrollableControl
                 return state;
             }
         }
-        public override string? DefaultAction => _node.HasChildren ? (_node.Expanded ? "Collapse" : "Expand") : "Select";
+        public override string? DefaultAction => _owner.CheckBoxes && _node.Enabled
+            ? (_node.CheckState == CheckState.Checked ? "Uncheck" : "Check")
+            : _node.HasChildren ? (_node.Expanded ? "Collapse" : "Expand") : "Select";
 
         public override void DoDefaultAction()
         {
-            if (_node.HasChildren) _owner.SetExpanded(_node, !_node.Expanded);
-            else _owner.SelectedNode = _node;
+            if (!_owner.Enabled) return;
+            if (_owner.CheckBoxes && _node.Enabled)
+            {
+                _node.CheckState = _node.CheckState == CheckState.Checked ? CheckState.Unchecked : CheckState.Checked;
+                _owner.SelectedNode = _node;
+            }
+            else if (_node.HasChildren) _owner.SetExpanded(_node, !_node.Expanded);
+            else if (_node.Enabled) _owner.SelectedNode = _node;
         }
 
         public override void Select(AccessibleSelection flags)
         {
             if (flags.HasFlag(AccessibleSelection.TakeFocus)) _owner.Focus();
-            if (flags.HasFlag(AccessibleSelection.TakeSelection) || flags.HasFlag(AccessibleSelection.AddSelection)) _owner.SelectedNode = _node;
+            if (_node.Enabled && (flags.HasFlag(AccessibleSelection.TakeSelection) || flags.HasFlag(AccessibleSelection.AddSelection))) _owner.SelectedNode = _node;
         }
     }
 
@@ -617,13 +631,13 @@ public class EnterpriseTreeViewControl : EnterpriseScrollableControl
             using var pen = new Pen(Chrome.Blend(Colors.Surface, Colors.Border, 0.7f));
             for (var level = 0; level < node.Level; level++)
             {
-                var x = row.X + S(6) + level * S(_indent) + S(9);
+                var x = MirrorXInView(row.X + S(6) + level * S(_indent) + S(9)) - (IsRtl ? 1 : 0);
                 g.DrawLine(pen, x, row.Y, x, row.Bottom);
             }
         }
 
         if (selected || hovered) Chrome.FillRounded(g, cell, Chrome.ItemBack(Colors, selected, hovered), S(3));
-        if (selected) Chrome.DrawSelectionBar(g, cell, Colors, S(3));
+        if (selected) Chrome.DrawSelectionBar(g, IsRtl ? new Rectangle(cell.Right - S(3), cell.Y, cell.Width, cell.Height) : cell, Colors, S(3));
         if (selected && Focused)
         {
             using var path = Chrome.RoundedRect(Rectangle.Inflate(cell, -1, -1), S(3));
@@ -634,15 +648,14 @@ public class EnterpriseTreeViewControl : EnterpriseScrollableControl
         if (node.HasChildren)
         {
             var color = selected ? Colors.SelectionText : Colors.Muted;
-            Chrome.DrawChevron(g, ExpanderRect(node, row), node.Expanded ? ChevronDirection.Down : ChevronDirection.Right, color);
+            Chrome.DrawChevron(g, ExpanderRect(node, row), node.Expanded ? ChevronDirection.Down : IsRtl ? ChevronDirection.Left : ChevronDirection.Right, color);
         }
 
         if (_checkBoxes) Chrome.DrawCheckBox(g, Colors, CheckRect(node, row), node.CheckState, Enabled && node.Enabled, hovered);
 
-        var textX = TextX(node, row);
-        var bounds = new Rectangle(textX, row.Y, Math.Max(0, row.Right - textX - S(6)), row.Height);
+        var bounds = TextRect(node, row);
         var fore = !Enabled || !node.Enabled ? Colors.Disabled : node.ForeColor ?? (selected ? Colors.SelectionText : Colors.Text);
-        Chrome.DrawText(g, node.Text, node.Bold ? BoldFont : Font, bounds, fore);
+        Chrome.DrawText(g, node.Text, node.Bold ? BoldFont : Font, bounds, fore, rightToLeft: RightToLeft);
     }
 
     // ---- mouse and keyboard ---------------------------------------------------------------
@@ -690,6 +703,7 @@ public class EnterpriseTreeViewControl : EnterpriseScrollableControl
             return;
         }
 
+        if (!node.Enabled) return;
         SelectedNode = node;
     }
 
@@ -699,7 +713,7 @@ public class EnterpriseTreeViewControl : EnterpriseScrollableControl
         var node = NodeAt(e.Location);
         if (node is null || e.Button != MouseButtons.Left) return;
         if (node.HasChildren) SetExpanded(node, !node.Expanded);
-        NodeActivate?.Invoke(this, new EnterpriseTreeNodeEventArgs(node));
+        if (node.Enabled) NodeActivate?.Invoke(this, new EnterpriseTreeNodeEventArgs(node));
     }
 
     protected override bool IsInputKey(Keys keyData) =>
@@ -713,8 +727,9 @@ public class EnterpriseTreeViewControl : EnterpriseScrollableControl
         if (_visible.Count == 0) return;
         var pos = _selected is null ? -1 : _visible.IndexOf(_selected);
         var page = Math.Max(1, ViewPort.Height / S(_itemHeight) - 1);
+        var key = !IsRtl ? e.KeyCode : e.KeyCode == Keys.Left ? Keys.Right : e.KeyCode == Keys.Right ? Keys.Left : e.KeyCode;
 
-        switch (e.KeyCode)
+        switch (key)
         {
             case Keys.Down: SelectedNode = _visible[Math.Min(_visible.Count - 1, pos + 1)]; break;
             case Keys.Up: SelectedNode = _visible[Math.Max(0, pos < 0 ? 0 : pos - 1)]; break;
@@ -742,10 +757,10 @@ public class EnterpriseTreeViewControl : EnterpriseScrollableControl
                 foreach (var d in star.Descendants().Where(n => n.HasChildren)) SetExpanded(d, true);
                 EndUpdate();
                 break;
-            case Keys.Space when _selected is { } space && _checkBoxes && space.Enabled:
+            case Keys.Space when _selected is { } space && _checkBoxes && space.Enabled && !_typeAhead.Active:
                 space.CheckState = space.CheckState == CheckState.Checked ? CheckState.Unchecked : CheckState.Checked;
                 break;
-            case Keys.Enter when _selected is { } enter:
+            case Keys.Enter when _selected is { Enabled: true } enter:
                 NodeActivate?.Invoke(this, new EnterpriseTreeNodeEventArgs(enter));
                 break;
             default:
@@ -753,5 +768,24 @@ public class EnterpriseTreeViewControl : EnterpriseScrollableControl
         }
 
         e.Handled = true;
+    }
+
+    protected override void OnKeyPress(KeyPressEventArgs e)
+    {
+        base.OnKeyPress(e);
+        Rebuild();
+        if (_visible.Count == 0 || _typeAhead.Append(e.KeyChar) is not { } prefix) return;
+        e.Handled = true;
+        var start = _selected is null ? -1 : _visible.IndexOf(_selected);
+        var from = prefix.Length == 1 ? start + 1 : Math.Max(0, start);
+        for (var n = 0; n < _visible.Count; n++)
+        {
+            var node = _visible[(from + n) % _visible.Count];
+            if (node.Text.StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase))
+            {
+                SelectedNode = node;
+                return;
+            }
+        }
     }
 }

@@ -33,10 +33,16 @@ Colors come from the active `ITheme` through `ControlColors`; there are no hard-
 ## Accessibility
 
 - Controls expose an accessible role, name and value (for example `ProgressBar` reports "42%", the slider reports "20 to 80", the rating reports "3.5 out of 5").
-- Everything is keyboard operable: buttons (Enter / Space, access keys), toggle groups, track bar (arrows, Page Up/Down, Home/End, Tab between range thumbs), rating (arrows, digits, Delete), steps (arrows, Enter), carousel and rotator (arrows), keyboard (focusable keys), callout and toasts (Esc closes).
+- Everything is keyboard operable: buttons (Enter / Space, access keys), toggle groups, track bar (arrows, Page Up/Down, Home/End, Tab between range thumbs), rating (arrows, digits, Delete), steps (arrows, Enter), carousel and rotator (arrows), callout (Tab / arrows, Enter, Esc closes) and toasts (Ctrl+Shift+T enters the toasts, then Tab / arrows, Enter). The virtual keyboard only takes focus when `AllowKeyboardNavigation` or the opt-in `Focusable` is on (arrows, Enter; with `Focusable` a key press also keeps focus on the keyboard and a focus ring is drawn); it never steals focus from its target otherwise.
 - A 2 px focus ring is shown for keyboard focus only.
 - In Windows high contrast mode the controls use system colors and thicker borders.
 - Animations stop or jump to the end when the system disables animation effects.
+
+### Known limitations
+
+- Only MSAA is implemented. UI Automation pattern providers are not possible here: the `AccessibleObject` pattern APIs are internal in .NET 8. Screen reader behavior is not verified.
+- Painted elements are exposed as accessible children for the AI prompt, carousel, chat, inline AI assistant, rotator, step bar and virtual keyboard; the other controls expose a single role, name and value.
+- `RightToLeft` is mirrored in the AI prompt, chat, inline AI assistant, callout and toasts (the callout and notify icon also follow the UI culture when `RightToLeft` is `Inherit`), label, buttons (badge, split arrow, access key underline), progress bar, track bar, star rating, step bar, carousel and rotator. Explicit `CalloutPlacement.Left` / `Right` and `EnterpriseNotifyIcon.ToastPlacement` are physical and are not mirrored. Right-to-left visual quality has not been verified on screen.
 
 ## Examples
 

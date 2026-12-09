@@ -17,6 +17,7 @@ internal sealed class PopupContent : IDisposable
     private MarkupLayout? _message;
     private Rectangle _glyph, _title, _close;
     private Point _messageOrigin;
+    private int _textWidth;
     private readonly List<Rectangle> _actions = new();
 
     public PopupContent(Font font, ControlColors colors, float scale)
@@ -35,8 +36,16 @@ internal sealed class PopupContent : IDisposable
     public NotificationSeverity Severity { get; set; }
     public IReadOnlyList<NotificationAction> Actions { get; set; } = Array.Empty<NotificationAction>();
     public bool ShowClose { get; set; } = true;
+
+    /// <summary>Mirrors the icon, text, actions and close button; takes effect on the next <see cref="Measure"/>.</summary>
+    public bool RightToLeft { get; set; }
     public int MaxMessageLines { get; set; }
     public PopupHit Hover { get; set; }
+
+    /// <summary>True when the message was cut by <see cref="MaxMessageLines"/> after <see cref="Measure"/>.</summary>
+    public bool MessageTruncated => _message?.Truncated ?? false;
+    /// <summary>Keyboard-focused element; none until keyboard navigation starts.</summary>
+    public PopupHit Focus { get; set; }
 
     private int S(double v) => (int)Math.Round(v * _scale);
 
@@ -93,9 +102,16 @@ internal sealed class PopupContent : IDisposable
         {
             y += S(12);
             var x = textLeft;
+            var rowRight = width - Pad;
             foreach (var action in Actions)
             {
                 var w = Chrome.MeasureText(action.Text, _bold) + S(26);
+                if (x > textLeft && x + w > rowRight)
+                {
+                    x = textLeft;
+                    y += S(28) + S(6);
+                }
+
                 _actions.Add(new Rectangle(x, y, w, S(28)));
                 x += w + S(8);
             }
@@ -103,6 +119,16 @@ internal sealed class PopupContent : IDisposable
             y += S(28);
         }
 
+        if (RightToLeft)
+        {
+            _glyph = Rtl.Mirror(_glyph, width);
+            _title = Rtl.Mirror(_title, width);
+            if (!_close.IsEmpty) _close = Rtl.Mirror(_close, width);
+            _messageOrigin = new Point(width - textLeft - textWidth, _messageOrigin.Y);
+            for (var i = 0; i < _actions.Count; i++) _actions[i] = Rtl.Mirror(_actions[i], width);
+        }
+
+        _textWidth = textWidth;
         var minimum = HasLeading ? Pad * 2 + S(28) : Pad * 2;
         return new Size(width, Math.Max(y + Pad, minimum));
     }
@@ -111,8 +137,35 @@ internal sealed class PopupContent : IDisposable
     {
         if (!_close.IsEmpty && _close.Contains(p)) return new PopupHit(PopupHitKind.Close);
         for (var i = 0; i < _actions.Count; i++) if (_actions[i].Contains(p)) return new PopupHit(PopupHitKind.Action, i);
-        if (_message?.LinkAt(p, _messageOrigin) is { } href) return new PopupHit(PopupHitKind.Link, -1, href);
+        if (_message?.LinkAt(p, _messageOrigin, RightToLeft) is { } href) return new PopupHit(PopupHitKind.Link, -1, href);
         return new PopupHit(PopupHitKind.Body);
+    }
+
+    /// <summary>Elements reachable with the keyboard, in visual order: actions, links, close.</summary>
+    public IReadOnlyList<PopupHit> Focusable()
+    {
+        var list = new List<PopupHit>();
+        for (var i = 0; i < _actions.Count; i++) list.Add(new PopupHit(PopupHitKind.Action, i));
+        if (_message != null)
+        {
+            for (var i = 0; i < _message.Pieces.Count; i++)
+                if (_message.Pieces[i].Href is { } href) list.Add(new PopupHit(PopupHitKind.Link, i, href));
+        }
+
+        if (!_close.IsEmpty) list.Add(new PopupHit(PopupHitKind.Close));
+        return list;
+    }
+
+    /// <summary>Moves keyboard focus to the next (+1) or previous (-1) element; false when nothing is focusable.</summary>
+    public bool MoveFocus(int step)
+    {
+        var items = Focusable();
+        if (items.Count == 0) return false;
+        var index = -1;
+        for (var i = 0; i < items.Count; i++) if (items[i] == Focus) index = i;
+        index = index < 0 ? (step > 0 ? 0 : items.Count - 1) : (index + step + items.Count) % items.Count;
+        Focus = items[index];
+        return true;
     }
 
     public void Paint(Graphics g, Size size)
@@ -126,8 +179,8 @@ internal sealed class PopupContent : IDisposable
             else TextRenderer.DrawText(g, GlyphText, GlyphFonts.Get(_font.SizeInPoints + 1.5f), _glyph, accent, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
 
-        if (!string.IsNullOrEmpty(Title)) Chrome.DrawText(g, Title, _bold, _title, _c.Text);
-        _message?.Draw(g, _messageOrigin);
+        if (!string.IsNullOrEmpty(Title)) Chrome.DrawText(g, Title, _bold, _title, _c.Text, rightToLeft: RightToLeft ? System.Windows.Forms.RightToLeft.Yes : System.Windows.Forms.RightToLeft.No);
+        _message?.Draw(g, _messageOrigin, null, RightToLeft);
 
         for (var i = 0; i < _actions.Count; i++)
         {
@@ -146,9 +199,19 @@ internal sealed class PopupContent : IDisposable
                 Chrome.DrawRoundedBorder(g, r, hot ? accent : _c.Border, 4);
                 Chrome.DrawText(g, action.Text, _bold, r, _c.Text, ContentAlignment.MiddleCenter);
             }
+
+            if (Focus.Kind == PopupHitKind.Action && Focus.Index == i) Chrome.DrawFocusRing(g, r, _c, 4);
+        }
+
+        if (Focus.Kind == PopupHitKind.Link && Focus.Index >= 0 && _message != null && Focus.Index < _message.Pieces.Count)
+        {
+            var piece = _message.Pieces[Focus.Index];
+            var box = new Rectangle(RightToLeft ? _messageOrigin.X + _textWidth - piece.Bounds.Right : _messageOrigin.X + piece.Bounds.X, _messageOrigin.Y + piece.Bounds.Y, piece.Bounds.Width, piece.Bounds.Height);
+            Chrome.DrawFocusRing(g, Rectangle.Inflate(box, 2, 1), _c, 2);
         }
 
         if (_close.IsEmpty) return;
+        if (Focus.Kind == PopupHitKind.Close) Chrome.DrawFocusRing(g, _close, _c, _close.Width / 2);
         var closeHot = Hover.Kind == PopupHitKind.Close;
         if (closeHot) Chrome.FillRounded(g, _close, Chrome.Blend(_c.Surface, _c.Muted, 0.25), _close.Width / 2);
         using var pen = new Pen(closeHot ? _c.Text : _c.Muted, Math.Max(1.5f, S(1.6))) { StartCap = LineCap.Round, EndCap = LineCap.Round };

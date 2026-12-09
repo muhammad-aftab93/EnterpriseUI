@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using EnterpriseUI.Editors.Interactivity;
 
@@ -32,6 +32,7 @@ public class EnterpriseChatControl : EnterpriseControlBase
         public string? DateText;
         public Rectangle Bubble, Avatar, Name, Footer;
         public Point TextOrigin;
+        public int TextWidth;
         public MarkupLayout? Text;
         public List<Rectangle> Files = new();
 
@@ -54,6 +55,7 @@ public class EnterpriseChatControl : EnterpriseControlBase
     private ChatConversation _conversation;
     private ControlColors _localColors;
     private int _layoutWidth = -1;
+    private bool _layoutRtl;
     private bool _stickToBottom = true;
     private bool _updatingScroll;
     private bool _unseen;
@@ -66,10 +68,11 @@ public class EnterpriseChatControl : EnterpriseControlBase
     private bool _sendOnEnter = true;
     private LabelMarkupMode _markup = LabelMarkupMode.Markdown;
     private int _composerHeight;
+    private Hit? _focusHit;
 
     public EnterpriseChatControl()
     {
-        TabStop = false;
+        TabStop = true;
         AccessibleRole = AccessibleRole.Grouping;
         _localColors = Colors;
         _conversation = new ChatConversation(new ChatAuthor("me", "You", true));
@@ -192,14 +195,18 @@ public class EnterpriseChatControl : EnterpriseControlBase
         var index = _boxes.FindIndex(b => b.Message == e.Message);
         if (index >= 0) RebuildFrom(index);
         Invalidate();
+        AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
     }
 
     private void OnTypingChanged(object? sender, EventArgs e)
     {
         if (InvokeRequired) { BeginInvoke(new Action(() => OnTypingChanged(sender, e))); return; }
-        _typingClock.Enabled = IsHandleCreated && _conversation.TypingAuthors.Count > 0;
+        UpdateTypingClock();
         AfterContentChanged(false);
+        AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
     }
+
+    private void UpdateTypingClock() => _typingClock.Enabled = IsHandleCreated && Visible && _conversation.TypingAuthors.Count > 0;
 
     private void OnCleared(object? sender, EventArgs e)
     {
@@ -313,7 +320,7 @@ public class EnterpriseChatControl : EnterpriseControlBase
         {
             var w = Chrome.MeasureText(text, Font) + S(24);
             if (x + w > limit && x > S(12)) { x = S(12); row++; }
-            result.Add((new Rectangle(x, row * (chipHeight + S(6)), w, chipHeight), row));
+            result.Add((Rtl.Mirror(new Rectangle(x, row * (chipHeight + S(6)), w, chipHeight), Width, Rtl.On(this)), row));
             x += w + S(8);
         }
 
@@ -332,8 +339,9 @@ public class EnterpriseChatControl : EnterpriseControlBase
         var frameTop = Height - 1 - _composerHeight + S(10) + chipsHeight + attachRow;
         var left = S(12) + (_allowAttachments ? S(40) : S(8));
         var right = S(12) + S(44);
-        _input.SetBounds(left, frameTop + S(8), Math.Max(10, Width - left - right), inputH);
-        _placeholder.SetBounds(left, frameTop + S(8), Math.Max(10, Width - left - right), inputH);
+        var inputX = Rtl.On(this) ? right : left;
+        _input.SetBounds(inputX, frameTop + S(8), Math.Max(10, Width - left - right), inputH);
+        _placeholder.SetBounds(inputX, frameTop + S(8), Math.Max(10, Width - left - right), inputH);
         _placeholder.Visible = _input.Text.Length == 0 && !_readOnly;
         UpdateScrollBar();
     }
@@ -352,6 +360,14 @@ public class EnterpriseChatControl : EnterpriseControlBase
         _placeholder.ForeColor = Colors.Muted;
         _placeholder.Font = Font;
         _scroll.ApplyColors(Colors);
+        ResetLayout();
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        if (_scroll == null) return;
+        LayoutChildren();
         ResetLayout();
     }
 
@@ -375,9 +391,15 @@ public class EnterpriseChatControl : EnterpriseControlBase
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        _typingClock.Enabled = _conversation.TypingAuthors.Count > 0;
+        UpdateTypingClock();
         LayoutChildren();
         ScrollToBottom();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        UpdateTypingClock();
     }
 
     protected override void OnHandleDestroyed(EventArgs e)
@@ -403,7 +425,7 @@ public class EnterpriseChatControl : EnterpriseControlBase
 
     private void EnsureLayout()
     {
-        if (_layoutWidth == TranscriptBounds.Width && _boxes.Count == _conversation.Messages.Count) return;
+        if (_layoutWidth == TranscriptBounds.Width && _layoutRtl == Rtl.On(this) && _boxes.Count == _conversation.Messages.Count) return;
         foreach (var b in _boxes) b.Dispose();
         _boxes.Clear();
         RebuildFrom(0);
@@ -413,6 +435,7 @@ public class EnterpriseChatControl : EnterpriseControlBase
     {
         var width = TranscriptBounds.Width;
         _layoutWidth = width;
+        _layoutRtl = Rtl.On(this);
         var messages = _conversation.Messages;
         while (_boxes.Count > start)
         {
@@ -450,6 +473,7 @@ public class EnterpriseChatControl : EnterpriseControlBase
         if (message.IsSystem)
         {
             box.Text = MarkupLayout.Create(LabelMarkup.Parse(message.Text, LabelMarkupMode.Plain), Font, c, Math.Max(S(80), width - pad * 4), true, HorizontalAlignment.Center, 0, true, c.Muted);
+            box.TextWidth = Math.Max(S(80), width - pad * 4);
             box.TextOrigin = new Point((width - box.Text.Size.Width) / 2, top + y + S(2));
             box.Height = y + box.Text.Size.Height + S(10);
             return box;
@@ -485,17 +509,38 @@ public class EnterpriseChatControl : EnterpriseControlBase
         var fileY = top + y + padY + textH + (textH > 0 ? S(6) : 0);
         for (var f = 0; f < message.Attachments.Count; f++) box.Files.Add(new Rectangle(bubbleX + padX, fileY + f * (S(40) + S(4)), bubbleW - padX * 2, S(40)));
         if (_showAvatars && !box.Local && info.EndsGroup) box.Avatar = new Rectangle(pad, top + y + bubbleH - S(32), S(32), S(32));
+        box.TextWidth = available;
         y += bubbleH;
 
         if (info.EndsGroup && (_showTimestamps || box.Local))
         {
-            box.Footer = new Rectangle(box.Local ? bubbleX : bubbleX + S(4), top + y + S(2), Math.Max(bubbleW, S(120)), S(16));
+            var footerW = Math.Max(bubbleW, S(120));
+            box.Footer = new Rectangle(box.Local ? bubbleX + bubbleW - footerW : bubbleX + S(4), top + y + S(2), footerW, S(16));
             y += S(20);
         }
 
         box.Height = y;
+        if (Rtl.On(this))
+        {
+            box.Name = MirrorSet(box.Name, width);
+            box.Bubble = Rtl.Mirror(box.Bubble, width);
+            box.Avatar = MirrorSet(box.Avatar, width);
+            box.Footer = MirrorSet(box.Footer, width);
+            for (var f = 0; f < box.Files.Count; f++) box.Files[f] = Rtl.Mirror(box.Files[f], width);
+            box.TextOrigin = new Point(box.Bubble.Right - padX - available, box.TextOrigin.Y);
+        }
+
         return box;
     }
+
+    private static Rectangle MirrorSet(Rectangle r, int width) => r.IsEmpty ? r : Rtl.Mirror(r, width);
+
+    private static Rectangle Inside(Rectangle r, Rectangle bounds, bool rtl) => rtl ? Rtl.Mirror(r, bounds) : r;
+
+    private int ContentWidth => TranscriptBounds.Width - (_scroll.Visible ? S(12) : 0);
+
+    // In RTL the scroll bar sits on the left, so painted content shifts right of it.
+    private int ContentX => Rtl.On(this) && _scroll.Visible ? S(12) : 0;
 
     private int ContentHeight => (_boxes.Count == 0 ? S(10) : _boxes[^1].Top + _boxes[^1].Height) + (_conversation.TypingAuthors.Count > 0 ? S(48) : 0) + S(8);
 
@@ -509,7 +554,7 @@ public class EnterpriseChatControl : EnterpriseControlBase
         try
         {
             _scroll.Visible = needed;
-            _scroll.SetBounds(view.Right - S(12), view.Y, S(12), view.Height);
+            _scroll.SetBounds(Rtl.On(this) ? view.X : view.Right - S(12), view.Y, S(12), view.Height);
             if (needed)
             {
                 _scroll.Minimum = 0;
@@ -557,7 +602,7 @@ public class EnterpriseChatControl : EnterpriseControlBase
 
         var state = g.Save();
         g.SetClip(view);
-        g.TranslateTransform(0, -ScrollY);
+        g.TranslateTransform(ContentX, -ScrollY);
         var from = ScrollY;
         var to = ScrollY + view.Height;
         var first = FindFirst(from);
@@ -570,7 +615,21 @@ public class EnterpriseChatControl : EnterpriseControlBase
 
         if (!_stickToBottom && _scroll.Visible) PaintScrollDown(g, c, view);
         PaintComposer(g, c);
+        PaintActionFocus(g, c, view);
         Chrome.DrawRoundedBorder(g, new Rectangle(0, 0, Width, Height), c.Border, Chrome.Radius);
+    }
+
+    private void PaintActionFocus(Graphics g, ControlColors c, Rectangle view)
+    {
+        if (!Focused) return;
+        if (_focusHit is { } key && Actionable().FirstOrDefault(h => SameAction(h, key)) is { } hit)
+        {
+            var state = g.Save();
+            if (!(hit.Kind is HitKind.Chip or HitKind.Attach or HitKind.Send or HitKind.RemoveAttachment or HitKind.ScrollDown)) g.SetClip(view);
+            Chrome.DrawFocusRing(g, Rectangle.Inflate(hit.Bounds, 2, 2), c, S(6));
+            g.Restore(state);
+        }
+        else Chrome.DrawFocusRing(g, new Rectangle(0, 0, Width, Height), c);
     }
 
     private int FindFirst(int y)
@@ -586,14 +645,15 @@ public class EnterpriseChatControl : EnterpriseControlBase
         return Math.Max(0, lo);
     }
 
-    private void Register(Rectangle contentRect, HitKind kind, object? payload = null, int index = -1) => _hits.Add(new Hit(new Rectangle(contentRect.X, contentRect.Y - ScrollY, contentRect.Width, contentRect.Height), kind, payload, index));
+    private void Register(Rectangle contentRect, HitKind kind, object? payload = null, int index = -1) => _hits.Add(new Hit(V(contentRect), kind, payload, index));
 
-    private Rectangle V(Rectangle r) => new(r.X, r.Y - ScrollY, r.Width, r.Height);
+    private Rectangle V(Rectangle r) => new(r.X + ContentX, r.Y - ScrollY, r.Width, r.Height);
 
-    private Point V(Point p) => new(p.X, p.Y - ScrollY);
+    private Point V(Point p) => new(p.X + ContentX, p.Y - ScrollY);
 
     private void PaintBox(Graphics g, ControlColors c, Box box, int index)
     {
+        var rtl = Rtl.On(this);
         var width = TranscriptBounds.Width - (_scroll.Visible ? S(12) : 0);
         if (box.DateText != null)
         {
@@ -605,11 +665,11 @@ public class EnterpriseChatControl : EnterpriseControlBase
 
         if (box.Message.IsSystem)
         {
-            box.Text?.Draw(g, V(box.TextOrigin));
+            box.Text?.Draw(g, V(box.TextOrigin), null, rtl);
             return;
         }
 
-        if (!box.Name.IsEmpty) Chrome.DrawText(g, box.Message.Author.Name, BoldFont, V(box.Name), c.Muted);
+        if (!box.Name.IsEmpty) Chrome.DrawText(g, box.Message.Author.Name, BoldFont, V(box.Name), c.Muted, rightToLeft: RightToLeft);
         if (!box.Avatar.IsEmpty)
         {
             using var brush = new SolidBrush(AvatarColor(box.Message.Author));
@@ -621,18 +681,22 @@ public class EnterpriseChatControl : EnterpriseControlBase
         var fore = box.Local ? c.PrimaryText : c.Text;
         Chrome.FillRounded(g, box.Bubble, back, S(12));
         if (c.HighContrast) Chrome.DrawRoundedBorder(g, box.Bubble, c.Text, S(12));
-        box.Text?.Draw(g, V(box.TextOrigin));
+        box.Text?.Draw(g, V(box.TextOrigin), null, rtl);
         if (box.Text != null)
-            foreach (var piece in box.Text.Pieces.Where(p => p.Href != null)) Register(new Rectangle(box.TextOrigin.X + piece.Bounds.X, box.TextOrigin.Y + piece.Bounds.Y, piece.Bounds.Width, piece.Bounds.Height), HitKind.Link, piece.Href);
+            foreach (var piece in box.Text.Pieces.Where(p => p.Href != null))
+            {
+                var px = rtl ? box.TextOrigin.X + box.TextWidth - piece.Bounds.Right : box.TextOrigin.X + piece.Bounds.X;
+                Register(new Rectangle(px, box.TextOrigin.Y + piece.Bounds.Y, piece.Bounds.Width, piece.Bounds.Height), HitKind.Link, piece.Href);
+            }
 
         for (var f = 0; f < box.Files.Count; f++)
         {
             var r = box.Files[f];
             var attachment = box.Message.Attachments[f];
             Chrome.FillRounded(g, r, box.Local ? Chrome.Blend(c.Primary, Color.White, 0.18) : c.Surface, S(8));
-            TextRenderer.DrawText(g, attachment.IsImage ? "🖼" : "📄", GlyphFonts.Get(Font.SizeInPoints + 3), V(new Rectangle(r.X + S(6), r.Y, S(28), r.Height)), fore, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
-            Chrome.DrawText(g, attachment.FileName, BoldFont, V(new Rectangle(r.X + S(38), r.Y + S(4), r.Width - S(44), S(16))), fore);
-            Chrome.DrawText(g, attachment.SizeText, Font, V(new Rectangle(r.X + S(38), r.Y + S(21), r.Width - S(44), S(16))), box.Local ? Color.FromArgb(200, fore) : c.Muted);
+            TextRenderer.DrawText(g, attachment.IsImage ? "🖼" : "📄", GlyphFonts.Get(Font.SizeInPoints + 3), V(Inside(new Rectangle(r.X + S(6), r.Y, S(28), r.Height), r, rtl)), fore, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+            Chrome.DrawText(g, attachment.FileName, BoldFont, V(Inside(new Rectangle(r.X + S(38), r.Y + S(4), r.Width - S(44), S(16)), r, rtl)), fore, rightToLeft: RightToLeft);
+            Chrome.DrawText(g, attachment.SizeText, Font, V(Inside(new Rectangle(r.X + S(38), r.Y + S(21), r.Width - S(44), S(16)), r, rtl)), box.Local ? Color.FromArgb(200, fore) : c.Muted, rightToLeft: RightToLeft);
             Register(r, HitKind.File, attachment);
         }
 
@@ -643,8 +707,7 @@ public class EnterpriseChatControl : EnterpriseControlBase
         var footerText = box.Local ? (status.Length > 0 ? $"{stamp}  {status}" : stamp) : stamp;
         var color = failed ? c.Danger : box.Message.Status == ChatMessageStatus.Read && box.Local ? c.Primary : c.Muted;
         var footer = box.Footer;
-        if (box.Local) footer = new Rectangle(box.Bubble.Right - footer.Width, footer.Y, footer.Width, footer.Height);
-        Chrome.DrawText(g, footerText + (failed ? "  Retry" : string.Empty), Font, V(footer), color, box.Local ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft);
+        Chrome.DrawText(g, footerText + (failed ? "  Retry" : string.Empty), Font, V(footer), color, box.Local ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft, rightToLeft: RightToLeft);
         if (failed) Register(footer, HitKind.Retry, box.Message);
     }
 
@@ -661,7 +724,9 @@ public class EnterpriseChatControl : EnterpriseControlBase
     {
         var top = (_boxes.Count == 0 ? S(10) : _boxes[^1].Top + _boxes[^1].Height) + S(6);
         var pad = S(12);
-        var bubble = new Rectangle(pad + (_showAvatars ? S(40) : 0), top, S(56), S(30));
+        var rtl = Rtl.On(this);
+        var width = ContentWidth;
+        var bubble = Rtl.Mirror(new Rectangle(pad + (_showAvatars ? S(40) : 0), top, S(56), S(30)), width, rtl);
         Chrome.FillRounded(g, bubble, Chrome.Blend(c.Surface, c.Muted, 0.16), S(12));
         var t = _typingClock.Seconds;
         for (var i = 0; i < 3; i++)
@@ -669,18 +734,21 @@ public class EnterpriseChatControl : EnterpriseControlBase
             var wave = Math.Max(0, Math.Sin(t * 5 - i * 0.9));
             var radius = S(3) + (int)(wave * S(1.5));
             using var brush = new SolidBrush(Chrome.Blend(c.Muted, c.Text, wave * 0.6));
-            g.FillEllipse(brush, bubble.X + S(14) + i * S(13) - radius, bubble.Y + bubble.Height / 2 - radius - (int)(wave * S(3)), radius * 2, radius * 2);
+            var cx = rtl ? bubble.Right - S(14) - i * S(13) : bubble.X + S(14) + i * S(13);
+            g.FillEllipse(brush, cx - radius, bubble.Y + bubble.Height / 2 - radius - (int)(wave * S(3)), radius * 2, radius * 2);
         }
 
         var names = string.Join(", ", _conversation.TypingAuthors.Select(a => a.Name));
-        Chrome.DrawText(g, names + (_conversation.TypingAuthors.Count == 1 ? " is typing" : " are typing"), Font, V(new Rectangle(bubble.Right + S(8), top, Math.Max(10, TranscriptBounds.Width - bubble.Right - S(20)), bubble.Height)), c.Muted);
+        var textRect = new Rectangle(bubble.Right + S(8), top, Math.Max(10, width - bubble.Right - S(20)), bubble.Height);
+        if (rtl) textRect = new Rectangle(S(20), top, Math.Max(10, bubble.X - S(8) - S(20)), bubble.Height);
+        Chrome.DrawText(g, names + (_conversation.TypingAuthors.Count == 1 ? " is typing" : " are typing"), Font, V(textRect), c.Muted, rightToLeft: RightToLeft);
     }
 
     private void PaintScrollDown(Graphics g, ControlColors c, Rectangle view)
     {
         var text = _unseen ? "New messages ↓" : "↓";
         var w = Chrome.MeasureText(text, BoldFont) + S(24);
-        var r = new Rectangle(view.Right - w - S(24), view.Bottom - S(36), w, S(28));
+        var r = Inside(new Rectangle(view.Right - w - S(24), view.Bottom - S(36), w, S(28)), view, Rtl.On(this));
         Chrome.FillRounded(g, r, c.Primary, r.Height / 2);
         Chrome.DrawText(g, text, BoldFont, r, c.PrimaryText, ContentAlignment.MiddleCenter);
         _hits.Add(new Hit(r, HitKind.ScrollDown));
@@ -698,7 +766,7 @@ public class EnterpriseChatControl : EnterpriseControlBase
             var r = new Rectangle(chips[i].Rect.X, y + chips[i].Rect.Y, chips[i].Rect.Width, chips[i].Rect.Height);
             Chrome.FillRounded(g, r, c.Surface, r.Height / 2);
             Chrome.DrawRoundedBorder(g, r, c.Primary, r.Height / 2);
-            Chrome.DrawText(g, VisibleChips[i], Font, r, c.Primary, ContentAlignment.MiddleCenter);
+            Chrome.DrawText(g, VisibleChips[i], Font, r, c.Primary, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
             _hits.Add(new Hit(r, HitKind.Chip, VisibleChips[i], i));
         }
 
@@ -706,15 +774,17 @@ public class EnterpriseChatControl : EnterpriseControlBase
 
         if (_pending.Count > 0)
         {
+            var rtl = Rtl.On(this);
             var x = S(12);
             for (var i = 0; i < _pending.Count; i++)
             {
                 var label = _pending[i].FileName + "  " + _pending[i].SizeText;
                 var w = Math.Min(S(240), Chrome.MeasureText(label, Font) + S(52));
-                var r = new Rectangle(x, y, w, S(28));
+                var ltr = new Rectangle(x, y, w, S(28));
+                var r = Rtl.Mirror(ltr, Width, rtl);
                 Chrome.FillRounded(g, r, Chrome.Blend(c.Surface, c.Muted, 0.14), S(8));
-                Chrome.DrawText(g, "📎 " + label, Font, new Rectangle(r.X + S(8), r.Y, r.Width - S(30), r.Height), c.Text);
-                var close = new Rectangle(r.Right - S(24), r.Y + S(4), S(20), S(20));
+                Chrome.DrawText(g, "📎 " + label, Font, Rtl.Mirror(new Rectangle(ltr.X + S(8), ltr.Y, ltr.Width - S(30), ltr.Height), Width, rtl), c.Text, rightToLeft: RightToLeft);
+                var close = Rtl.Mirror(new Rectangle(ltr.Right - S(24), ltr.Y + S(4), S(20), S(20)), Width, rtl);
                 Chrome.DrawText(g, "✕", Font, close, c.Muted, ContentAlignment.MiddleCenter);
                 _hits.Add(new Hit(close, HitKind.RemoveAttachment, null, i));
                 x += w + S(8);
@@ -723,25 +793,27 @@ public class EnterpriseChatControl : EnterpriseControlBase
             y += S(34);
         }
 
+        var rtlFrame = Rtl.On(this);
         var frame = new Rectangle(S(12), y, Width - S(24), InputHeight + S(16));
         Chrome.DrawFrame(g, frame, c, _input.Focused, false, S(12), !_readOnly);
         if (_allowAttachments)
         {
-            var attach = new Rectangle(frame.X + S(4), frame.Bottom - S(36), S(32), S(32));
+            var attach = Rtl.Mirror(new Rectangle(frame.X + S(4), frame.Bottom - S(36), S(32), S(32)), Width, rtlFrame);
             TextRenderer.DrawText(g, "📎", GlyphFonts.Get(Font.SizeInPoints + 2), attach, _readOnly ? c.Disabled : c.Muted, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
             _hits.Add(new Hit(attach, HitKind.Attach));
         }
 
         var canSend = !_readOnly && (_input.Text.Trim().Length > 0 || _pending.Count > 0);
-        var send = new Rectangle(frame.Right - S(38), frame.Bottom - S(36), S(32), S(32));
+        var send = Rtl.Mirror(new Rectangle(frame.Right - S(38), frame.Bottom - S(36), S(32), S(32)), Width, rtlFrame);
         using (var brush = new SolidBrush(canSend ? c.Primary : Chrome.Blend(c.Surface, c.Border, 0.6))) g.FillEllipse(brush, send);
         var arrow = canSend ? c.PrimaryText : c.Disabled;
         using (var pen = new Pen(arrow, S(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
         {
             var cx = send.X + send.Width / 2f;
             var cy = send.Y + send.Height / 2f;
-            g.DrawLine(pen, cx - S(6), cy + S(1), cx + S(6), cy + S(1));
-            g.DrawLines(pen, new[] { new PointF(cx + S(1), cy - S(5)), new PointF(cx + S(6), cy + S(1)), new PointF(cx + S(1), cy + S(7)) });
+            var dir = rtlFrame ? -1 : 1;
+            g.DrawLine(pen, cx - dir * S(6), cy + S(1), cx + dir * S(6), cy + S(1));
+            g.DrawLines(pen, new[] { new PointF(cx + dir * S(1), cy - S(5)), new PointF(cx + dir * S(6), cy + S(1)), new PointF(cx + dir * S(1), cy + S(7)) });
         }
 
         if (canSend) _hits.Add(new Hit(send, HitKind.Send));
@@ -767,6 +839,11 @@ public class EnterpriseChatControl : EnterpriseControlBase
             return;
         }
 
+        Activate(hit);
+    }
+
+    private void Activate(Hit hit)
+    {
         switch (hit.Kind)
         {
             case HitKind.Chip:
@@ -800,11 +877,110 @@ public class EnterpriseChatControl : EnterpriseControlBase
         foreach (var path in dialog.FileNames) AddPendingAttachment(path);
     }
 
-    protected override AccessibleObject CreateAccessibilityInstance() => new ValueAccessibleObject(this, () =>
+    // ---- keyboard and accessibility of the painted actions ----
+
+    private static bool IsComposerAction(HitKind kind) => kind is HitKind.Chip or HitKind.Attach or HitKind.Send or HitKind.RemoveAttachment or HitKind.ScrollDown;
+
+    private static bool SameAction(Hit a, Hit b) => a.Kind == b.Kind && a.Index == b.Index && Equals(a.Payload, b.Payload);
+
+    /// <summary>Visible painted actions in reading order; the words of one link on one line count once.</summary>
+    private List<Hit> Actionable()
+    {
+        var view = TranscriptBounds;
+        var list = new List<Hit>();
+        foreach (var hit in _hits)
+        {
+            if (!IsComposerAction(hit.Kind) && !view.IntersectsWith(hit.Bounds)) continue;
+            if (hit.Kind == HitKind.Link && list.Count > 0 && list[^1].Kind == HitKind.Link && Equals(list[^1].Payload, hit.Payload) && list[^1].Bounds.Y == hit.Bounds.Y)
+                list[^1] = list[^1] with { Bounds = Rectangle.Union(list[^1].Bounds, hit.Bounds) };
+            else list.Add(hit);
+        }
+
+        return list;
+    }
+
+    private string ActionName(Hit hit) => hit.Kind switch
+    {
+        HitKind.Chip => "Quick reply: " + hit.Payload,
+        HitKind.Attach => "Attach files",
+        HitKind.Send => "Send",
+        HitKind.RemoveAttachment => "Remove attachment " + _pending[Math.Clamp(hit.Index, 0, _pending.Count - 1)].FileName,
+        HitKind.File => "Attachment: " + ((ChatAttachment)hit.Payload!).FileName,
+        HitKind.Retry => "Retry sending",
+        HitKind.Link => "Link: " + hit.Payload,
+        _ => "Scroll to latest messages"
+    };
+
+    private void MoveActionFocus(int step)
+    {
+        var items = Actionable();
+        if (items.Count == 0) return;
+        var index = _focusHit is { } key ? items.FindIndex(h => SameAction(h, key)) : -1;
+        index = index < 0 ? (step > 0 ? 0 : items.Count - 1) : Math.Clamp(index + step, 0, items.Count - 1);
+        var hit = items[index];
+        _focusHit = hit;
+        var view = TranscriptBounds;
+        if (!IsComposerAction(hit.Kind) && _scroll.Visible)
+        {
+            if (hit.Bounds.Top < view.Top) _scroll.Value = Math.Max(0, _scroll.Value + hit.Bounds.Top - view.Top - S(12));
+            else if (hit.Bounds.Bottom > view.Bottom) _scroll.Value += hit.Bounds.Bottom - view.Bottom + S(12);
+        }
+
+        Invalidate();
+        AccessibilityNotifyClients(AccessibleEvents.Focus, index);
+    }
+
+    protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        switch (Rtl.FlipArrow(e.KeyCode, Rtl.On(this)))
+        {
+            case Keys.Down or Keys.Right: MoveActionFocus(1); break;
+            case Keys.Up or Keys.Left: MoveActionFocus(-1); break;
+            case Keys.PageUp or Keys.PageDown when _scroll.Visible:
+                _stickToBottom = false;
+                _scroll.Value += (e.KeyCode == Keys.PageUp ? -1 : 1) * _scroll.LargeChange;
+                break;
+            case Keys.Home when _scroll.Visible:
+                _stickToBottom = false;
+                _scroll.Value = 0;
+                break;
+            case Keys.End: ScrollToBottom(); break;
+            case Keys.Enter or Keys.Space:
+                if (_focusHit is { } key && Actionable().FirstOrDefault(h => SameAction(h, key)) is { } hit) Activate(hit);
+                break;
+            default: return;
+        }
+
+        e.Handled = true;
+        Invalidate();
+    }
+
+    protected override void OnKeyPress(KeyPressEventArgs e)
+    {
+        base.OnKeyPress(e);
+        if (e.Handled || _readOnly || char.IsControl(e.KeyChar) || e.KeyChar == ' ') return;
+        _input.Focus();
+        _input.AppendText(e.KeyChar.ToString());
+        e.Handled = true;
+    }
+
+    protected override void OnLostFocus(EventArgs e)
+    {
+        _focusHit = null;
+        base.OnLostFocus(e);
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new InteractivePartsAccessibleObject(this, () =>
     {
         var last = _conversation.Messages.Count == 0 ? null : _conversation.Messages[^1];
-        return last == null ? "No messages" : $"{_conversation.Messages.Count} messages. Latest from {last.Author.Name}: {last.Text}";
-    });
+        if (last == null) return "No messages";
+        var typing = _conversation.TypingAuthors.Count == 0 ? string.Empty : $". {string.Join(", ", _conversation.TypingAuthors.Select(a => a.Name))} typing";
+        var status = last.Author.IsLocal ? $" ({StatusText(last.Status)})" : string.Empty;
+        return $"{_conversation.Messages.Count} messages. Latest from {last.Author.Name}: {last.Text}{status}{typing}";
+    }, () => Actionable().Select(h => new InteractivePart(ActionName(h), AccessibleRole.PushButton, h.Bounds, null, () => Activate(h))).ToList());
 
     protected override void Dispose(bool disposing)
     {

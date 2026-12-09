@@ -8,7 +8,7 @@ using EnterpriseUI.Grids;
 
 namespace EnterpriseUI.WinForms;
 
-/// <summary>Generates an edit form for an object from its properties and data annotations, with multi-column layout, validation and apply/reset.</summary>
+/// <summary>Generates an edit form for an object from its properties and data annotations, with multi-column layout, validation and apply/reset. Ctrl+S applies and Ctrl+Shift+R resets while the buttons are shown.</summary>
 public class EnterpriseDataEntryControl : EnterpriseScrollableControl
 {
     private sealed class FieldCell
@@ -174,12 +174,18 @@ public class EnterpriseDataEntryControl : EnterpriseScrollableControl
     {
         foreach (var cell in _cells)
         {
-            var hasError = _model!.Errors.ContainsKey(cell.Field.Name);
+            string? error = null;
+            var hasError = _model!.Errors.TryGetValue(cell.Field.Name, out error);
             switch (cell.Editor)
             {
                 case EnterpriseInputControl input: input.HasError = hasError; break;
                 case EnterpriseDropDownControl drop: drop.HasError = hasError; break;
+                case EnterpriseCheckControl check: check.HasError = hasError; break;
             }
+
+            var description = hasError ? error : cell.Field.Description;
+            cell.Editor.AccessibleDescription = description;
+            if (cell.Editor is EnterpriseInputControl inputControl) inputControl.InnerTextBox.AccessibleDescription = description;
         }
     }
 
@@ -307,7 +313,8 @@ public class EnterpriseDataEntryControl : EnterpriseScrollableControl
         var area = new Rectangle(inner.X, inner.Y, Math.Max(0, ViewPort.Width), Math.Max(0, ViewPort.Bottom - ButtonBarPx - inner.Y));
         foreach (var cell in _cells)
         {
-            var bounds = new Rectangle(cell.Bounds.X + inner.X, cell.Bounds.Y + cell.EditorTop - ScrollY + inner.Y, cell.Bounds.Width, S(cell.EditorHeight));
+            var cellBounds = Mir(cell.Bounds);
+            var bounds = new Rectangle(cellBounds.X + inner.X, cellBounds.Y + cell.EditorTop - ScrollY + inner.Y, cellBounds.Width, S(cell.EditorHeight));
             cell.Editor.SetBounds(bounds.X, bounds.Y, bounds.Width, bounds.Height);
             var visible = Rectangle.Intersect(bounds, area);
             cell.Editor.Visible = visible.Width > 0 && visible.Height > 0;
@@ -328,6 +335,18 @@ public class EnterpriseDataEntryControl : EnterpriseScrollableControl
         var h = S(34);
         _applyRect = new Rectangle(view.Right - S(16) - S(100), buttonsTop, S(100), h);
         _resetRect = new Rectangle(_applyRect.X - S(8) - S(100), buttonsTop, S(100), h);
+        if (!Rtl.On(this)) return;
+        _applyRect = Rtl.Mirror(_applyRect, view);
+        _resetRect = Rtl.Mirror(_resetRect, view);
+    }
+
+    // Cell bounds are laid out left to right inside the view port; this flips them when the control is right to left.
+    private Rectangle Mir(Rectangle rect) => Rtl.On(this) ? Rtl.Mirror(rect, ViewPort.Width) : rect;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        LayoutFields();
     }
 
     protected override void OnResize(EventArgs e)
@@ -359,38 +378,39 @@ public class EnterpriseDataEntryControl : EnterpriseScrollableControl
 
         foreach (var header in _headers)
         {
-            var b = header.Bounds;
+            var b = Mir(header.Bounds);
             b.Offset(view.X, view.Y - ScrollY);
-            Chrome.DrawText(g, header.Title, BoldFont, new Rectangle(b.X, b.Y, b.Width, S(24)), Colors.Primary);
+            Chrome.DrawText(g, header.Title, BoldFont, new Rectangle(b.X, b.Y, b.Width, S(24)), Colors.Primary, rightToLeft: RightToLeft);
             using var pen = new Pen(Colors.Border);
             g.DrawLine(pen, b.X, b.Y + S(28), b.Right, b.Y + S(28));
         }
 
         foreach (var cell in _cells)
         {
-            var b = cell.Bounds;
+            var b = Mir(cell.Bounds);
             b.Offset(view.X, view.Y - ScrollY);
             if (b.Bottom < view.Y || b.Top > areaBottom) continue;
             var field = cell.Field;
             if (cell.Editor is not EnterpriseCheckControl)
             {
                 var labelRect = new Rectangle(b.X, b.Y, b.Width, S(22));
-                Chrome.DrawText(g, field.Label, Font, labelRect, Colors.Text, ContentAlignment.TopLeft);
+                Chrome.DrawText(g, field.Label, Font, labelRect, Colors.Text, ContentAlignment.TopLeft, rightToLeft: RightToLeft);
                 if (field.IsRequired && !field.IsReadOnly)
                 {
                     var star = Chrome.MeasureText(field.Label, Font) + S(3);
-                    Chrome.DrawText(g, "*", Font, new Rectangle(b.X + star, b.Y, S(12), S(22)), Colors.Danger, ContentAlignment.TopLeft);
+                    var starRect = Rtl.On(this) ? new Rectangle(b.Right - star - S(12), b.Y, S(12), S(22)) : new Rectangle(b.X + star, b.Y, S(12), S(22));
+                    Chrome.DrawText(g, "*", Font, starRect, Colors.Danger, ContentAlignment.TopLeft, rightToLeft: RightToLeft);
                 }
             }
 
             var below = new Rectangle(b.X, b.Y + cell.EditorTop + S(cell.EditorHeight) + S(2), b.Width, S(18));
             if (_model is not null && _model.Errors.TryGetValue(field.Name, out var error))
             {
-                Chrome.DrawText(g, error, Font, below, Colors.Danger, ContentAlignment.TopLeft);
+                Chrome.DrawText(g, error, Font, below, Colors.Danger, ContentAlignment.TopLeft, rightToLeft: RightToLeft);
             }
             else if (!string.IsNullOrEmpty(field.Description))
             {
-                Chrome.DrawText(g, field.Description, Font, below, Colors.Muted, ContentAlignment.TopLeft);
+                Chrome.DrawText(g, field.Description, Font, below, Colors.Muted, ContentAlignment.TopLeft, rightToLeft: RightToLeft);
             }
         }
 
@@ -405,9 +425,12 @@ public class EnterpriseDataEntryControl : EnterpriseScrollableControl
         using (var pen = new Pen(Colors.Border)) g.DrawLine(pen, bar.X, bar.Y, bar.Right, bar.Y);
 
         var hasErrors = _model is { Errors.Count: > 0 };
-        if (hasErrors) Chrome.DrawText(g, $"{_model!.Errors.Count} field(s) need attention", Font, new Rectangle(bar.X + S(16), bar.Y, Math.Max(0, _resetRect.X - bar.X - S(24)), bar.Height), Colors.Danger);
-        else if (_status is not null) Chrome.DrawText(g, _status, Font, new Rectangle(bar.X + S(16), bar.Y, Math.Max(0, _resetRect.X - bar.X - S(24)), bar.Height), Colors.Success);
-        else if (_model is { HasChanges: true }) Chrome.DrawText(g, "Unsaved changes", Font, new Rectangle(bar.X + S(16), bar.Y, Math.Max(0, _resetRect.X - bar.X - S(24)), bar.Height), Colors.Muted);
+        var statusRect = Rtl.On(this)
+            ? new Rectangle(_resetRect.Right + S(24), bar.Y, Math.Max(0, bar.Right - S(16) - _resetRect.Right - S(24)), bar.Height)
+            : new Rectangle(bar.X + S(16), bar.Y, Math.Max(0, _resetRect.X - bar.X - S(24)), bar.Height);
+        if (hasErrors) Chrome.DrawText(g, $"{_model!.Errors.Count} field(s) need attention", Font, statusRect, Colors.Danger, rightToLeft: RightToLeft);
+        else if (_status is not null) Chrome.DrawText(g, _status, Font, statusRect, Colors.Success, rightToLeft: RightToLeft);
+        else if (_model is { HasChanges: true }) Chrome.DrawText(g, "Unsaved changes", Font, statusRect, Colors.Muted, rightToLeft: RightToLeft);
 
         var pending = _model?.HasChanges == true;
         Chrome.FillRounded(g, _resetRect, Colors.Surface, Chrome.Radius);
@@ -424,6 +447,38 @@ public class EnterpriseDataEntryControl : EnterpriseScrollableControl
         if (_applyRect.Contains(e.Location)) Apply();
         else if (_resetRect.Contains(e.Location)) ResetChanges();
     }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (_showButtons && _model is not null)
+        {
+            if (keyData == (Keys.Control | Keys.S))
+            {
+                Apply();
+                return true;
+            }
+
+            if (keyData == (Keys.Control | Keys.Shift | Keys.R))
+            {
+                ResetChanges();
+                return true;
+            }
+        }
+
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private IReadOnlyList<AccessiblePart> AccessibleParts()
+    {
+        var parts = new List<AccessiblePart>(2);
+        if (!_showButtons) return parts;
+        parts.Add(new AccessiblePart { Name = ResetText, Bounds = _resetRect, Invoke = ResetChanges });
+        parts.Add(new AccessiblePart { Name = ApplyText, Bounds = _applyRect, Invoke = () => Apply() });
+        return parts;
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() =>
+        new PartsAccessibleObject(this, AccessibleParts, () => _cells.ConvertAll(c => c.Editor), () => _status);
 
     protected override void OnMouseMove(MouseEventArgs e)
     {

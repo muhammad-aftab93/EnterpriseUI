@@ -100,7 +100,8 @@ internal sealed class EnterpriseFloatingDockWindow : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         Text = panel.Title;
-        ClientSize = new Size(Math.Max(220, panel.Width), Math.Max(160, panel.Height));
+        var scale = panel.DeviceDpi / 96f;
+        ClientSize = new Size(Math.Max((int)(220 * scale), panel.Width), Math.Max((int)(160 * scale), panel.Height));
         KeyPreview = true;
         Host = host;
     }
@@ -134,8 +135,6 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         {
             _host = host;
             Position = position;
-            TabStop = false;
-            SetStyle(ControlStyles.Selectable, false);
         }
 
         public DockPosition Position { get; }
@@ -147,6 +146,18 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         private int CaptionHeight => IsDocument ? 0 : S(26);
         private int TabStripHeight => IsDocument ? S(30) : Panels.Count > 1 ? S(26) : 0;
         private bool TabsOnTop => IsDocument;
+        private bool Rtl => RightToLeft == RightToLeft.Yes;
+
+        private Rectangle Mirror(Rectangle r) => Rtl ? new Rectangle(Width - r.Right, r.Y, r.Width, r.Height) : r;
+
+        private Rectangle TabCloseBounds(Rectangle tab) => Rtl ? new Rectangle(tab.X + S(2), tab.Y, S(22), tab.Height) : new Rectangle(tab.Right - S(24), tab.Y, S(22), tab.Height);
+
+        protected override void OnRightToLeftChanged(EventArgs e)
+        {
+            base.OnRightToLeftChanged(e);
+            LayoutChrome();
+            Invalidate();
+        }
 
         public Rectangle ContentBounds
         {
@@ -188,7 +199,7 @@ public class EnterpriseDockHost : EnterpriseContainerBase
             {
                 if (TabStripHeight == 0) break;
                 var width = Math.Min(Chrome.MeasureText(panel.Title, BoldFont) + S(IsDocument ? 44 : 28), Math.Max(S(60), (Width - S(8)) / Math.Max(1, Panels.Count)));
-                _tabs.Add((panel, new Rectangle(x, y, width, TabStripHeight)));
+                _tabs.Add((panel, Mirror(new Rectangle(x, y, width, TabStripHeight))));
                 x += width;
             }
 
@@ -196,11 +207,11 @@ public class EnterpriseDockHost : EnterpriseContainerBase
             _closeBtn = _pinBtn = _menuBtn = Rectangle.Empty;
             if (CaptionHeight > 0)
             {
-                if (Active?.CanClose == true) { right -= chromeButtons; _closeBtn = new Rectangle(right, (CaptionHeight - chromeButtons) / 2 + 1, chromeButtons, chromeButtons); }
+                if (Active?.CanClose == true) { right -= chromeButtons; _closeBtn = Mirror(new Rectangle(right, (CaptionHeight - chromeButtons) / 2 + 1, chromeButtons, chromeButtons)); }
                 right -= chromeButtons;
-                _pinBtn = new Rectangle(right, (CaptionHeight - chromeButtons) / 2 + 1, chromeButtons, chromeButtons);
+                _pinBtn = Mirror(new Rectangle(right, (CaptionHeight - chromeButtons) / 2 + 1, chromeButtons, chromeButtons));
                 right -= chromeButtons;
-                _menuBtn = new Rectangle(right, (CaptionHeight - chromeButtons) / 2 + 1, chromeButtons, chromeButtons);
+                _menuBtn = Mirror(new Rectangle(right, (CaptionHeight - chromeButtons) / 2 + 1, chromeButtons, chromeButtons));
             }
         }
 
@@ -234,15 +245,14 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         {
             base.OnMouseDown(e);
             var tabIndex = _tabs.FindIndex(t => t.Bounds.Contains(e.Location));
+            if (!ContainsFocus) Focus();
             if (tabIndex >= 0)
             {
                 var (panel, bounds) = _tabs[tabIndex];
                 if (e.Button == MouseButtons.Middle && panel.CanClose) { _host.ClosePanel(panel); return; }
                 if (e.Button == MouseButtons.Right) { Active = panel; Sync(); _host.ShowPanelMenu(panel, this, e.Location); return; }
-                if (IsDocument && panel.CanClose && new Rectangle(bounds.Right - S(24), bounds.Y, S(22), bounds.Height).Contains(e.Location)) { _host.ClosePanel(panel); return; }
-                Active = panel;
-                Sync();
-                _host.OnActivePanelChanged(panel);
+                if (IsDocument && panel.CanClose && TabCloseBounds(bounds).Contains(e.Location)) { _host.ClosePanel(panel); return; }
+                SelectPanel(panel);
                 return;
             }
 
@@ -259,6 +269,178 @@ public class EnterpriseDockHost : EnterpriseContainerBase
                 _host.ToggleFloat(Active);
         }
 
+        public void SelectPanel(EnterpriseDockPanelControl panel)
+        {
+            if (!Panels.Contains(panel)) return;
+            Active = panel;
+            Sync();
+            _host.OnActivePanelChanged(panel);
+            if (_tabs.Count > 0 && IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Selection, Panels.IndexOf(panel));
+        }
+
+        public void FocusContent()
+        {
+            if (Active is null || !Active.SelectNextControl(null, true, true, true, false)) Focus();
+        }
+
+        private void CycleTab(int step)
+        {
+            var index = Active is null ? 0 : Panels.IndexOf(Active);
+            SelectPanel(Panels[(index + step + Panels.Count) % Panels.Count]);
+        }
+
+        private Point MenuLocation()
+        {
+            var tab = _tabs.FirstOrDefault(t => t.Panel == Active).Bounds;
+            var anchor = tab != Rectangle.Empty ? tab : _menuBtn;
+            return Rtl ? new Point(anchor.Right, anchor.Bottom) : new Point(anchor.X, anchor.Bottom);
+        }
+
+        private bool TryResize(Keys arrow)
+        {
+            if (IsDocument || IsOverlay) return false;
+            // Logical Left/Right zones sit on the opposite physical edge under RTL, so the arrows swap.
+            var growLeft = Rtl ? Keys.Left : Keys.Right;
+            var growRight = Rtl ? Keys.Right : Keys.Left;
+            var grow = Position switch { DockPosition.Left => growLeft, DockPosition.Right => growRight, DockPosition.Top => Keys.Down, _ => Keys.Up };
+            var shrink = Position switch { DockPosition.Left => growRight, DockPosition.Right => growLeft, DockPosition.Top => Keys.Up, _ => Keys.Down };
+            var step = arrow == grow ? 20 : arrow == shrink ? -20 : 0;
+            if (step == 0) return false;
+            _host.NudgeSize(Position, step);
+            return true;
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            var active = Active;
+            if (active is not null && ContainsFocus)
+            {
+                if ((keyData & (Keys.Alt | Keys.Shift | Keys.Control)) == (Keys.Alt | Keys.Shift) && ((keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down) && TryResize(keyData & Keys.KeyCode)) return true;
+                switch (keyData)
+                {
+                    case Keys.Control | Keys.Tab when Panels.Count > 1: CycleTab(1); return true;
+                    case Keys.Control | Keys.Shift | Keys.Tab when Panels.Count > 1: CycleTab(-1); return true;
+                    case Keys.Control | Keys.F4 when active.CanClose: _host.ClosePanel(active); return true;
+                    case Keys.Control | Keys.Shift | Keys.P when !IsDocument: _host.ToggleAutoHide(active); return true;
+                    case Keys.Escape when IsOverlay: _host.BeginInvoke(new Action(_host.DismissOverlay)); return true;
+                }
+            }
+
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        protected override bool IsInputKey(Keys keyData) =>
+            (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Home or Keys.End or Keys.Enter or Keys.Space or Keys.Delete or Keys.Apps || base.IsInputKey(keyData);
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            var active = Active;
+            if (active is null || e.Alt || e.Control) return;
+            var index = Math.Max(0, Panels.IndexOf(active));
+            var key = Rtl ? e.KeyCode switch { Keys.Left => Keys.Right, Keys.Right => Keys.Left, _ => e.KeyCode } : e.KeyCode;
+            switch (key)
+            {
+                case Keys.Left or Keys.Up: SelectPanel(Panels[Math.Max(0, index - 1)]); break;
+                case Keys.Right or Keys.Down: SelectPanel(Panels[Math.Min(Panels.Count - 1, index + 1)]); break;
+                case Keys.Home: SelectPanel(Panels[0]); break;
+                case Keys.End: SelectPanel(Panels[Panels.Count - 1]); break;
+                case Keys.Enter or Keys.Space: _host.OnActivePanelChanged(active); FocusContent(); break;
+                case Keys.Delete when active.CanClose: _host.ClosePanel(active); break;
+                case Keys.Apps: _host.ShowPanelMenu(active, this, MenuLocation()); break;
+                case Keys.F10 when e.Shift: _host.ShowPanelMenu(active, this, MenuLocation()); break;
+                default: return;
+            }
+
+            e.Handled = true;
+        }
+
+        protected override AccessibleObject CreateAccessibilityInstance() => new ZoneAccessible(this);
+
+        private string ZoneName => IsDocument ? "Documents" : Panels.Count > 1 ? Position + " tool windows" : Active?.Title ?? Position.ToString();
+
+        private List<AccessibleObject> BuildAccessibleChildren(AccessibleObject parent)
+        {
+            var list = new List<AccessibleObject>();
+            foreach (var (panel, _) in _tabs) list.Add(new TabAccessible(this, panel, parent));
+            if (_menuBtn != Rectangle.Empty) list.Add(new ButtonAccessible(this, 3, parent));
+            if (_pinBtn != Rectangle.Empty) list.Add(new ButtonAccessible(this, 2, parent));
+            if (_closeBtn != Rectangle.Empty) list.Add(new ButtonAccessible(this, 1, parent));
+            if (Active is not null && Active.Visible) list.Add(Active.AccessibilityObject);
+            return list;
+        }
+
+        private sealed class ZoneAccessible : ControlAccessibleObject
+        {
+            private readonly Zone _zone;
+
+            public ZoneAccessible(Zone owner) : base(owner) => _zone = owner;
+
+            public override string? Name { get => _zone.ZoneName; set { } }
+            public override AccessibleRole Role => _zone.IsDocument || _zone.Panels.Count > 1 ? AccessibleRole.PageTabList : AccessibleRole.Pane;
+            public override string? Description => _zone.IsDocument || _zone.IsOverlay ? null : "Press Alt+Shift+Arrow keys to resize this panel area.";
+            public override int GetChildCount() => _zone.BuildAccessibleChildren(this).Count;
+
+            public override AccessibleObject? GetChild(int index)
+            {
+                var children = _zone.BuildAccessibleChildren(this);
+                return index >= 0 && index < children.Count ? children[index] : null;
+            }
+        }
+
+        private sealed class TabAccessible : AccessibleObject
+        {
+            private readonly Zone _zone;
+            private readonly EnterpriseDockPanelControl _panel;
+            private readonly AccessibleObject _parent;
+
+            public TabAccessible(Zone zone, EnterpriseDockPanelControl panel, AccessibleObject parent)
+            {
+                _zone = zone;
+                _panel = panel;
+                _parent = parent;
+            }
+
+            public override string? Name { get => _panel.Title; set { } }
+            public override AccessibleRole Role => AccessibleRole.PageTab;
+            public override AccessibleObject? Parent => _parent;
+            public override string? DefaultAction => "Switch";
+            public override Rectangle Bounds => _zone.RectangleToScreen(_zone._tabs.FirstOrDefault(t => t.Panel == _panel).Bounds);
+            public override AccessibleStates State => AccessibleStates.Selectable | AccessibleStates.Focusable | (_zone.Active == _panel ? AccessibleStates.Selected : AccessibleStates.None);
+            public override void DoDefaultAction() => _zone.SelectPanel(_panel);
+        }
+
+        private sealed class ButtonAccessible : AccessibleObject
+        {
+            private readonly Zone _zone;
+            private readonly int _id;
+            private readonly AccessibleObject _parent;
+
+            public ButtonAccessible(Zone zone, int id, AccessibleObject parent)
+            {
+                _zone = zone;
+                _id = id;
+                _parent = parent;
+            }
+
+            private Rectangle Area => _id == 1 ? _zone._closeBtn : _id == 2 ? _zone._pinBtn : _zone._menuBtn;
+
+            public override string? Name { get => _id == 1 ? "Close" : _id == 2 ? (_zone._host.IsAutoHidden(_zone.Active) ? "Dock" : "Auto hide") : "Panel menu"; set { } }
+            public override AccessibleRole Role => AccessibleRole.PushButton;
+            public override AccessibleObject? Parent => _parent;
+            public override string? DefaultAction => "Press";
+            public override Rectangle Bounds => _zone.RectangleToScreen(Area);
+
+            public override void DoDefaultAction()
+            {
+                var active = _zone.Active;
+                if (active is null) return;
+                if (_id == 1) _zone._host.ClosePanel(active);
+                else if (_id == 2) _zone._host.ToggleAutoHide(active);
+                else _zone._host.ShowPanelMenu(active, _zone, _zone.MenuLocation());
+            }
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
@@ -271,7 +453,10 @@ public class EnterpriseDockHost : EnterpriseContainerBase
                 var focused = ContainsFocus || _host.ActivePanel == Active;
                 var captionRect = new Rectangle(1, 1, Width - 2, CaptionHeight);
                 using (var brush = new SolidBrush(focused ? Chrome.Blend(c.Header, c.Primary, 0.18) : c.Header)) g.FillRectangle(brush, captionRect);
-                Chrome.DrawText(g, Active?.Title ?? string.Empty, BoldFont, new Rectangle(S(8), 1, Math.Max(0, _menuBtn.X - S(12)), CaptionHeight), c.Text);
+                var titleBounds = Rtl
+                    ? new Rectangle(_menuBtn.Right + S(4), 1, Math.Max(0, Width - S(8) - _menuBtn.Right - S(4)), CaptionHeight)
+                    : new Rectangle(S(8), 1, Math.Max(0, _menuBtn.X - S(12)), CaptionHeight);
+                Chrome.DrawText(g, Active?.Title ?? string.Empty, BoldFont, titleBounds, c.Text, rightToLeft: RightToLeft);
                 DrawButton(g, _menuBtn, 3, ChevronDirection.Down);
                 DrawButton(g, _pinBtn, 2, null);
                 DrawButton(g, _closeBtn, 1, null);
@@ -295,10 +480,12 @@ public class EnterpriseDockHost : EnterpriseContainerBase
                 }
 
                 var textWidth = IsDocument && panel.CanClose ? rect.Width - S(26) : rect.Width;
-                Chrome.DrawText(g, panel.Title, selected ? BoldFont : Font, new Rectangle(rect.X + S(8), rect.Y, Math.Max(0, textWidth - S(10)), rect.Height), selected ? c.Text : c.Muted);
+                var titleWidth = Math.Max(0, textWidth - S(10));
+                var titleRect = new Rectangle(Rtl ? rect.Right - S(8) - titleWidth : rect.X + S(8), rect.Y, titleWidth, rect.Height);
+                Chrome.DrawText(g, panel.Title, selected ? BoldFont : Font, titleRect, selected ? c.Text : c.Muted, rightToLeft: RightToLeft);
                 if (IsDocument && panel.CanClose && (selected || hot))
                 {
-                    var x = new Rectangle(rect.Right - S(24), rect.Y + (rect.Height - S(18)) / 2, S(18), S(18));
+                    var x = new Rectangle(Rtl ? rect.X + S(6) : rect.Right - S(24), rect.Y + (rect.Height - S(18)) / 2, S(18), S(18));
                     DrawCross(g, x, c.Muted);
                 }
             }
@@ -308,6 +495,12 @@ public class EnterpriseDockHost : EnterpriseContainerBase
                 using var pen = new Pen(c.Border);
                 var line = TabsOnTop ? CaptionHeight + TabStripHeight - 1 : Height - TabStripHeight;
                 g.DrawLine(pen, 1, line, Width - 2, line);
+            }
+
+            if (Focused && ShowFocusCues)
+            {
+                var ring = _tabs.Count > 0 && Active is not null ? _tabs.FirstOrDefault(t => t.Panel == Active).Bounds : new Rectangle(1, 1, Width - 2, CaptionHeight);
+                if (ring.Width > 0 && ring.Height > 0) Chrome.DrawFocusRing(g, Rectangle.Inflate(ring, -S(1), -S(1)), c);
             }
         }
 
@@ -354,6 +547,7 @@ public class EnterpriseDockHost : EnterpriseContainerBase
     private DockPosition? _hotSplitter;
     private EnterpriseDockPanelControl? _active;
     private bool _suspend;
+    private int _stripFocus;
 
     public EnterpriseDockHost()
     {
@@ -366,6 +560,8 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         }
 
         Size = new Size(640, 420);
+        SetStyle(ControlStyles.Selectable, true);
+        TabStop = false;
         AccessibleRole = AccessibleRole.Pane;
         AccessibleName = "Dock host";
     }
@@ -467,7 +663,7 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         var bounds = panel.Visible ? panel.RectangleToScreen(panel.ClientRectangle) : RectangleToScreen(new Rectangle(40, 40, 260, 220));
         panel.SetPositionCore(DockPosition.Floating);
         panel.Model.IsVisible = true;
-        var window = new EnterpriseFloatingDockWindow(panel, this) { Location = new Point(bounds.X + 24, bounds.Y + 24) };
+        var window = new EnterpriseFloatingDockWindow(panel, this) { Location = new Point(bounds.X + 24, bounds.Y + 24), RightToLeft = RightToLeft };
         panel.Dock = DockStyle.Fill;
         panel.Visible = true;
         window.Controls.Add(panel);
@@ -573,9 +769,56 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         if (!_suspend) LayoutChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    internal void NudgeSize(DockPosition position, int delta)
+    {
+        if (!_sizes.ContainsKey(position)) return;
+        var before = ActualSize(position);
+        _sizes[position] = Math.Max(60, before + delta);
+        Relayout();
+        if (ActualSize(position) == before) return;
+        NotifySplitterChanged(position);
+        RaiseLayoutChanged();
+    }
+
+    // Logical size the zone really has after clamping to the available space.
+    private int ActualSize(DockPosition position)
+    {
+        var zone = _zones[position];
+        var pixels = position is DockPosition.Left or DockPosition.Right ? zone.Width : zone.Height;
+        return zone.Visible && pixels > 0 ? (int)Math.Round(pixels / DpiScale) : _sizes[position];
+    }
+
+    internal void SetZoneSize(DockPosition position, int size)
+    {
+        if (!_sizes.ContainsKey(position)) return;
+        var before = ActualSize(position);
+        _sizes[position] = Math.Max(60, size);
+        Relayout();
+        if (ActualSize(position) == before) return;
+        NotifySplitterChanged(position);
+        RaiseLayoutChanged();
+    }
+
+    private void NotifySplitterChanged(DockPosition position)
+    {
+        if (!IsHandleCreated || IsDisposed) return;
+        var index = _splitters.FindIndex(s => s.Position == position);
+        if (index < 0) return;
+        var child = _stripTabs.Count + index;
+        AccessibilityNotifyClients(AccessibleEvents.ValueChange, child);
+        AccessibilityNotifyClients(AccessibleEvents.LocationChange, child);
+    }
+
+    internal void DismissOverlay()
+    {
+        if (IsDisposed) return;
+        CloseOverlay();
+        if (CanFocus) Focus();
+    }
+
     internal void ShowPanelMenu(EnterpriseDockPanelControl panel, Control anchor, Point location)
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { RightToLeft = anchor.RightToLeft };
         EnterpriseMenuRenderer.Apply(menu);
         ToolStripMenuItem Item(string text, Action action, bool enabled = true, bool isChecked = false)
         {
@@ -597,12 +840,24 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Item("Close", () => ClosePanel(panel), panel.CanClose));
         menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
-        menu.Show(anchor, location);
+        menu.Show(anchor, location, anchor.RightToLeft == RightToLeft.Yes ? ToolStripDropDownDirection.BelowLeft : ToolStripDropDownDirection.BelowRight);
     }
 
     // ---- layout ----
 
     private int Size_(DockPosition position) => S(_sizes[position]);
+
+    // Layout is computed in logical (left-to-right) coordinates and mirrored on assignment, so DockPosition.Left stays the logical start edge.
+    private bool Rtl => RightToLeft == RightToLeft.Yes;
+
+    private Rectangle Mirror(Rectangle r) => Rtl ? new Rectangle(Width - r.Right, r.Y, r.Width, r.Height) : r;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        foreach (var window in _floating.Values) window.RightToLeft = RightToLeft;
+        Relayout();
+    }
 
     private Rectangle StripBounds(DockPosition side)
     {
@@ -647,14 +902,14 @@ public class EnterpriseDockHost : EnterpriseContainerBase
             var size = Math.Clamp(Size_(side), S(80), Math.Max(S(80), rect.Width - minCenter));
             if (side == DockPosition.Left)
             {
-                zone.Bounds = new Rectangle(rect.X, rect.Y, size, rect.Height);
-                _splitters.Add((side, new Rectangle(rect.X + size, rect.Y, gap, rect.Height)));
+                zone.Bounds = Mirror(new Rectangle(rect.X, rect.Y, size, rect.Height));
+                _splitters.Add((side, Mirror(new Rectangle(rect.X + size, rect.Y, gap, rect.Height))));
                 rect = new Rectangle(rect.X + size + gap, rect.Y, Math.Max(0, rect.Width - size - gap), rect.Height);
             }
             else
             {
-                zone.Bounds = new Rectangle(rect.Right - size, rect.Y, size, rect.Height);
-                _splitters.Add((side, new Rectangle(rect.Right - size - gap, rect.Y, gap, rect.Height)));
+                zone.Bounds = Mirror(new Rectangle(rect.Right - size, rect.Y, size, rect.Height));
+                _splitters.Add((side, Mirror(new Rectangle(rect.Right - size - gap, rect.Y, gap, rect.Height))));
                 rect = new Rectangle(rect.X, rect.Y, Math.Max(0, rect.Width - size - gap), rect.Height);
             }
         }
@@ -667,21 +922,21 @@ public class EnterpriseDockHost : EnterpriseContainerBase
             var size = Math.Clamp(Size_(side), S(60), Math.Max(S(60), rect.Height - S(80)));
             if (side == DockPosition.Top)
             {
-                zone.Bounds = new Rectangle(rect.X, rect.Y, rect.Width, size);
-                _splitters.Add((side, new Rectangle(rect.X, rect.Y + size, rect.Width, gap)));
+                zone.Bounds = Mirror(new Rectangle(rect.X, rect.Y, rect.Width, size));
+                _splitters.Add((side, Mirror(new Rectangle(rect.X, rect.Y + size, rect.Width, gap))));
                 rect = new Rectangle(rect.X, rect.Y + size + gap, rect.Width, Math.Max(0, rect.Height - size - gap));
             }
             else
             {
-                zone.Bounds = new Rectangle(rect.X, rect.Bottom - size, rect.Width, size);
-                _splitters.Add((side, new Rectangle(rect.X, rect.Bottom - size - gap, rect.Width, gap)));
+                zone.Bounds = Mirror(new Rectangle(rect.X, rect.Bottom - size, rect.Width, size));
+                _splitters.Add((side, Mirror(new Rectangle(rect.X, rect.Bottom - size - gap, rect.Width, gap))));
                 rect = new Rectangle(rect.X, rect.Y, rect.Width, Math.Max(0, rect.Height - size - gap));
             }
         }
 
         var document = _zones[DockPosition.Document];
         document.Visible = document.Panels.Count > 0;
-        if (document.Visible) document.Bounds = rect;
+        if (document.Visible) document.Bounds = Mirror(rect);
 
         foreach (var side in autoSides)
         {
@@ -692,7 +947,7 @@ public class EnterpriseDockHost : EnterpriseContainerBase
             foreach (var panel in _panels.Where(p => IsAutoHidden(p) && p.AutoHideSide == side))
             {
                 var length = Chrome.MeasureText(panel.Title, Font) + S(22);
-                var tab = vertical ? new Rectangle(bounds.X, y, bounds.Width, length) : new Rectangle(x, bounds.Y, length, bounds.Height);
+                var tab = Mirror(vertical ? new Rectangle(bounds.X, y, bounds.Width, length) : new Rectangle(x, bounds.Y, length, bounds.Height));
                 _stripTabs.Add((side, panel, tab));
                 if (vertical) y += length + S(2);
                 else x += length + S(2);
@@ -705,6 +960,7 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         }
 
         if (_overlay is not null) PositionOverlay();
+        TabStop = _stripTabs.Count > 0;
         Invalidate();
     }
 
@@ -768,13 +1024,13 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         var area = new Rectangle(HasAutoHide(DockPosition.Left) ? strip : 0, HasAutoHide(DockPosition.Top) ? strip : 0, 0, 0);
         area.Width = Width - area.X - (HasAutoHide(DockPosition.Right) ? strip : 0);
         area.Height = Height - area.Y - (HasAutoHide(DockPosition.Bottom) ? strip : 0);
-        _overlay.Bounds = side switch
+        _overlay.Bounds = Mirror(side switch
         {
             DockPosition.Left => new Rectangle(area.X, area.Y, Math.Min(size, area.Width), area.Height),
             DockPosition.Right => new Rectangle(area.Right - Math.Min(size, area.Width), area.Y, Math.Min(size, area.Width), area.Height),
             DockPosition.Top => new Rectangle(area.X, area.Y, area.Width, Math.Min(size, area.Height)),
             _ => new Rectangle(area.X, area.Bottom - Math.Min(size, area.Height), area.Width, Math.Min(size, area.Height))
-        };
+        });
     }
 
     private void CloseOverlay()
@@ -802,10 +1058,11 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         base.OnMouseMove(e);
         if (_dragging is { } position)
         {
+            var dragX = Rtl ? Width - e.X : e.X;
             var size = position switch
             {
-                DockPosition.Left => e.X - (HasAutoHide(DockPosition.Left) ? S(26) : 0),
-                DockPosition.Right => Width - e.X - (HasAutoHide(DockPosition.Right) ? S(26) : 0),
+                DockPosition.Left => dragX - (HasAutoHide(DockPosition.Left) ? S(26) : 0),
+                DockPosition.Right => Width - dragX - (HasAutoHide(DockPosition.Right) ? S(26) : 0),
                 DockPosition.Top => e.Y - (HasAutoHide(DockPosition.Top) ? S(26) : 0),
                 _ => Height - e.Y - (HasAutoHide(DockPosition.Bottom) ? S(26) : 0)
             };
@@ -841,17 +1098,153 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         var tab = _stripTabs.FirstOrDefault(t => t.Bounds.Contains(e.Location));
         if (tab.Panel is not null)
         {
-            if (_overlay?.Active == tab.Panel) CloseOverlay();
-            else ShowOverlay(tab.Panel);
+            _stripFocus = _stripTabs.IndexOf(tab);
+            ToggleStripOverlay(tab.Panel);
         }
+    }
+
+    internal void ToggleStripOverlay(EnterpriseDockPanelControl panel)
+    {
+        if (_overlay?.Active == panel) CloseOverlay();
+        else ShowOverlay(panel);
+    }
+
+    protected override bool IsInputKey(Keys keyData) =>
+        (_stripTabs.Count > 0 && (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Enter or Keys.Space) || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (_stripTabs.Count == 0 || e.Alt || e.Control) return;
+        _stripFocus = Math.Clamp(_stripFocus, 0, _stripTabs.Count - 1);
+        var key = Rtl ? e.KeyCode switch { Keys.Left => Keys.Right, Keys.Right => Keys.Left, _ => e.KeyCode } : e.KeyCode;
+        switch (key)
+        {
+            case Keys.Left or Keys.Up: _stripFocus = Math.Max(0, _stripFocus - 1); break;
+            case Keys.Right or Keys.Down: _stripFocus = Math.Min(_stripTabs.Count - 1, _stripFocus + 1); break;
+            case Keys.Enter or Keys.Space:
+                ToggleStripOverlay(_stripTabs[_stripFocus].Panel);
+                _overlay?.FocusContent();
+                break;
+            default: return;
+        }
+
+        e.Handled = true;
+        Invalidate();
+    }
+
+    protected override void OnGotFocus(EventArgs e)
+    {
+        base.OnGotFocus(e);
+        Invalidate();
+    }
+
+    protected override void OnLostFocus(EventArgs e)
+    {
+        base.OnLostFocus(e);
+        Invalidate();
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new HostAccessible(this);
+
+    private List<AccessibleObject> BuildAccessibleChildren(AccessibleObject parent)
+    {
+        var list = new List<AccessibleObject>();
+        foreach (var (_, panel, _) in _stripTabs) list.Add(new StripTabAccessible(this, panel, parent));
+        foreach (var (position, _) in _splitters) list.Add(new SplitterAccessible(this, position, parent));
+        foreach (Control child in Controls)
+        {
+            if (child.Visible) list.Add(child.AccessibilityObject);
+        }
+
+        return list;
+    }
+
+    private sealed class HostAccessible : ControlAccessibleObject
+    {
+        private readonly EnterpriseDockHost _host;
+
+        public HostAccessible(EnterpriseDockHost owner) : base(owner) => _host = owner;
+
+        public override int GetChildCount() => _host.BuildAccessibleChildren(this).Count;
+
+        public override AccessibleObject? GetChild(int index)
+        {
+            var children = _host.BuildAccessibleChildren(this);
+            return index >= 0 && index < children.Count ? children[index] : null;
+        }
+
+        public override AccessibleObject? HitTest(int x, int y)
+        {
+            var point = _host.PointToClient(new Point(x, y));
+            var tab = _host._stripTabs.FindIndex(t => t.Bounds.Contains(point));
+            if (tab >= 0) return GetChild(tab);
+            var splitter = _host._splitters.FindIndex(s => s.Bounds.Contains(point));
+            return splitter >= 0 ? GetChild(_host._stripTabs.Count + splitter) : base.HitTest(x, y);
+        }
+    }
+
+    private sealed class SplitterAccessible : AccessibleObject
+    {
+        private readonly EnterpriseDockHost _host;
+        private readonly DockPosition _position;
+        private readonly AccessibleObject _parent;
+
+        public SplitterAccessible(EnterpriseDockHost host, DockPosition position, AccessibleObject parent)
+        {
+            _host = host;
+            _position = position;
+            _parent = parent;
+        }
+
+        public override string? Name { get => _position + " splitter"; set { } }
+        public override string? Description => "Drag to resize, or press Alt+Shift+Arrow keys inside the panel area.";
+        public override AccessibleRole Role => AccessibleRole.Separator;
+        public override AccessibleObject? Parent => _parent;
+        public override AccessibleStates State => _host._dragging == _position ? AccessibleStates.Pressed : AccessibleStates.None;
+        public override Rectangle Bounds => _host.RectangleToScreen(_host._splitters.FirstOrDefault(s => s.Position == _position).Bounds);
+
+        // Panel size in logical pixels.
+        public override string? Value
+        {
+            get => _host.ActualSize(_position).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            set
+            {
+                if (int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var size)) _host.SetZoneSize(_position, size);
+            }
+        }
+    }
+
+    private sealed class StripTabAccessible : AccessibleObject
+    {
+        private readonly EnterpriseDockHost _host;
+        private readonly EnterpriseDockPanelControl _panel;
+        private readonly AccessibleObject _parent;
+
+        public StripTabAccessible(EnterpriseDockHost host, EnterpriseDockPanelControl panel, AccessibleObject parent)
+        {
+            _host = host;
+            _panel = panel;
+            _parent = parent;
+        }
+
+        public override string? Name { get => _panel.Title; set { } }
+        public override string? Description => "Auto hidden";
+        public override AccessibleRole Role => AccessibleRole.PushButton;
+        public override AccessibleObject? Parent => _parent;
+        public override string? DefaultAction => _host._overlay?.Active == _panel ? "Hide" : "Show";
+        public override Rectangle Bounds => _host.RectangleToScreen(_host._stripTabs.FirstOrDefault(t => t.Panel == _panel).Bounds);
+        public override AccessibleStates State => AccessibleStates.Focusable | (_host._overlay?.Active == _panel ? AccessibleStates.Expanded : AccessibleStates.Collapsed);
+        public override void DoDefaultAction() => _host.ToggleStripOverlay(_panel);
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        if (_dragging is null) return;
+        if (_dragging is not { } dragged) return;
         _dragging = null;
         Capture = false;
+        NotifySplitterChanged(dragged);
         RaiseLayoutChanged();
     }
 
@@ -878,24 +1271,25 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         {
             if (!HasAutoHide(side)) continue;
             using var brush = new SolidBrush(c.Header);
-            g.FillRectangle(brush, StripBounds(side));
+            g.FillRectangle(brush, Mirror(StripBounds(side)));
         }
 
         foreach (var (side, panel, bounds) in _stripTabs)
         {
             var active = _overlay?.Active == panel;
             Chrome.FillRounded(g, Rectangle.Inflate(bounds, -S(2), -S(2)), active ? c.SelectionBack : c.Surface, Chrome.Radius);
+            if (Focused && ShowFocusCues && _stripTabs.FindIndex(t => t.Panel == panel) == _stripFocus) Chrome.DrawFocusRing(g, Rectangle.Inflate(bounds, -S(2), -S(2)), c);
             var vertical = side is DockPosition.Left or DockPosition.Right;
             if (!vertical)
             {
-                Chrome.DrawText(g, panel.Title, Font, bounds, c.Text, ContentAlignment.MiddleCenter);
+                Chrome.DrawText(g, panel.Title, Font, bounds, c.Text, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
                 continue;
             }
 
             var state = g.Save();
             g.TranslateTransform(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f);
             g.RotateTransform(90);
-            Chrome.DrawText(g, panel.Title, Font, new Rectangle(-bounds.Height / 2, -bounds.Width / 2, bounds.Height, bounds.Width), c.Text, ContentAlignment.MiddleCenter);
+            Chrome.DrawText(g, panel.Title, Font, new Rectangle(-bounds.Height / 2, -bounds.Width / 2, bounds.Height, bounds.Width), c.Text, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
             g.Restore(state);
         }
     }
@@ -916,6 +1310,11 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         public string AutoHideSide { get; set; } = nameof(DockPosition.Left);
         public bool Visible { get; set; } = true;
         public bool IsActiveInZone { get; set; }
+        public string? LastDocked { get; set; }
+        public int FloatX { get; set; }
+        public int FloatY { get; set; }
+        public int FloatWidth { get; set; }
+        public int FloatHeight { get; set; }
     }
 
     private static string KeyOf(EnterpriseDockPanelControl panel) => string.IsNullOrEmpty(panel.Name) ? panel.Title : panel.Name;
@@ -928,14 +1327,25 @@ public class EnterpriseDockHost : EnterpriseContainerBase
         foreach (var panel in _panels)
         {
             var zone = _zones.Values.FirstOrDefault(z => z.Panels.Contains(panel));
-            state.Panels.Add(new PanelState
+            var entry = new PanelState
             {
                 Name = KeyOf(panel),
                 Position = (panel.Model.IsVisible ? panel.Position : _lastDocked.TryGetValue(panel, out var last) ? last : panel.Position).ToString(),
                 AutoHideSide = panel.AutoHideSide.ToString(),
                 Visible = panel.Model.IsVisible,
-                IsActiveInZone = zone?.Active == panel
-            });
+                IsActiveInZone = zone?.Active == panel,
+                LastDocked = _lastDocked.TryGetValue(panel, out var docked) ? docked.ToString() : null
+            };
+            if (_floating.TryGetValue(panel, out var window))
+            {
+                var bounds = window.WindowState == FormWindowState.Normal ? window.Bounds : window.RestoreBounds;
+                entry.FloatX = bounds.X;
+                entry.FloatY = bounds.Y;
+                entry.FloatWidth = bounds.Width;
+                entry.FloatHeight = bounds.Height;
+            }
+
+            state.Panels.Add(entry);
         }
 
         return JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
@@ -960,6 +1370,7 @@ public class EnterpriseDockHost : EnterpriseContainerBase
                 if (panel is null) continue;
                 if (Enum.TryParse<DockPosition>(entry.AutoHideSide, out var side)) panel.AutoHideSide = side;
                 if (!Enum.TryParse<DockPosition>(entry.Position, out var position)) continue;
+                if (Enum.TryParse<DockPosition>(entry.LastDocked, out var docked) && docked is DockPosition.Left or DockPosition.Right or DockPosition.Top or DockPosition.Bottom or DockPosition.Document) _lastDocked[panel] = docked;
                 if (!entry.Visible)
                 {
                     if (position is not (DockPosition.Floating or DockPosition.AutoHide)) _lastDocked[panel] = position;
@@ -967,7 +1378,13 @@ public class EnterpriseDockHost : EnterpriseContainerBase
                     continue;
                 }
 
-                DockTo(panel, position == DockPosition.Floating ? DockPosition.Left : position);
+                if (position == DockPosition.Floating && !panel.CanFloat) position = _lastDocked.TryGetValue(panel, out var fallback) ? fallback : DockPosition.Left;
+                DockTo(panel, position);
+                if (position == DockPosition.Floating && entry.FloatWidth > 0 && _floating.TryGetValue(panel, out var window))
+                {
+                    var saved = new Rectangle(entry.FloatX, entry.FloatY, entry.FloatWidth, entry.FloatHeight);
+                    if (Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(saved))) window.Bounds = saved;
+                }
             }
 
             foreach (var entry in state.Panels.Where(p => p.IsActiveInZone && p.Visible))

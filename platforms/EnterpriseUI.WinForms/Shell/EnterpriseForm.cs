@@ -150,7 +150,10 @@ public class EnterpriseForm : Form, IThemeableControl
     public void ShowSystemMenu(Point? screenLocation = null)
     {
         if (!IsHandleCreated) return;
-        ShellNative.ShowSystemMenu(Handle, screenLocation ?? PointToScreen(new Point(0, _titleBar.Height)));
+        // Menu opens at the icon side of the caption: the right edge when RightToLeft is Yes (client x 0 is already the right edge when the window is system-mirrored).
+        var rtl = Rtl.On(this);
+        var edge = rtl && !RightToLeftLayout ? ClientSize.Width : 0;
+        ShellNative.ShowSystemMenu(Handle, screenLocation ?? PointToScreen(new Point(edge, _titleBar.Height)), rtl);
     }
 
     /// <summary>Classifies a screen point; edges and corners resize, the empty caption moves the window.</summary>

@@ -71,6 +71,7 @@ public class EnterpriseListControl : EnterpriseScrollableControl
     {
         Size = new Size(220, 240);
         AccessibleRole = AccessibleRole.List;
+        AccessibleName = "List";
     }
 
     public event EventHandler? SelectionChanged;
@@ -182,13 +183,20 @@ public class EnterpriseListControl : EnterpriseScrollableControl
     private void Marshal(Action action)
     {
         if (IsDisposed) return;
-        if (IsHandleCreated && InvokeRequired) BeginInvoke(action);
-        else action();
+        if (IsHandleCreated && InvokeRequired)
+        {
+            try { BeginInvoke(action); } catch (InvalidOperationException) { }
+        }
+        else
+        {
+            action();
+        }
     }
 
     private void ReloadFromSource()
     {
         var oldSelection = _selected.Select(i => i < _items.Count ? _items[i] : null).Where(i => i is not null).ToList();
+        var oldItems = _items.ToArray();
         _items.Clear();
         if (_dataSource is IEnumerable enumerable)
         {
@@ -198,7 +206,7 @@ public class EnterpriseListControl : EnterpriseScrollableControl
             }
         }
 
-        OnItemsReset();
+        OnItemsReloaded(oldItems);
         _selected.Clear();
         for (var i = 0; i < _items.Count; i++)
         {
@@ -214,6 +222,9 @@ public class EnterpriseListControl : EnterpriseScrollableControl
     protected virtual void OnItemsReset()
     {
     }
+
+    /// <summary>Called when a bound source changed; <paramref name="previousItems"/> lets subclasses carry per-item state over by identity.</summary>
+    protected virtual void OnItemsReloaded(IReadOnlyList<object> previousItems) => OnItemsReset();
 
     /// <summary>Re-applies filter and sort; call after changing the items in place.</summary>
     public void RefreshView()
@@ -409,7 +420,7 @@ public class EnterpriseListControl : EnterpriseScrollableControl
         var cell = Rectangle.Inflate(row, -S(3), -S(1));
         var back = args.BackColor ?? (selected || hovered ? Chrome.ItemBack(Colors, selected, hovered) : (Color?)null);
         if (back is { } fill) Chrome.FillRounded(g, cell, fill, S(3));
-        if (selected) Chrome.DrawSelectionBar(g, cell, Colors, S(3));
+        if (selected) Chrome.DrawSelectionBar(g, IsRtl ? new Rectangle(cell.Right - S(3), cell.Y, cell.Width, cell.Height) : cell, Colors, S(3));
 
         if (Focused && pos == _current)
         {
@@ -420,8 +431,9 @@ public class EnterpriseListControl : EnterpriseScrollableControl
 
         PaintLead(g, cell, source, hovered);
         var textBounds = new Rectangle(cell.X + S(10) + LeadWidth, cell.Y, Math.Max(0, cell.Width - S(18) - LeadWidth), cell.Height);
+        if (IsRtl) textBounds = DataRtl.Mirror(textBounds, cell.X, cell.Right);
         var color = !Enabled ? Colors.Disabled : args.ForeColor ?? (selected ? Colors.SelectionText : Colors.Text);
-        Chrome.DrawText(g, args.Text, args.Bold ? BoldFont : Font, textBounds, color);
+        Chrome.DrawText(g, args.Text, args.Bold ? BoldFont : Font, textBounds, color, rightToLeft: RightToLeft);
     }
 
     // ---- mouse --------------------------------------------------------------------------
@@ -467,8 +479,9 @@ public class EnterpriseListControl : EnterpriseScrollableControl
         var row = new Rectangle(view.X, view.Y + pos * ItemPixelHeight - ScrollY, view.Width, ItemPixelHeight);
         if (e.Button == MouseButtons.Left && OnItemMouseDown(source, row, e.Location))
         {
-            _current = pos;
+            _current = _anchor = pos;
             Invalidate();
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Focus, pos + 1);
             return;
         }
 
@@ -688,6 +701,7 @@ public class EnterpriseCheckedListBoxControl : EnterpriseListControl
     public EnterpriseCheckedListBoxControl()
     {
         AccessibleRole = AccessibleRole.List;
+        AccessibleName = "Checked list";
     }
 
     public event ItemCheckEventHandler? ItemCheck;
@@ -731,10 +745,28 @@ public class EnterpriseCheckedListBoxControl : EnterpriseListControl
 
     protected override void OnItemsReset() => _checked.Clear();
 
+    protected override void OnItemsReloaded(IReadOnlyList<object> previousItems)
+    {
+        var kept = _checked.Where(i => i < previousItems.Count).Select(i => previousItems[i]).ToList();
+        _checked.Clear();
+        if (kept.Count == 0) return;
+        var positions = new Dictionary<object, int>(ObjectReferenceComparer.Instance);
+        for (var i = 0; i < Items.Count; i++)
+        {
+            if (!positions.ContainsKey(Items[i])) positions[Items[i]] = i;
+        }
+
+        foreach (var item in kept)
+        {
+            if (positions.TryGetValue(item, out var index)) _checked.Add(index);
+        }
+    }
+
     private Rectangle BoxRect(Rectangle row)
     {
         var size = S(16);
-        return new Rectangle(row.X + S(8), row.Y + (row.Height - size) / 2, size, size);
+        var box = new Rectangle(row.X + S(8), row.Y + (row.Height - size) / 2, size, size);
+        return IsRtl ? DataRtl.Mirror(box, row.X, row.Right) : box;
     }
 
     protected override void PaintLead(Graphics g, Rectangle row, int sourceIndex, bool hovered)

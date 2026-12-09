@@ -25,7 +25,8 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
 {
     private enum HitKind { Tab, Chip, ClearCommand, Generate, Stop, Copy, Insert, Retry, RateUp, RateDown, CommandItem, HistoryItem, ClearHistory, Suggestion }
 
-    private sealed record Hit(Rectangle Bounds, HitKind Kind, int Index = -1, object? Payload = null);
+    // Clipped hits are scrolled out of view: reachable by keyboard and accessibility, ignored by the mouse.
+    private sealed record Hit(Rectangle Bounds, HitKind Kind, int Index = -1, object? Payload = null, bool Clipped = false);
 
     private readonly TextBox _input = new() { Multiline = true, BorderStyle = BorderStyle.None, WordWrap = true, ScrollBars = ScrollBars.None, AcceptsReturn = true };
     private readonly Label _placeholder = new() { AutoSize = false, Cursor = Cursors.IBeam };
@@ -41,6 +42,8 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
     private int _layoutWidth;
     private int _contentHeight;
     private int _focusTab;
+    private int _focusHit = -1;
+    private AIPromptState _announced;
     private int _hotHit = -1;
     private bool _updatingScroll;
     private int _suggestionIndex;
@@ -108,6 +111,7 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
             if (_view == value) return;
             _view = value;
             _focusTab = (int)value;
+            _focusHit = -1;
             LayoutChildren();
             Invalidate();
             ViewChanged?.Invoke(this, EventArgs.Empty);
@@ -159,11 +163,24 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
 
     private void OnSessionChanged(object? sender, EventArgs e)
     {
-        if (InvokeRequired) { BeginInvoke(new Action(() => OnSessionChanged(sender, e))); return; }
-        _clock.Enabled = IsHandleCreated && _session.State == AIPromptState.Loading;
-        AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+        if (InvokeRequired)
+        {
+            if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(() => OnSessionChanged(sender, e)));
+            return;
+        }
+
+        UpdateClock();
+        if (IsHandleCreated)
+        {
+            AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+            if (_session.State != _announced) AccessibilityNotifyClients(AccessibleEvents.SystemAlert, -1);
+        }
+
+        _announced = _session.State;
         Invalidate();
     }
+
+    private void UpdateClock() => _clock.Enabled = IsHandleCreated && Visible && _session.State == AIPromptState.Loading;
 
     /// <summary>Runs a prompt and switches to the output view; returns null when a handler cancelled it.</summary>
     public async Task<AIPromptHistoryEntry?> SubmitAsync(string text, string? commandId = null)
@@ -298,11 +315,29 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         LayoutChildren();
     }
 
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        LayoutChildren();
+        Invalidate();
+    }
+
+    // Paint layout is computed left-to-right; mirror each rectangle across the control when RTL.
+    private Rectangle M(Rectangle r) => Rtl.Mirror(r, Width, Rtl.On(this));
+
+    private Rectangle Inside(Rectangle r, Rectangle bounds) => Rtl.On(this) ? Rtl.Mirror(r, bounds) : r;
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        _clock.Enabled = _session.State == AIPromptState.Loading;
+        UpdateClock();
         LayoutChildren();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        UpdateClock();
     }
 
     protected override void OnHandleDestroyed(EventArgs e)
@@ -337,7 +372,7 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
             var needed = !area.IsEmpty && _contentHeight > area.Height;
             _scroll.Visible = needed;
             if (!needed) { _scroll.Value = 0; return; }
-            _scroll.SetBounds(area.Right - S(12), area.Y, S(12), area.Height);
+            _scroll.SetBounds(Rtl.On(this) ? area.X : area.Right - S(12), area.Y, S(12), area.Height);
             _scroll.Minimum = 0;
             _scroll.Maximum = _contentHeight - 1;
             _scroll.LargeChange = Math.Max(1, area.Height);
@@ -360,7 +395,7 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
 
     // ---- painting ----
 
-    private void Add(Rectangle bounds, HitKind kind, int index = -1, object? payload = null) => _hits.Add(new Hit(bounds, kind, index, payload));
+    private void Add(Rectangle bounds, HitKind kind, int index = -1, object? payload = null, bool clipped = false) => _hits.Add(new Hit(bounds, kind, index, payload, clipped));
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -378,6 +413,12 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
             default: PaintHistory(g, c); break;
         }
 
+        if (Focused && FocusedHit is { } focus)
+        {
+            using var ring = new Pen(c.FocusRing, 2f) { DashStyle = DashStyle.Dot };
+            g.DrawRectangle(ring, focus.Bounds.X, focus.Bounds.Y, focus.Bounds.Width - 1, focus.Bounds.Height - 1);
+        }
+
         Chrome.DrawRoundedBorder(g, new Rectangle(0, 0, Width, Height), Focused ? c.FocusRing : c.Border, Chrome.Radius);
     }
 
@@ -393,7 +434,7 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
             var label = tabs[i];
             if (i == 3 && _session.History.Count > 0) label += $" ({_session.History.Count})";
             var w = Chrome.MeasureText(label, BoldFont) + S(26);
-            var r = new Rectangle(x, h.Y + S(6), w, h.Height - S(6));
+            var r = M(new Rectangle(x, h.Y + S(6), w, h.Height - S(6)));
             var active = (int)_view == i;
             if (active)
             {
@@ -405,7 +446,7 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
             else if (_hotHit == i) Chrome.FillRounded(g, r, c.HoverBack, 4);
 
             Chrome.DrawText(g, label, active ? BoldFont : Font, r, active ? c.Primary : c.Text, ContentAlignment.MiddleCenter);
-            if (Focused && _focusTab == i && !_input.Focused)
+            if (Focused && _focusTab == i && _focusHit < 0 && !_input.Focused)
             {
                 using var ring = new Pen(c.FocusRing, 2f) { DashStyle = DashStyle.Dot };
                 g.DrawRectangle(ring, r.X + 2, r.Y + 4, r.Width - 4, r.Height - 6);
@@ -416,11 +457,12 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         }
 
         var usage = _session.TotalUsage;
-        if (usage.TotalTokens > 0) Chrome.DrawText(g, $"{usage.TotalTokens.ToString("N0", CultureInfo.CurrentCulture)} tokens used", Font, new Rectangle(x, h.Y, h.Right - x - S(12), h.Height), c.Muted, ContentAlignment.MiddleRight);
+        if (usage.TotalTokens > 0) Chrome.DrawText(g, $"{usage.TotalTokens.ToString("N0", CultureInfo.CurrentCulture)} tokens used", Font, M(new Rectangle(x, h.Y, h.Right - x - S(12), h.Height)), c.Muted, ContentAlignment.MiddleRight, rightToLeft: RightToLeft);
     }
 
     private void PaintButton(Graphics g, ControlColors c, Rectangle r, string text, bool primary, HitKind kind, int index = -1, bool enabled = true)
     {
+        r = M(r);
         var fill = primary ? (enabled ? c.Primary : Chrome.Blend(c.Surface, c.Border, 0.6)) : c.Surface;
         Chrome.FillRounded(g, r, fill, 4);
         if (!primary) Chrome.DrawRoundedBorder(g, r, enabled ? c.Border : Chrome.Blend(c.Border, c.Surface, 0.5), 4);
@@ -431,12 +473,12 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
     private void PaintPrompt(Graphics g, ControlColors c)
     {
         var body = Body;
-        Chrome.DrawText(g, "What would you like to do?", BoldFont, new Rectangle(body.X + Pad, body.Y + Pad - S(2), body.Width - Pad * 2, S(20)), c.Text);
+        Chrome.DrawText(g, "What would you like to do?", BoldFont, M(new Rectangle(body.X + Pad, body.Y + Pad - S(2), body.Width - Pad * 2, S(20))), c.Text, rightToLeft: RightToLeft);
         var chipsTop = body.Y + Pad + S(22);
         ChipRows(out var rects);
         foreach (var (rect, command) in rects)
         {
-            var r = new Rectangle(body.X + Pad + rect.X, chipsTop + rect.Y, rect.Width, rect.Height);
+            var r = M(new Rectangle(body.X + Pad + rect.X, chipsTop + rect.Y, rect.Width, rect.Height));
             var selected = _command?.Id == command.Id;
             Chrome.FillRounded(g, r, selected ? c.Primary : c.Surface, r.Height / 2);
             Chrome.DrawRoundedBorder(g, r, selected ? c.Primary : c.Border, r.Height / 2);
@@ -449,9 +491,9 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         {
             var label = "Command: " + _command.Title + (string.IsNullOrEmpty(_command.Description) ? string.Empty : " — " + _command.Description);
             var r = new Rectangle(body.X + Pad, y + S(4), body.Width - Pad * 2, S(26));
-            Chrome.FillRounded(g, r, Chrome.Blend(c.Surface, c.Primary, 0.1), 4);
-            Chrome.DrawText(g, label, Font, new Rectangle(r.X + S(8), r.Y, r.Width - S(34), r.Height), c.Text);
-            var x = new Rectangle(r.Right - S(26), r.Y, S(24), r.Height);
+            Chrome.FillRounded(g, M(r), Chrome.Blend(c.Surface, c.Primary, 0.1), 4);
+            Chrome.DrawText(g, label, Font, M(new Rectangle(r.X + S(8), r.Y, r.Width - S(34), r.Height)), c.Text, rightToLeft: RightToLeft);
+            var x = M(new Rectangle(r.Right - S(26), r.Y, S(24), r.Height));
             Chrome.DrawText(g, "✕", Font, x, c.Muted, ContentAlignment.MiddleCenter);
             Add(x, HitKind.ClearCommand);
         }
@@ -461,7 +503,7 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
 
         var loading = _session.State == AIPromptState.Loading;
         var buttonY = frame.Bottom + S(10);
-        Chrome.DrawText(g, "Ctrl+Enter to generate", Font, new Rectangle(frame.X, buttonY, frame.Width - S(140), S(32)), c.Muted, ContentAlignment.MiddleLeft);
+        Chrome.DrawText(g, "Ctrl+Enter to generate", Font, M(new Rectangle(frame.X, buttonY, frame.Width - S(140), S(32))), c.Muted, ContentAlignment.MiddleLeft, rightToLeft: RightToLeft);
         if (loading) PaintButton(g, c, new Rectangle(frame.Right - S(120), buttonY, S(120), S(32)), "■ Stop", false, HitKind.Stop);
         else PaintButton(g, c, new Rectangle(frame.Right - S(120), buttonY, S(120), S(32)), "Generate ▶", true, HitKind.Generate, -1, _input.Text.Trim().Length > 0);
 
@@ -477,8 +519,8 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         {
             var r = new Rectangle(list.X + S(4), list.Y + S(4) + i * S(34), list.Width - S(8), S(34));
             if (i == _suggestionIndex) Chrome.FillRounded(g, r, c.SelectionBack, 4);
-            Chrome.DrawText(g, $"/{suggestions[i].Id}", BoldFont, new Rectangle(r.X + S(8), r.Y, S(110), r.Height), c.Primary);
-            Chrome.DrawText(g, suggestions[i].Description ?? suggestions[i].Title, Font, new Rectangle(r.X + S(124), r.Y, r.Width - S(132), r.Height), c.Muted);
+            Chrome.DrawText(g, $"/{suggestions[i].Id}", BoldFont, Inside(new Rectangle(r.X + S(8), r.Y, S(110), r.Height), r), c.Primary, rightToLeft: RightToLeft);
+            Chrome.DrawText(g, suggestions[i].Description ?? suggestions[i].Title, Font, Inside(new Rectangle(r.X + S(124), r.Y, r.Width - S(132), r.Height), r), c.Muted, rightToLeft: RightToLeft);
             Add(r, HitKind.Suggestion, i, suggestions[i]);
         }
     }
@@ -511,8 +553,8 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         var x = body.X + Pad;
 
         // prompt summary
-        Chrome.DrawText(g, "You asked", Font, new Rectangle(x, y, body.Width - Pad * 2, S(16)), c.Muted);
-        Chrome.DrawText(g, entry.Input.ReplaceLineEndings(" "), BoldFont, new Rectangle(x, y + S(16), body.Width - Pad * 2, S(20)), c.Text);
+        Chrome.DrawText(g, "You asked", Font, M(new Rectangle(x, y, body.Width - Pad * 2, S(16))), c.Muted, rightToLeft: RightToLeft);
+        Chrome.DrawText(g, entry.Input.ReplaceLineEndings(" "), BoldFont, M(new Rectangle(x, y + S(16), body.Width - Pad * 2, S(20))), c.Text, rightToLeft: RightToLeft);
 
         // toolbar
         var done = state is AIPromptState.Completed;
@@ -526,8 +568,8 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
 
         if (done)
         {
-            var up = new Rectangle(body.Right - Pad - S(68), y + S(36), S(32), S(28));
-            var down = new Rectangle(body.Right - Pad - S(32), y + S(36), S(32), S(28));
+            var up = M(new Rectangle(body.Right - Pad - S(68), y + S(36), S(32), S(28)));
+            var down = M(new Rectangle(body.Right - Pad - S(32), y + S(36), S(32), S(28)));
             foreach (var (r, glyph, kind, active) in new[] { (up, "👍", HitKind.RateUp, entry.Rating > 0), (down, "👎", HitKind.RateDown, entry.Rating < 0) })
             {
                 if (active) Chrome.FillRounded(g, r, Chrome.Blend(c.Surface, c.Primary, 0.2), 4);
@@ -541,8 +583,8 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         if (state == AIPromptState.Loading)
         {
             var bar = new Rectangle(x, body.Y + S(84) + S(6), body.Width - Pad * 2, S(24));
-            PaintSpinner(g, c, new Rectangle(bar.X, bar.Y, S(22), S(22)));
-            Chrome.DrawText(g, string.IsNullOrEmpty(_session.Output) ? "Generating response…" : "Writing…", Font, new Rectangle(bar.X + S(30), bar.Y, S(220), bar.Height), c.Muted);
+            PaintSpinner(g, c, M(new Rectangle(bar.X, bar.Y, S(22), S(22))));
+            Chrome.DrawText(g, string.IsNullOrEmpty(_session.Output) ? "Generating response…" : "Writing…", Font, M(new Rectangle(bar.X + S(30), bar.Y, S(220), bar.Height)), c.Muted, rightToLeft: RightToLeft);
             PaintButton(g, c, new Rectangle(bar.Right - S(80), bar.Y - S(2), S(80), S(26)), "■ Stop", false, HitKind.Stop);
         }
 
@@ -562,18 +604,20 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         g.SetClip(area);
         if (state == AIPromptState.Faulted)
         {
-            var box = new Rectangle(area.X + Pad - S(6), top + S(4) - ScrollY, Math.Max(10, width + S(12)), layout.Size.Height + S(12));
+            var box = M(new Rectangle(area.X + Pad - S(6), top + S(4) - ScrollY, Math.Max(10, width + S(12)), layout.Size.Height + S(12)));
             Chrome.FillRounded(g, box, Chrome.Blend(c.Surface, c.Danger, 0.1), 6);
         }
 
-        layout.Draw(g, new Point(area.X + Pad, top + S(10) - ScrollY));
+        var rtl = Rtl.On(this);
+        var origin = M(new Rectangle(area.X + Pad, top + S(10) - ScrollY, Math.Max(S(60), width), 1)).Location;
+        layout.Draw(g, origin, null, rtl);
         g.Restore(clip);
 
         var footer = new Rectangle(body.X + Pad, body.Bottom - S(30), body.Width - Pad * 2, S(26));
         using (var pen = new Pen(c.Border)) g.DrawLine(pen, body.X, footer.Y - S(2), body.Right, footer.Y - S(2));
         var u = entry.Usage;
         var meta = state == AIPromptState.Loading ? "Streaming…" : $"Prompt {u.PromptTokens} · Completion {u.CompletionTokens} · Total {u.TotalTokens} tokens · {entry.Duration.TotalSeconds.ToString("0.0", CultureInfo.CurrentCulture)} s";
-        Chrome.DrawText(g, meta, Font, footer, c.Muted, ContentAlignment.MiddleLeft);
+        Chrome.DrawText(g, meta, Font, M(footer), c.Muted, ContentAlignment.MiddleLeft, rightToLeft: RightToLeft);
     }
 
     private void PaintSpinner(Graphics g, ControlColors c, Rectangle r)
@@ -613,22 +657,28 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         foreach (var (ry, header, command) in rows)
         {
             var top = area.Y + ry - ScrollY;
-            if (top > area.Bottom || top + rowH < area.Y) continue;
+            var offscreen = top > area.Bottom || top + rowH < area.Y;
             if (header != null)
             {
-                Chrome.DrawText(g, header.ToUpperInvariant(), BoldFont, new Rectangle(area.X + Pad, top + S(6), innerW - Pad * 2, S(18)), c.Muted);
+                if (!offscreen) Chrome.DrawText(g, header.ToUpperInvariant(), BoldFont, M(new Rectangle(area.X + Pad, top + S(6), innerW - Pad * 2, S(18))), c.Muted, rightToLeft: RightToLeft);
                 continue;
             }
 
-            var r = new Rectangle(area.X + S(8), top, innerW - S(16), rowH - S(4));
+            var r = M(new Rectangle(area.X + S(8), top, innerW - S(16), rowH - S(4)));
+            if (offscreen)
+            {
+                Add(r, HitKind.CommandItem, -1, command, true);
+                continue;
+            }
+
             var hot = _hotHit == 100 + _session.Commands.All.ToList().IndexOf(command!);
             Chrome.FillRounded(g, r, hot ? c.HoverBack : c.Surface, 6);
             Chrome.DrawRoundedBorder(g, r, c.Border, 6);
-            var glyph = new Rectangle(r.X + S(8), r.Y + S(10), S(30), S(30));
+            var glyph = Inside(new Rectangle(r.X + S(8), r.Y + S(10), S(30), S(30)), r);
             using (var brush = new SolidBrush(Chrome.Blend(c.Surface, c.Primary, 0.15))) g.FillEllipse(brush, glyph);
             TextRenderer.DrawText(g, command!.Glyph ?? "✦", GlyphFonts.Get(Font.SizeInPoints + 1), glyph, c.Primary, TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            Chrome.DrawText(g, command.Title, BoldFont, new Rectangle(r.X + S(46), r.Y + S(6), r.Width - S(54), S(20)), c.Text);
-            Chrome.DrawText(g, command.Description ?? command.Template.ReplaceLineEndings(" "), Font, new Rectangle(r.X + S(46), r.Y + S(26), r.Width - S(54), S(18)), c.Muted);
+            Chrome.DrawText(g, command.Title, BoldFont, Inside(new Rectangle(r.X + S(46), r.Y + S(6), r.Width - S(54), S(20)), r), c.Text, rightToLeft: RightToLeft);
+            Chrome.DrawText(g, command.Description ?? command.Template.ReplaceLineEndings(" "), Font, Inside(new Rectangle(r.X + S(46), r.Y + S(26), r.Width - S(54), S(18)), r), c.Muted, rightToLeft: RightToLeft);
             Add(r, HitKind.CommandItem, -1, command);
         }
 
@@ -640,7 +690,7 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         var body = Body;
         var history = _session.History;
         var bar = new Rectangle(body.X + Pad, body.Y + S(6), body.Width - Pad * 2, S(28));
-        Chrome.DrawText(g, history.Count == 0 ? "No requests yet" : $"{history.Count} request{(history.Count == 1 ? string.Empty : "s")}", Font, bar, c.Muted, ContentAlignment.MiddleLeft);
+        Chrome.DrawText(g, history.Count == 0 ? "No requests yet" : $"{history.Count} request{(history.Count == 1 ? string.Empty : "s")}", Font, M(bar), c.Muted, ContentAlignment.MiddleLeft, rightToLeft: RightToLeft);
         if (history.Count > 0) PaintButton(g, c, new Rectangle(bar.Right - S(96), bar.Y, S(96), bar.Height), "Clear all", false, HitKind.ClearHistory);
 
         var area = ScrollArea;
@@ -654,16 +704,21 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         {
             var entry = history[history.Count - 1 - i];
             var top = area.Y + S(4) + i * rowH - ScrollY;
-            if (top > area.Bottom || top + rowH < area.Y) continue;
-            var r = new Rectangle(area.X + S(8), top, innerW - S(16), rowH - S(6));
+            var r = M(new Rectangle(area.X + S(8), top, innerW - S(16), rowH - S(6)));
+            if (top > area.Bottom || top + rowH < area.Y)
+            {
+                Add(r, HitKind.HistoryItem, history.Count - 1 - i, entry, true);
+                continue;
+            }
+
             var hot = _hotHit == 1000 + i;
             Chrome.FillRounded(g, r, hot ? c.HoverBack : c.Surface, 6);
             Chrome.DrawRoundedBorder(g, r, c.Border, 6);
             var dot = entry.State switch { AIPromptState.Completed => c.Success, AIPromptState.Faulted => c.Danger, AIPromptState.Loading => c.Primary, _ => c.Muted };
-            using (var brush = new SolidBrush(dot)) g.FillEllipse(brush, r.X + S(10), r.Y + S(12), S(10), S(10));
-            Chrome.DrawText(g, entry.Input.ReplaceLineEndings(" "), BoldFont, new Rectangle(r.X + S(28), r.Y + S(6), r.Width - S(36), S(20)), c.Text);
+            using (var brush = new SolidBrush(dot)) g.FillEllipse(brush, Inside(new Rectangle(r.X + S(10), r.Y + S(12), S(10), S(10)), r));
+            Chrome.DrawText(g, entry.Input.ReplaceLineEndings(" "), BoldFont, Inside(new Rectangle(r.X + S(28), r.Y + S(6), r.Width - S(36), S(20)), r), c.Text, rightToLeft: RightToLeft);
             var meta = $"{entry.Timestamp.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)} · {entry.State} · {entry.Usage.TotalTokens} tokens" + (entry.Rating > 0 ? " · 👍" : entry.Rating < 0 ? " · 👎" : string.Empty);
-            Chrome.DrawText(g, meta, Font, new Rectangle(r.X + S(28), r.Y + S(28), r.Width - S(36), S(18)), c.Muted);
+            Chrome.DrawText(g, meta, Font, Inside(new Rectangle(r.X + S(28), r.Y + S(28), r.Width - S(36), S(18)), r), c.Muted, rightToLeft: RightToLeft);
             Add(r, HitKind.HistoryItem, history.Count - 1 - i, entry);
         }
 
@@ -672,7 +727,35 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
 
     // ---- interaction ----
 
-    private Hit? HitAt(Point p) => _hits.LastOrDefault(h => h.Bounds.Contains(p));
+    private Hit? HitAt(Point p) => _hits.LastOrDefault(h => !h.Clipped && h.Bounds.Contains(p));
+
+    private List<Hit> Targets() => _hits.Where(h => h.Kind is not (HitKind.Tab or HitKind.Suggestion)).ToList();
+
+    private Hit? FocusedHit
+    {
+        get
+        {
+            var targets = Targets();
+            return _focusHit >= 0 && _focusHit < targets.Count ? targets[_focusHit] : null;
+        }
+    }
+
+    private void MoveFocus(int delta)
+    {
+        var targets = Targets();
+        if (targets.Count == 0) return;
+        _focusHit = Math.Clamp(_focusHit + delta, 0, targets.Count - 1);
+        var hit = targets[_focusHit];
+        var area = ScrollArea;
+        if (_scroll.Visible && hit.Kind is HitKind.CommandItem or HitKind.HistoryItem)
+        {
+            if (hit.Bounds.Top < area.Top) _scroll.Value -= area.Top - hit.Bounds.Top + S(4);
+            else if (hit.Bounds.Bottom > area.Bottom) _scroll.Value += hit.Bounds.Bottom - area.Bottom + S(4);
+        }
+
+        Invalidate();
+        AccessibilityNotifyClients(AccessibleEvents.Focus, _hits.IndexOf(hit));
+    }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -701,7 +784,11 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left || !Enabled) return;
         Focus();
-        if (HitAt(e.Location) is not { } hit) return;
+        if (HitAt(e.Location) is { } hit) Activate(hit);
+    }
+
+    private void Activate(Hit hit)
+    {
         var entry = Shown;
         switch (hit.Kind)
         {
@@ -757,15 +844,18 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         }
     }
 
-    protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Enter or Keys.Space || base.IsInputKey(keyData);
+    protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Enter or Keys.Space || base.IsInputKey(keyData);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        switch (e.KeyCode)
+        switch (Rtl.FlipArrow(e.KeyCode, Rtl.On(this)))
         {
             case Keys.Left: _focusTab = Math.Max(0, _focusTab - 1); ActiveView = (AIPromptView)_focusTab; break;
             case Keys.Right: _focusTab = Math.Min(3, _focusTab + 1); ActiveView = (AIPromptView)_focusTab; break;
+            case Keys.Down: MoveFocus(1); break;
+            case Keys.Up: MoveFocus(-1); break;
+            case Keys.Enter or Keys.Space when FocusedHit is { } hit: Activate(hit); break;
             case Keys.Escape when _session.State == AIPromptState.Loading: _session.Cancel(); break;
             case Keys.PageDown when _scroll.Visible: _scroll.Value += _scroll.LargeChange; break;
             case Keys.PageUp when _scroll.Visible: _scroll.Value -= _scroll.LargeChange; break;
@@ -775,14 +865,49 @@ public class EnterpriseAIPromptControl : EnterpriseControlBase
         e.Handled = true;
     }
 
-    protected override AccessibleObject CreateAccessibilityInstance() => new ValueAccessibleObject(this, () => _session.State switch
+    protected override AccessibleObject CreateAccessibilityInstance() => new InteractivePartsAccessibleObject(this, () => _session.State switch
     {
         AIPromptState.Loading => "Generating response",
         AIPromptState.Completed => "Response ready: " + _session.Output,
         AIPromptState.Faulted => "Request failed",
         AIPromptState.Cancelled => "Request cancelled",
         _ => "Ready"
-    }, () => _session.State == AIPromptState.Loading ? AccessibleStates.Busy : AccessibleStates.None);
+    }, () => _hits.Select(PartFor).ToList(), () => _session.State == AIPromptState.Loading ? AccessibleStates.Busy : AccessibleStates.None);
+
+    private InteractivePart PartFor(Hit hit)
+    {
+        void Invoke() => Activate(hit);
+        switch (hit.Kind)
+        {
+            case HitKind.Tab:
+                return new InteractivePart(((AIPromptView)hit.Index).ToString(), AccessibleRole.PageTab, hit.Bounds, "Switch", Invoke, (int)_view == hit.Index ? AccessibleStates.Selected : AccessibleStates.None);
+            case HitKind.Chip:
+                var chip = (AIPromptCommand)hit.Payload!;
+                return new InteractivePart(chip.Title, AccessibleRole.CheckButton, hit.Bounds, "Toggle", Invoke, _command?.Id == chip.Id ? AccessibleStates.Checked : AccessibleStates.None, chip.Description);
+            case HitKind.Suggestion or HitKind.CommandItem:
+                var command = (AIPromptCommand)hit.Payload!;
+                return new InteractivePart(command.Title, AccessibleRole.ListItem, hit.Bounds, "Use", Invoke, AccessibleStates.Selectable, command.Description);
+            case HitKind.HistoryItem:
+                var item = (AIPromptHistoryEntry)hit.Payload!;
+                return new InteractivePart(item.Input.ReplaceLineEndings(" "), AccessibleRole.ListItem, hit.Bounds, "Open", Invoke, AccessibleStates.Selectable, $"{item.State}, {item.Usage.TotalTokens} tokens");
+            case HitKind.RateUp or HitKind.RateDown:
+                var rating = Shown?.Rating ?? 0;
+                var up = hit.Kind == HitKind.RateUp;
+                return new InteractivePart(up ? "Helpful" : "Not helpful", AccessibleRole.CheckButton, hit.Bounds, "Rate", Invoke, (up ? rating > 0 : rating < 0) ? AccessibleStates.Checked : AccessibleStates.None);
+            default:
+                var name = hit.Kind switch
+                {
+                    HitKind.ClearCommand => "Clear command",
+                    HitKind.Generate => "Generate",
+                    HitKind.Stop => "Stop",
+                    HitKind.Copy => "Copy response",
+                    HitKind.Insert => "Insert response",
+                    HitKind.Retry => "Retry",
+                    _ => "Clear history"
+                };
+                return new InteractivePart(name, AccessibleRole.PushButton, hit.Bounds, Invoke: Invoke);
+        }
+    }
 
     protected override void Dispose(bool disposing)
     {

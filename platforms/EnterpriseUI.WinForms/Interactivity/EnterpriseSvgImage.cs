@@ -15,11 +15,14 @@ namespace EnterpriseUI.WinForms;
 /// Gradients, filters, text, transforms and per-shape colors are not supported; every shape is painted in the color passed to <see cref="Draw"/>.
 /// </summary>
 [TypeConverter(typeof(EnterpriseSvgImageConverter))]
-public sealed class EnterpriseSvgImage
+public sealed class EnterpriseSvgImage : IDisposable
 {
     private const int MaxMarkupLength = 262144;
     private static readonly char[] ListSeparators = { ' ', ',', '\t', '\r', '\n' };
+    private const int MaxCachedPens = 8;
     private readonly SvgShape[] _shapes;
+    private readonly Dictionary<(int Argb, float Width), Pen> _pens = new();
+    private bool _disposed;
 
     /// <summary>Creates an image from one filled path.</summary>
     /// <param name="pathData">SVG path data (the <c>d</c> attribute).</param>
@@ -41,12 +44,29 @@ public sealed class EnterpriseSvgImage
         }
     }
 
-    private EnterpriseSvgImage(string markup, RectangleF viewBox, SvgShape[] shapes)
+    private EnterpriseSvgImage(string markup, RectangleF viewBox, SvgShape[] shapes, string? description)
     {
         Markup = markup;
         ViewBox = viewBox;
         ViewBoxText = FormattableString.Invariant($"{viewBox.X} {viewBox.Y} {viewBox.Width} {viewBox.Height}");
         _shapes = shapes;
+        Description = description;
+    }
+
+    /// <summary>Short text describing the image for assistive technology; used as the accessible name of image-only buttons. Taken from the <c>&lt;title&gt;</c> or <c>aria-label</c> of markup and the name of an icon.</summary>
+    public string? Description { get; set; }
+
+    /// <summary>Releases the parsed paths; the image cannot be drawn afterwards.</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        foreach (var shape in _shapes) shape.Path.Dispose();
+        lock (_pens)
+        {
+            foreach (var pen in _pens.Values) pen.Dispose();
+            _pens.Clear();
+        }
     }
 
     /// <summary>The SVG path data, or null when the image was created from markup.</summary>
@@ -65,7 +85,7 @@ public sealed class EnterpriseSvgImage
     public static EnterpriseSvgImage FromIcon(SvgIcon icon)
     {
         ArgumentNullException.ThrowIfNull(icon);
-        return new EnterpriseSvgImage(icon.PathData, icon.ViewBox);
+        return new EnterpriseSvgImage(icon.PathData, icon.ViewBox) { Description = icon.Name };
     }
 
     /// <summary>Creates an image from SVG markup such as <c>&lt;svg viewBox="0 0 24 24"&gt;&lt;path d="..."/&gt;&lt;/svg&gt;</c>.</summary>
@@ -74,15 +94,16 @@ public sealed class EnterpriseSvgImage
     {
         if (string.IsNullOrWhiteSpace(markup)) throw new ArgumentException("SVG markup is required.", nameof(markup));
         if (markup.Length > MaxMarkupLength) throw new ArgumentException("SVG markup is too large.", nameof(markup));
-        var (viewBox, shapes) = SvgMarkupParser.Parse(markup);
+        var (viewBox, shapes, description) = SvgMarkupParser.Parse(markup);
         if (shapes.Length == 0) throw new ArgumentException("The SVG contains no supported shape.", nameof(markup));
-        return new EnterpriseSvgImage(markup, viewBox, shapes);
+        return new EnterpriseSvgImage(markup, viewBox, shapes, description);
     }
 
     /// <summary>Paints the image centered in <paramref name="bounds"/>, scaled uniformly to fit.</summary>
     public void Draw(Graphics graphics, Rectangle bounds, Color color)
     {
         ArgumentNullException.ThrowIfNull(graphics);
+        if (_disposed) throw new ObjectDisposedException(nameof(EnterpriseSvgImage));
         if (bounds.Width <= 0 || bounds.Height <= 0 || ViewBox.Width <= 0 || ViewBox.Height <= 0) return;
         var scale = Math.Min(bounds.Width / ViewBox.Width, bounds.Height / ViewBox.Height);
         var state = graphics.Save();
@@ -96,11 +117,26 @@ public sealed class EnterpriseSvgImage
         {
             if (shape.Fill) graphics.FillPath(brush, shape.Path);
             if (shape.StrokeWidth <= 0f) continue;
-            using var pen = new Pen(color, shape.StrokeWidth) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
-            graphics.DrawPath(pen, shape.Path);
+            lock (_pens) graphics.DrawPath(PenFor(color, shape.StrokeWidth), shape.Path);
         }
 
         graphics.Restore(state);
+    }
+
+    // Caller holds the _pens lock; pens stay cached per color and width until the image is disposed.
+    private Pen PenFor(Color color, float width)
+    {
+        var key = (color.ToArgb(), width);
+        if (_pens.TryGetValue(key, out var pen)) return pen;
+        if (_pens.Count >= MaxCachedPens)
+        {
+            foreach (var old in _pens.Values) old.Dispose();
+            _pens.Clear();
+        }
+
+        pen = new Pen(color, width) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+        _pens[key] = pen;
+        return pen;
     }
 
     /// <summary>Renders the image into a new square bitmap.</summary>
@@ -147,7 +183,7 @@ public sealed class EnterpriseSvgImage
     /// <summary>Parses the supported SVG subset into shapes.</summary>
     private static class SvgMarkupParser
     {
-        public static (RectangleF ViewBox, SvgShape[] Shapes) Parse(string markup)
+        public static (RectangleF ViewBox, SvgShape[] Shapes, string? Description) Parse(string markup)
         {
             XDocument document;
             try
@@ -180,7 +216,14 @@ public sealed class EnterpriseSvgImage
                 throw new ArgumentException("The SVG contains a malformed shape.", nameof(markup), ex);
             }
 
-            return (viewBox, shapes.ToArray());
+            return (viewBox, shapes.ToArray(), Describe(root));
+        }
+
+        private static string? Describe(XElement root)
+        {
+            var label = (string?)root.Attribute("aria-label");
+            if (string.IsNullOrWhiteSpace(label)) label = root.Elements().FirstOrDefault(e => e.Name.LocalName == "title")?.Value;
+            return string.IsNullOrWhiteSpace(label) ? null : label!.Trim();
         }
 
         private static RectangleF ReadViewBox(XElement root)

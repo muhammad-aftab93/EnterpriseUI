@@ -32,11 +32,14 @@ public class EnterpriseDataFilterControl : EnterpriseScrollableControl
     private bool _rebuilding;
     private int _hotButton = -1;
     private int _hotRow = -1;
+    private int _focusRow;
+    private int _focusButton;
 
     public EnterpriseDataFilterControl()
     {
         Size = new Size(760, 320);
         AccessibleRole = AccessibleRole.Grouping;
+        AccessibleName = "Filter builder";
     }
 
     public event EventHandler? FilterChanged;
@@ -142,6 +145,8 @@ public class EnterpriseDataFilterControl : EnterpriseScrollableControl
         {
             _rebuilding = false;
         }
+
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Reorder, -1);
     }
 
     private void AddRows(FilterNode node, int depth)
@@ -315,6 +320,8 @@ public class EnterpriseDataFilterControl : EnterpriseScrollableControl
         }
 
         _contentHeight = y + pad;
+        _focusRow = Math.Clamp(_focusRow, 0, Math.Max(0, _rows.Count - 1));
+        _focusButton = _rows.Count == 0 ? 0 : Math.Clamp(_focusButton, 0, Math.Max(0, _rows[_focusRow].Buttons.Count - 1));
 
         // group card bounds: header row to the last descendant row
         for (var i = 0; i < _rows.Count; i++)
@@ -420,6 +427,7 @@ public class EnterpriseDataFilterControl : EnterpriseScrollableControl
                 var (rect, caption, _, active, danger) = row.Buttons[b];
                 rect.Offset(offset);
                 PaintButton(g, rect, caption, active, danger, r == _hotRow && b == _hotButton, row.Node is FilterGroupNode && b == 0);
+                if (Focused && r == _focusRow && b == _focusButton) Chrome.DrawFocusRing(g, rect, Colors, S(4));
             }
 
             if (row.Node is FilterGroupNode groupNode)
@@ -516,7 +524,177 @@ public class EnterpriseDataFilterControl : EnterpriseScrollableControl
         if (e.Button != MouseButtons.Left || !Enabled) return;
         var (row, button) = ButtonAt(e.Location);
         if (row < 0) return;
+        _focusRow = row;
+        _focusButton = button;
         _rows[row].Buttons[button].Action();
+    }
+
+    protected override bool IsInputKey(Keys keyData) =>
+        (keyData & Keys.KeyCode) is Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.Enter or Keys.Space or Keys.Delete
+        || base.IsInputKey(keyData);
+
+    private void MoveFocus(int rowStep, int buttonStep)
+    {
+        var row = Math.Clamp(_focusRow + rowStep, 0, _rows.Count - 1);
+        var count = _rows[row].Buttons.Count;
+        if (count == 0) return;
+        _focusRow = row;
+        _focusButton = Math.Clamp(_focusButton + buttonStep, 0, count - 1);
+        var bounds = _rows[row].Bounds;
+        EnsureVisible(new Rectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height + PreviewPx));
+        Invalidate();
+        AccessibilityNotifyClients(AccessibleEvents.Focus, FlatIndex(_focusRow, _focusButton));
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (_rows.Count == 0 || !Enabled) return;
+        switch (e.KeyCode)
+        {
+            case Keys.Left: MoveFocus(0, -1); break;
+            case Keys.Right: MoveFocus(0, 1); break;
+            case Keys.Up: MoveFocus(-1, 0); break;
+            case Keys.Down: MoveFocus(1, 0); break;
+            case Keys.Enter or Keys.Space:
+                if (_focusButton < _rows[_focusRow].Buttons.Count) _rows[_focusRow].Buttons[_focusButton].Action();
+                break;
+            case Keys.Delete:
+                var remove = _rows[_focusRow].Buttons.FindIndex(b => b.Caption == "✕");
+                if (remove < 0) return;
+                _rows[_focusRow].Buttons[remove].Action();
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
+    }
+
+    // ---- accessibility ------------------------------------------------------------------
+
+    private int FlatIndex(int row, int button)
+    {
+        var index = 0;
+        for (var r = 0; r < row && r < _rows.Count; r++) index += _rows[r].Widgets.Count + _rows[r].Buttons.Count;
+        return index + (row < _rows.Count ? _rows[row].Widgets.Count : 0) + button;
+    }
+
+    private List<AccessibleObject> AccessibleChildren(AccessibleObject owner)
+    {
+        var list = new List<AccessibleObject>();
+        for (var r = 0; r < _rows.Count; r++)
+        {
+            foreach (var widget in _rows[r].Widgets) list.Add(widget.AccessibilityObject);
+            for (var b = 0; b < _rows[r].Buttons.Count; b++) list.Add(new FilterButtonAccessibleObject(this, owner, r, b));
+        }
+
+        return list;
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new FilterAccessibleObject(this);
+
+    private sealed class FilterAccessibleObject : ControlAccessibleObject
+    {
+        private readonly EnterpriseDataFilterControl _owner;
+
+        public FilterAccessibleObject(EnterpriseDataFilterControl owner) : base(owner) => _owner = owner;
+
+        public override string? Description => _owner.FilterText is { Length: > 0 } text ? text : "No filter";
+        public override int GetChildCount() => _owner.AccessibleChildren(this).Count;
+        public override AccessibleObject? GetChild(int index)
+        {
+            var children = _owner.AccessibleChildren(this);
+            return index >= 0 && index < children.Count ? children[index] : null;
+        }
+    }
+
+    private sealed class FilterButtonAccessibleObject : AccessibleObject
+    {
+        private readonly EnterpriseDataFilterControl _owner;
+        private readonly AccessibleObject _parent;
+        private readonly int _row;
+        private readonly int _button;
+
+        public FilterButtonAccessibleObject(EnterpriseDataFilterControl owner, AccessibleObject parent, int row, int button)
+        {
+            _owner = owner;
+            _parent = parent;
+            _row = row;
+            _button = button;
+        }
+
+        private bool TryGetButton(out (Rectangle Bounds, string Caption, Action Action, bool Active, bool Danger) button)
+        {
+            if (_row < _owner._rows.Count && _button < _owner._rows[_row].Buttons.Count)
+            {
+                button = _owner._rows[_row].Buttons[_button];
+                return true;
+            }
+
+            button = default;
+            return false;
+        }
+
+        public override AccessibleObject? Parent => _parent;
+        public override AccessibleRole Role => AccessibleRole.PushButton;
+        public override string? Name => TryGetButton(out var b) ? b.Caption switch
+        {
+            "AND" => "Logical operator AND",
+            "OR" => "Logical operator OR",
+            "NOT" => "Negate",
+            "✕" => "Remove",
+            "+ Group" => "Add group",
+            "+ Condition" => "Add condition",
+            var other => other
+        } : null;
+        public override string? DefaultAction => "Press";
+        public override Rectangle Bounds
+        {
+            get
+            {
+                if (!_owner.IsHandleCreated || !TryGetButton(out var b)) return Rectangle.Empty;
+                var rect = b.Bounds;
+                rect.Offset(_owner.Offset);
+                return _owner.RectangleToScreen(rect);
+            }
+        }
+        public override AccessibleStates State
+        {
+            get
+            {
+                var state = AccessibleStates.Focusable;
+                if (!TryGetButton(out var b)) return state | AccessibleStates.Invisible;
+                if (b.Active && b.Caption == "NOT") state |= AccessibleStates.Pressed;
+                if (_owner.Focused && _owner._focusRow == _row && _owner._focusButton == _button) state |= AccessibleStates.Focused;
+                return state;
+            }
+        }
+
+        public override void DoDefaultAction()
+        {
+            if (_owner.Enabled && TryGetButton(out var b)) b.Action();
+        }
+
+        public override void Select(AccessibleSelection flags)
+        {
+            if (!flags.HasFlag(AccessibleSelection.TakeFocus)) return;
+            _owner._focusRow = _row;
+            _owner._focusButton = _button;
+            _owner.Focus();
+            _owner.Invalidate();
+        }
+
+        public override AccessibleObject? Navigate(AccessibleNavigation navdir)
+        {
+            var index = _owner.FlatIndex(_row, _button);
+            return navdir switch
+            {
+                AccessibleNavigation.Next => _parent.GetChild(index + 1),
+                AccessibleNavigation.Previous => _parent.GetChild(index - 1),
+                _ => base.Navigate(navdir)
+            };
+        }
     }
 
     /// <summary>Runs one of the row buttons; used by tests and automation. Captions: AND, OR, NOT, + Condition, + Group, ✕.</summary>

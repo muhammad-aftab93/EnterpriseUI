@@ -101,6 +101,8 @@ public class EnterprisePopupBox : EnterpriseDropDownEditorBase
     }
 
     [Category("Behavior")] public event CancelEventHandler? DropDownOpening;
+
+    /// <summary>Raised when the text is committed: typed text accepted while editing is allowed, or <see cref="DisplayText"/> changed by the pop-up content.</summary>
     [Category("Behavior")] public event EventHandler? TextCommitted;
 
     /// <summary>The control shown in the pop-up; it is not disposed when the pop-up closes.</summary>
@@ -134,7 +136,14 @@ public class EnterprisePopupBox : EnterpriseDropDownEditorBase
     public string DisplayText
     {
         get => _text;
-        set { _text = value ?? string.Empty; SetDisplayText(_text); }
+        set
+        {
+            var text = value ?? string.Empty;
+            var changed = !string.Equals(_text, text, StringComparison.Ordinal);
+            _text = text;
+            SetDisplayText(_text);
+            if (changed) TextCommitted?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     protected override bool OwnsPopupContent => false;
@@ -316,8 +325,14 @@ public class EnterpriseItemSpinner : EnterpriseControlBase
         set => SelectedItem = value;
     }
 
-    private Rectangle UpRect => new(Width - S(26), 2, S(24), Math.Max(1, (Height - 4) / 2));
-    private Rectangle DownRect => new(Width - S(26), 2 + UpRect.Height, S(24), Math.Max(1, Height - 4 - UpRect.Height));
+    private Rectangle UpRect => Rtl.Mirror(new Rectangle(Width - S(26), 2, S(24), Math.Max(1, (Height - 4) / 2)), Width, Rtl.On(this));
+    private Rectangle DownRect => Rtl.Mirror(new Rectangle(Width - S(26), 2 + Math.Max(1, (Height - 4) / 2), S(24), Math.Max(1, Height - 4 - Math.Max(1, (Height - 4) / 2))), Width, Rtl.On(this));
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
+    }
 
     /// <summary>Moves to the next (+1) or previous (-1) item.</summary>
     public void Step(int direction)
@@ -371,7 +386,7 @@ public class EnterpriseItemSpinner : EnterpriseControlBase
         var now = Environment.TickCount64;
         _typed = now - _typedAt > 800 ? e.KeyChar.ToString() : _typed + e.KeyChar;
         _typedAt = now;
-        var match = _items.ToList().FindIndex(i => i.StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase));
+        var match = _items.ToList().FindIndex(i => i?.StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase) == true);
         if (match >= 0) SelectedIndex = match;
         e.Handled = true;
     }
@@ -424,7 +439,7 @@ public class EnterpriseItemSpinner : EnterpriseControlBase
         var g = e.Graphics;
         PaintFrame(g);
         var text = SelectedItem;
-        Chrome.DrawText(g, text ?? string.Empty, Font, new Rectangle(S(10), 0, Math.Max(0, Width - S(40)), Height), Enabled ? Colors.Text : Colors.Disabled);
+        Chrome.DrawText(g, text ?? string.Empty, Font, Rtl.Mirror(new Rectangle(S(10), 0, Math.Max(0, Width - S(40)), Height), Width, Rtl.On(this)), Enabled ? Colors.Text : Colors.Disabled, rightToLeft: RightToLeft);
 
         foreach (var (rect, button, direction) in new[] { (UpRect, 1, ChevronDirection.Up), (DownRect, 2, ChevronDirection.Down) })
         {
@@ -526,6 +541,7 @@ public class EnterpriseCalculatorPad : EnterpriseControlBase
             default: return;
         }
         Invalidate();
+        NotifyDisplayChanged();
     }
 
     private void ClearAll()
@@ -645,10 +661,60 @@ public class EnterpriseCalculatorPad : EnterpriseControlBase
             case Keys.Back: Press("\u232B"); break;
             case Keys.Delete: Press("CE"); break;
             case Keys.C when e.Control: Clipboard.SetText(DisplayValue); break;
+            case Keys.V when e.Control: Paste(); break;
+            case Keys.L when e.Control: Press("MC"); break;
+            case Keys.R when e.Control: Press("MR"); break;
+            case Keys.P when e.Control: Press("M+"); break;
+            case Keys.Q when e.Control: Press("M-"); break;
             default: return;
         }
         e.Handled = true;
     }
+
+    private void Paste()
+    {
+        if (!Clipboard.ContainsText()) return;
+        var text = Clipboard.GetText().Trim();
+        if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.CurrentCulture, out var value) && !decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value)) return;
+        _error = false;
+        _justEvaluated = false;
+        _entry = FormatNumber(value);
+        Invalidate();
+        NotifyDisplayChanged();
+    }
+
+    private void NotifyDisplayChanged()
+    {
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+    }
+
+    private static string KeyName(string key) => key switch
+    {
+        "CE" => "Clear entry",
+        "C" => "Clear",
+        "\u232B" => "Backspace",
+        "\u00F7" => "Divide",
+        "\u00D7" => "Multiply",
+        "\u2212" => "Subtract",
+        "+" => "Add",
+        "=" => "Equals",
+        "\u00B1" => "Negate",
+        "." => "Decimal point",
+        "MC" => "Memory clear",
+        "MR" => "Memory recall",
+        "M+" => "Memory add",
+        "M-" => "Memory subtract",
+        _ => key
+    };
+
+    private IReadOnlyList<AccessiblePart> AccessibleKeys() =>
+        KeyCells().Select(cell =>
+        {
+            var key = cell.Key;
+            return new AccessiblePart { Name = KeyName(key), Bounds = cell.Rect, Invoke = () => Press(key) };
+        }).ToList();
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new PartsAccessibleObject(this, AccessibleKeys, null, () => DisplayValue);
 
     protected override void OnKeyPress(KeyPressEventArgs e)
     {

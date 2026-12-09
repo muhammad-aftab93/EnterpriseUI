@@ -22,6 +22,7 @@ public class EnterpriseShapedForm : Form, IThemeableControl
     private Bitmap? _mask;
     private int _maskThreshold = 128;
     private bool _dragByBody = true;
+    private bool _allowResize;
     private Color _borderColor = Color.Empty;
     private float _borderWidth = 2f;
 
@@ -43,6 +44,16 @@ public class EnterpriseShapedForm : Form, IThemeableControl
     }
 
     public string? ThemeOverride { get; set; }
+
+    /// <summary>The outline is fixed artwork in physical coordinates, so system window mirroring is not applied; RightToLeft Yes still flows to child controls.</summary>
+    [Browsable(false)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [DefaultValue(false)]
+    public override bool RightToLeftLayout
+    {
+        get => false;
+        set { }
+    }
 
     public void OnThemeChanged(ITheme newTheme) => _themeHandler(this, newTheme);
 
@@ -102,6 +113,14 @@ public class EnterpriseShapedForm : Form, IThemeableControl
     {
         get => _dragByBody;
         set => _dragByBody = value;
+    }
+
+    /// <summary>Lets the window be resized by dragging its edges and corners; off by default because a custom outline has no sizing frame.</summary>
+    [DefaultValue(false)]
+    public bool AllowResize
+    {
+        get => _allowResize;
+        set => _allowResize = value;
     }
 
     /// <summary>Outline color; the theme accent when empty.</summary>
@@ -182,7 +201,7 @@ public class EnterpriseShapedForm : Form, IThemeableControl
         {
             case EnterpriseFormShape.RoundedRectangle:
                 path.Dispose();
-                return Chrome.RoundedRect(new Rectangle(0, 0, w, h), Math.Min(_cornerRadius, Math.Min(w, h) / 2));
+                return Chrome.RoundedRect(new Rectangle(0, 0, w, h), Math.Min(Scaled(_cornerRadius), Math.Min(w, h) / 2));
             case EnterpriseFormShape.Ellipse:
                 path.AddEllipse(0, 0, w, h);
                 break;
@@ -273,18 +292,61 @@ public class EnterpriseShapedForm : Form, IThemeableControl
         Invalidate();
     }
 
+    private int Scaled(double logical) => (int)Math.Round(logical * DeviceDpi / 96.0);
+
+    private int ResizeHitTest(Point screen)
+    {
+        if (!_allowResize || WindowState != FormWindowState.Normal || !Bounds.Contains(screen)) return 0;
+        var b = Bounds;
+        var grip = Math.Max(2, Scaled(6));
+        var corner = grip * 3;
+        var left = screen.X < b.Left + grip;
+        var right = screen.X >= b.Right - grip;
+        var top = screen.Y < b.Top + grip;
+        var bottom = screen.Y >= b.Bottom - grip;
+        var nearLeft = screen.X < b.Left + corner;
+        var nearRight = screen.X >= b.Right - corner;
+        var nearTop = screen.Y < b.Top + corner;
+        var nearBottom = screen.Y >= b.Bottom - corner;
+        if ((top && nearLeft) || (left && nearTop)) return ShellNative.HtTopLeft;
+        if ((top && nearRight) || (right && nearTop)) return ShellNative.HtTopRight;
+        if ((bottom && nearLeft) || (left && nearBottom)) return ShellNative.HtBottomLeft;
+        if ((bottom && nearRight) || (right && nearBottom)) return ShellNative.HtBottomRight;
+        if (top) return ShellNative.HtTop;
+        if (bottom) return ShellNative.HtBottom;
+        if (left) return ShellNative.HtLeft;
+        return right ? ShellNative.HtRight : 0;
+    }
+
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
         RebuildRegion();
     }
 
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        RebuildRegion();
+    }
+
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == ShellNative.WmNcHitTest && IsDragPoint(ShellNative.PointFromLParam(m.LParam)))
+        if (m.Msg == ShellNative.WmNcHitTest)
         {
-            m.Result = (IntPtr)ShellNative.HtCaption;
-            return;
+            var screen = ShellNative.PointFromLParam(m.LParam);
+            var resize = ResizeHitTest(screen);
+            if (resize != 0)
+            {
+                m.Result = (IntPtr)resize;
+                return;
+            }
+
+            if (IsDragPoint(screen))
+            {
+                m.Result = (IntPtr)ShellNative.HtCaption;
+                return;
+            }
         }
 
         base.WndProc(ref m);
@@ -297,7 +359,7 @@ public class EnterpriseShapedForm : Form, IThemeableControl
         var g = e.Graphics;
         Chrome.Prepare(g);
         using var path = CreateShapePath();
-        using var pen = new Pen(_borderColor.IsEmpty ? _colors.Primary : _borderColor, _borderWidth) { Alignment = PenAlignment.Inset };
+        using var pen = new Pen(_borderColor.IsEmpty ? _colors.Primary : _borderColor, _borderWidth * DeviceDpi / 96f) { Alignment = PenAlignment.Inset };
         g.DrawPath(pen, path);
     }
 

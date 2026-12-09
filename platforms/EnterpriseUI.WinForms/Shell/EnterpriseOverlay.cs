@@ -1,8 +1,7 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using EnterpriseUI.Theming;
-using Timer = System.Windows.Forms.Timer;
 
 namespace EnterpriseUI.WinForms;
 
@@ -12,13 +11,13 @@ public enum EnterpriseOverlayIndicator { None, Ring, Dots }
 internal sealed class OverlayWindow : LayeredPopupForm
 {
     private readonly EnterpriseOverlay _owner;
-    private readonly Timer _animation = new() { Interval = 40 };
+    private readonly FrameClock _animation = new() { Interval = 40 };
     private double _phase;
 
     public OverlayWindow(EnterpriseOverlay owner)
     {
         _owner = owner;
-        _animation.Tick += (_, _) =>
+        _animation.Frame += (_, _) =>
         {
             _phase = (_phase + 0.06) % 1.0;
             Redraw();
@@ -37,10 +36,23 @@ internal sealed class OverlayWindow : LayeredPopupForm
 
     public Rectangle ScreenBounds { get; set; }
 
+    /// <summary>Raises an accessibility alert so screen readers announce the busy state and its caption.</summary>
+    public void Announce()
+    {
+        AccessibleRole = AccessibleRole.Alert;
+        AccessibleName = _owner.Caption.Length > 0 ? _owner.Caption : "Busy";
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.SystemAlert, -1);
+    }
+
+    // With system animation effects off the indicator stays a static frame (FrameClock refuses to start).
     public void StartAnimation(bool run)
     {
-        if (run && !_animation.Enabled) _animation.Start();
-        else if (!run) _animation.Stop();
+        _animation.Enabled = run && SystemInformation.UIEffectsEnabled;
+        if (run && !_animation.Enabled && _phase != 0)
+        {
+            _phase = 0;
+            Redraw();
+        }
     }
 
     public void Redraw()
@@ -76,7 +88,7 @@ internal sealed class OverlayWindow : LayeredPopupForm
                 fg.SmoothingMode = SmoothingMode.AntiAlias;
                 fg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                 DrawIndicator(fg, new Rectangle((card.Width - indicator) / 2, pad, indicator, indicator), colors);
-                if (captionSize.Height > 0) TextRenderer.DrawText(fg, _owner.Caption, font, new Rectangle(pad, pad + indicator + gap, card.Width - pad * 2, captionSize.Height), colors.Text, TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+                if (captionSize.Height > 0) TextRenderer.DrawText(fg, _owner.Caption, font, new Rectangle(pad, pad + indicator + gap, card.Width - pad * 2, captionSize.Height), colors.Text, TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | (_owner.Host is { } host && Rtl.On(host) ? TextFormatFlags.RightToLeft : 0));
             }
 
             var state = g.Save();
@@ -192,6 +204,7 @@ public class EnterpriseOverlay : Component
         {
             _caption = value ?? string.Empty;
             Refresh();
+            _window?.Announce();
         }
     }
 
@@ -230,6 +243,7 @@ public class EnterpriseOverlay : Component
         if (_hostForm != null) _window.Owner = _hostForm;
         _window.Redraw();
         _window.Show();
+        _window.Announce();
         _window.StartAnimation(_indicator != EnterpriseOverlayIndicator.None);
         if (BlockInput) Block(target);
         Shown?.Invoke(this, EventArgs.Empty);

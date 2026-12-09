@@ -13,8 +13,6 @@ namespace EnterpriseUI.WinForms;
 
 public partial class EnterpriseDataGrid<TItem>
 {
-    private static readonly TextFormatFlags LeftText = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
-
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -57,20 +55,21 @@ public partial class EnterpriseDataGrid<TItem>
 
         if (_engine.CurrentRequest.Groups.Count == 0)
         {
-            TextRenderer.DrawText(g, "Drag a column header here or right-click a header and choose Group By", Font, new Rectangle(S(10), f.GroupTop, Width - S(20), f.GroupH), p.Muted, LeftText);
+            TextRenderer.DrawText(g, "Drag a column header here or right-click a header and choose Group By", Font, new Rectangle(S(10), f.GroupTop, Width - S(20), f.GroupH), p.Muted, StartText);
             return;
         }
 
         foreach (var chip in GetGroupChips(f))
         {
             using var chipBrush = new SolidBrush(p.Primary);
-            using var path = RoundedRect(chip.Bounds, S(4));
+            using var path = RoundedRect(Mx(chip.Bounds), S(4));
             g.FillPath(chipBrush, path);
-            TextRenderer.DrawText(g, chip.Member, HeaderFont, new Rectangle(chip.Bounds.X + S(10), chip.Bounds.Y, chip.Bounds.Width - S(30), chip.Bounds.Height), p.PrimaryText, LeftText);
+            TextRenderer.DrawText(g, chip.Member, HeaderFont, Mx(new Rectangle(chip.Bounds.X + S(10), chip.Bounds.Y, chip.Bounds.Width - S(30), chip.Bounds.Height)), p.PrimaryText, StartText);
 
             using var cross = new Pen(p.PrimaryText, 1.5f);
-            var cx = chip.Close.X + chip.Close.Width / 2;
-            var cy = chip.Close.Y + chip.Close.Height / 2;
+            var closeRect = Mx(chip.Close);
+            var cx = closeRect.X + closeRect.Width / 2;
+            var cy = closeRect.Y + closeRect.Height / 2;
             var r = S(3);
             g.DrawLine(cross, cx - r, cy - r, cx + r, cy + r);
             g.DrawLine(cross, cx - r, cy + r, cx + r, cy - r);
@@ -101,14 +100,14 @@ public partial class EnterpriseDataGrid<TItem>
         foreach (var span in f.Bands)
         {
             var state = g.Save();
-            if (span.Zone == ColumnZone.Scrollable) g.SetClip(scrollRegion);
+            if (span.Zone == ColumnZone.Scrollable) g.SetClip(Mx(scrollRegion));
 
             var rect = new Rectangle((int)span.Left + f.Gutter, f.BandTop + span.Level * f.BandRowH, (int)span.Width, f.BandRowH);
-            if (span.Zone != ColumnZone.Scrollable) g.FillRectangle(bandBrush, rect);
-            g.DrawRectangle(line, rect);
+            if (span.Zone != ColumnZone.Scrollable) g.FillRectangle(bandBrush, Mx(rect));
+            g.DrawRectangle(line, Mx(rect));
 
             var textRect = span.Zone == ColumnZone.Scrollable ? Rectangle.Intersect(Rectangle.Inflate(rect, -S(6), 0), scrollRegion) : Rectangle.Inflate(rect, -S(6), 0);
-            TextRenderer.DrawText(g, span.Band.Title, HeaderFont, textRect, p.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, span.Band.Title, HeaderFont, Mx(textRect), p.Text, Reading(TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding));
             g.Restore(state);
         }
     }
@@ -120,8 +119,8 @@ public partial class EnterpriseDataGrid<TItem>
         g.FillRectangle(bg, 0, f.HeaderTop, Width, f.HeaderH);
         g.DrawLine(line, 0, f.HeaderTop + f.HeaderH - 1, Width, f.HeaderTop + f.HeaderH - 1);
 
-        if (f.Gutter > 0) g.DrawLine(line, f.Gutter, f.HeaderTop, f.Gutter, f.HeaderTop + f.HeaderH);
-        if (f.CheckW > 0) DrawCheckBox(g, p, HeaderCheckRect(f), HeaderCheckState(), true);
+        if (f.Gutter > 0) g.DrawLine(line, MxLine(f.Gutter), f.HeaderTop, MxLine(f.Gutter), f.HeaderTop + f.HeaderH);
+        if (f.CheckW > 0) DrawCheckBox(g, p, Mx(HeaderCheckRect(f)), HeaderCheckState(), true);
 
         var layout = f.Layout;
         for (var zonePass = 0; zonePass < 2; zonePass++)
@@ -129,7 +128,7 @@ public partial class EnterpriseDataGrid<TItem>
             var state = g.Save();
             if (zonePass == 0)
             {
-                g.SetClip(new Rectangle((int)layout.ScrollableLeft + f.Gutter, f.HeaderTop, Math.Max(0, (int)(layout.ScrollableRight - layout.ScrollableLeft)), f.HeaderH));
+                g.SetClip(Mx(new Rectangle((int)layout.ScrollableLeft + f.Gutter, f.HeaderTop, Math.Max(0, (int)(layout.ScrollableRight - layout.ScrollableLeft)), f.HeaderH)));
             }
 
             for (var i = 0; i < layout.Slots.Count; i++)
@@ -152,8 +151,8 @@ public partial class EnterpriseDataGrid<TItem>
         var back = selected ? p.SelectionBack : index == _hoveredHeader && _drag == DragMode.None ? Blend(p.Header, p.Primary, 0.08) : p.Header;
         using var bg = new SolidBrush(back);
         using var line = new Pen(p.Border);
-        g.FillRectangle(bg, rect);
-        g.DrawLine(line, rect.Right - 1, rect.Y + S(6), rect.Right - 1, rect.Bottom - S(6));
+        g.FillRectangle(bg, Mx(rect));
+        g.DrawLine(line, MxLine(rect.Right - 1), rect.Y + S(6), MxLine(rect.Right - 1), rect.Bottom - S(6));
 
         var filterable = _engine.EnableFiltering && column.Filterable;
         var reserved = S(8);
@@ -161,13 +160,13 @@ public partial class EnterpriseDataGrid<TItem>
         if (column.SortDirection != null) reserved += S(column.SortIndex >= 0 && _engine.CurrentRequest.Sorts.Count > 1 ? 24 : 16);
 
         var title = string.IsNullOrEmpty(column.Title) ? column.Field : column.Title;
-        TextRenderer.DrawText(g, title, HeaderFont, new Rectangle(rect.X + S(8), rect.Y, Math.Max(0, rect.Width - reserved - S(8)), rect.Height), text, FlagsFor(column.Alignment == ColumnTextAlignment.Right ? ColumnTextAlignment.Right : ColumnTextAlignment.Left));
+        TextRenderer.DrawText(g, title, HeaderFont, Mx(new Rectangle(rect.X + S(8), rect.Y, Math.Max(0, rect.Width - reserved - S(8)), rect.Height)), text, FlagsFor(column.Alignment == ColumnTextAlignment.Right ? ColumnTextAlignment.Right : ColumnTextAlignment.Left));
 
         var right = rect.Right - S(8);
         if (filterable)
         {
             var icon = FilterIconRect(slot, f);
-            DrawFunnel(g, icon, _engine.HasFilter(column.Field) || _engine.QuickFilters.ContainsKey(column.Field) ? (selected ? p.SelectionText : p.Primary) : p.Muted);
+            DrawFunnel(g, Mx(icon), _engine.HasFilter(column.Field) || _engine.QuickFilters.ContainsKey(column.Field) ? (selected ? p.SelectionText : p.Primary) : p.Muted);
             right = icon.X - S(4);
         }
 
@@ -182,11 +181,11 @@ public partial class EnterpriseDataGrid<TItem>
                 ? new[] { new Point(arrowRight - size * 2, cy + size / 2), new Point(arrowRight, cy + size / 2), new Point(arrowRight - size, cy - size / 2 - 1) }
                 : new[] { new Point(arrowRight - size * 2, cy - size / 2), new Point(arrowRight, cy - size / 2), new Point(arrowRight - size, cy + size / 2 + 1) };
             using var arrow = new SolidBrush(selected ? p.SelectionText : p.Primary);
-            g.FillPolygon(arrow, pts);
+            g.FillPolygon(arrow, Array.ConvertAll(pts, pt => new Point(MxX(pt.X), pt.Y)));
 
             if (showIndex)
             {
-                TextRenderer.DrawText(g, (column.SortIndex + 1).ToString(CultureInfo.CurrentCulture), SmallFont, new Rectangle(arrowRight + S(2), rect.Y, S(10), rect.Height), p.Primary, LeftText);
+                TextRenderer.DrawText(g, (column.SortIndex + 1).ToString(CultureInfo.CurrentCulture), SmallFont, Mx(new Rectangle(arrowRight + S(2), rect.Y, S(10), rect.Height)), p.Primary, StartText);
             }
         }
     }
@@ -215,20 +214,21 @@ public partial class EnterpriseDataGrid<TItem>
         g.FillRectangle(bg, 0, f.FilterTop, Width, f.FilterH);
         g.DrawLine(line, 0, f.FilterTop + f.FilterH - 1, Width, f.FilterTop + f.FilterH - 1);
 
-        var scrollRegion = new Rectangle((int)f.Layout.ScrollableLeft + f.Gutter, f.FilterTop, Math.Max(0, (int)(f.Layout.ScrollableRight - f.Layout.ScrollableLeft)), f.FilterH);
+        var scrollRegion = Mx(new Rectangle((int)f.Layout.ScrollableLeft + f.Gutter, f.FilterTop, Math.Max(0, (int)(f.Layout.ScrollableRight - f.Layout.ScrollableLeft)), f.FilterH));
         foreach (var slot in f.Layout.Slots)
         {
             var state = g.Save();
             if (slot.Zone == ColumnZone.Scrollable) g.SetClip(scrollRegion);
 
-            var rect = new Rectangle((int)slot.Left + f.Gutter, f.FilterTop, (int)slot.Width, f.FilterH);
+            var rect = Mx(new Rectangle((int)slot.Left + f.Gutter, f.FilterTop, (int)slot.Width, f.FilterH));
             if (slot.Zone != ColumnZone.Scrollable) g.FillRectangle(bg, rect);
-            g.DrawLine(line, rect.Right - 1, rect.Y, rect.Right - 1, rect.Bottom);
+            var edge = IsRtl ? rect.X : rect.Right - 1;
+            g.DrawLine(line, edge, rect.Y, edge, rect.Bottom);
 
             if (slot.Column.Filterable)
             {
                 var has = _engine.QuickFilters.TryGetValue(slot.Column.Field, out var text);
-                TextRenderer.DrawText(g, has ? text! : "Filter...", Font, Rectangle.Inflate(rect, -S(8), 0), has ? p.Text : p.Muted, LeftText);
+                TextRenderer.DrawText(g, has ? text! : "Filter...", Font, Rectangle.Inflate(rect, -S(8), 0), has ? p.Text : p.Muted, StartText);
             }
             g.Restore(state);
         }
@@ -240,7 +240,7 @@ public partial class EnterpriseDataGrid<TItem>
 
     private void DrawBody(Graphics g, Frame f, Colors p)
     {
-        var bodyRect = new Rectangle(0, f.BodyTop, f.BodyWidth, Math.Max(0, f.BodyBottom - f.BodyTop));
+        var bodyRect = Mx(new Rectangle(0, f.BodyTop, f.BodyWidth, Math.Max(0, f.BodyBottom - f.BodyTop)));
         var state = g.Save();
         g.SetClip(bodyRect);
 
@@ -258,7 +258,7 @@ public partial class EnterpriseDataGrid<TItem>
             var row = slot.Row;
             if (row == null)
             {
-                TextRenderer.DrawText(g, "Loading...", Font, new Rectangle(f.Gutter + S(8), slot.Bounds.Y, slot.Bounds.Width, slot.Bounds.Height), p.Muted, LeftText);
+                TextRenderer.DrawText(g, "Loading...", Font, Mx(new Rectangle(f.Gutter + S(8), slot.Bounds.Y, slot.Bounds.Width, slot.Bounds.Height)), p.Muted, StartText);
                 continue;
             }
 
@@ -290,7 +290,7 @@ public partial class EnterpriseDataGrid<TItem>
             var message = _engine.LastError != null && !_engine.IsLoading ? $"Data could not be loaded: {_engine.LastError.Message}"
                 : _engine.IsLoading ? "Loading..."
                 : "No records to display";
-            TextRenderer.DrawText(g, message, Font, bodyRect, _engine.LastError != null ? p.Danger : p.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.WordBreak);
+            TextRenderer.DrawText(g, message, Font, bodyRect, _engine.LastError != null ? p.Danger : p.Muted, Reading(TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.WordBreak));
         }
 
         g.Restore(state);
@@ -319,11 +319,11 @@ public partial class EnterpriseDataGrid<TItem>
         var textColor = Enabled ? (rowSelected ? p.SelectionText : GetRuleColor(style?.ForeColorHex, p.Text)) : p.Muted;
         var bold = style?.Bold == true;
 
-        using (var rowBrush = new SolidBrush(rowColor)) g.FillRectangle(rowBrush, slot.Bounds);
+        using (var rowBrush = new SolidBrush(rowColor)) g.FillRectangle(rowBrush, Mx(slot.Bounds));
 
         DrawRowGutter(g, f, p, slot, row, rowColor);
 
-        var scrollable = new Rectangle((int)f.Layout.ScrollableLeft + f.Gutter, slot.Bounds.Y, Math.Max(0, (int)(f.Layout.ScrollableRight - f.Layout.ScrollableLeft)), slot.Bounds.Height);
+        var scrollable = Mx(new Rectangle((int)f.Layout.ScrollableLeft + f.Gutter, slot.Bounds.Y, Math.Max(0, (int)(f.Layout.ScrollableRight - f.Layout.ScrollableLeft)), slot.Bounds.Height));
         var rowState = g.Save();
         g.SetClip(Rectangle.Intersect(bodyRect, scrollable));
         foreach (var column in f.Layout.Slots.Where(s => s.Zone == ColumnZone.Scrollable))
@@ -335,16 +335,17 @@ public partial class EnterpriseDataGrid<TItem>
         foreach (var column in f.Layout.Slots.Where(s => s.Zone != ColumnZone.Scrollable))
         {
             using var pinBrush = new SolidBrush(rowColor);
-            g.FillRectangle(pinBrush, (int)column.Left + f.Gutter, slot.Bounds.Y, (int)column.Width, slot.Bounds.Height);
+            g.FillRectangle(pinBrush, Mx(new Rectangle((int)column.Left + f.Gutter, slot.Bounds.Y, (int)column.Width, slot.Bounds.Height)));
             DrawCell(g, f, p, column, slot, row, rowColor, textColor, bold, cellRules, grid);
         }
 
-        g.DrawLine(grid, 0, slot.Bounds.Bottom - 1, f.BodyWidth, slot.Bounds.Bottom - 1);
+        var rowEdges = Mx(slot.Bounds);
+        g.DrawLine(grid, rowEdges.X, slot.Bounds.Bottom - 1, rowEdges.Right, slot.Bounds.Bottom - 1);
 
         if (rowSelected && !p.HighContrast)
         {
             using var accent = new SolidBrush(p.Primary);
-            g.FillRectangle(accent, 0, slot.Bounds.Y, Math.Max(2, S(3)), slot.Bounds.Height);
+            g.FillRectangle(accent, Mx(new Rectangle(0, slot.Bounds.Y, Math.Max(2, S(3)), slot.Bounds.Height)));
         }
     }
 
@@ -360,12 +361,12 @@ public partial class EnterpriseDataGrid<TItem>
 
         if (f.ExpanderW > 0 && row.IsExpandable && !_engine.IsTreeMode)
         {
-            DrawExpander(g, p, new Rectangle(slot.Bounds.X, slot.Bounds.Y, f.ExpanderW, slot.Bounds.Height), row.IsExpanded, p.Muted);
+            DrawExpander(g, p, Mx(new Rectangle(slot.Bounds.X, slot.Bounds.Y, f.ExpanderW, slot.Bounds.Height)), row.IsExpanded, p.Muted);
         }
 
         if (f.CheckW > 0)
         {
-            DrawCheckBox(g, p, RowCheckRect(f, slot.Bounds), _engine.Selection.IsRowSelected(slot.Index) ? CheckState.Checked : CheckState.Unchecked, true);
+            DrawCheckBox(g, p, Mx(RowCheckRect(f, slot.Bounds)), _engine.Selection.IsRowSelected(slot.Index) ? CheckState.Checked : CheckState.Unchecked, true);
         }
     }
 
@@ -381,6 +382,7 @@ public partial class EnterpriseDataGrid<TItem>
         if (!expanded) g.DrawLine(pen, cx, box.Y + S(3), cx, box.Bottom - S(3));
     }
 
+    // Collapsed chevrons point toward the end of the reading order, so they face left in RTL.
     private void DrawChevron(Graphics g, Rectangle area, bool expanded, Color color)
     {
         var size = S(5);
@@ -390,6 +392,10 @@ public partial class EnterpriseDataGrid<TItem>
         if (expanded)
         {
             g.DrawLines(pen, new[] { new Point(cx - size, cy - size / 2), new Point(cx, cy + size / 2), new Point(cx + size, cy - size / 2) });
+        }
+        else if (IsRtl)
+        {
+            g.DrawLines(pen, new[] { new Point(cx + size / 2, cy - size), new Point(cx - size / 2, cy), new Point(cx + size / 2, cy + size) });
         }
         else
         {
@@ -428,7 +434,8 @@ public partial class EnterpriseDataGrid<TItem>
 
     private void DrawCell(Graphics g, Frame f, Colors p, ColumnSlot colSlot, RowSlot slot, GridRow<TItem> row, Color rowColor, Color textColor, bool bold, Dictionary<string, GridFormatRule[]> cellRules, Pen grid)
     {
-        var rect = new Rectangle((int)colSlot.Left + f.Gutter, slot.Bounds.Y, (int)colSlot.Width, slot.Bounds.Height);
+        var logicalRect = new Rectangle((int)colSlot.Left + f.Gutter, slot.Bounds.Y, (int)colSlot.Width, slot.Bounds.Height);
+        var rect = Mx(logicalRect);
         var column = colSlot.Column;
         var item = row.Item!;
         var value = CellValue(row, column);
@@ -465,7 +472,7 @@ public partial class EnterpriseDataGrid<TItem>
                     if (barWidth > 0)
                     {
                         using var bar = new SolidBrush(GetRuleColor(rule.BackgroundColorHex, Color.FromArgb(96, p.Primary)));
-                        g.FillRectangle(bar, rect.X + S(4), rect.Y + S(4), barWidth, rect.Height - S(8));
+                        g.FillRectangle(bar, Mx(new Rectangle(logicalRect.X + S(4), logicalRect.Y + S(4), barWidth, logicalRect.Height - S(8))));
                     }
                 }
                 else if (rule.RuleType == FormatRuleType.ColorScale &&
@@ -479,13 +486,15 @@ public partial class EnterpriseDataGrid<TItem>
             }
         }
 
-        g.DrawLine(grid, rect.Right - 1, rect.Y, rect.Right - 1, rect.Bottom);
+        g.DrawLine(grid, MxLine(logicalRect.Right - 1), rect.Y, MxLine(logicalRect.Right - 1), rect.Bottom);
 
-        var inner = Rectangle.Inflate(rect, -S(8), 0);
+        var inner = Rectangle.Inflate(logicalRect, -S(8), 0);
         if (columnIndex == 0 || (f.Ordered.Count > 0 && ReferenceEquals(column, f.Ordered[0])))
         {
             inner = DrawTreeIndent(g, p, row, inner, textColor);
         }
+
+        var innerDraw = Mx(inner);
 
         var type = ResolveType(column, value);
         var font = bold ? HeaderFont : Font;
@@ -503,7 +512,7 @@ public partial class EnterpriseDataGrid<TItem>
             case GridColumnType.Hyperlink:
                 using (var linkFont = new Font(font, font.Style | FontStyle.Underline))
                 {
-                    TextRenderer.DrawText(g, _engine.FormatCellValue(column, value), linkFont, inner, p.HighContrast ? p.Text : p.Primary, FlagsFor(column.Alignment));
+                    TextRenderer.DrawText(g, _engine.FormatCellValue(column, value), linkFont, innerDraw, p.HighContrast ? p.Text : p.Primary, FlagsFor(column.Alignment));
                 }
                 break;
 
@@ -512,7 +521,7 @@ public partial class EnterpriseDataGrid<TItem>
                 break;
 
             default:
-                DrawCellText(g, p, inner, _engine.FormatCellValue(column, value), font, textColor, column, slot.Index, selection.IsCellSelected(slot.Index, columnIndex) || (!IsCellSelectionMode && selection.IsRowSelected(slot.Index)));
+                DrawCellText(g, p, innerDraw, _engine.FormatCellValue(column, value), font, textColor, column, slot.Index, selection.IsCellSelected(slot.Index, columnIndex) || (!IsCellSelectionMode && selection.IsRowSelected(slot.Index)));
                 break;
         }
 
@@ -520,13 +529,13 @@ public partial class EnterpriseDataGrid<TItem>
         {
             var size = S(8);
             using var tri = new SolidBrush(p.Danger);
-            g.FillPolygon(tri, new[] { new Point(rect.Right - size - 1, rect.Y + 1), new Point(rect.Right - 1, rect.Y + 1), new Point(rect.Right - 1, rect.Y + size + 1) });
+            g.FillPolygon(tri, new[] { new Point(MxX(logicalRect.Right - size - 1), rect.Y + 1), new Point(MxX(logicalRect.Right - 1), rect.Y + 1), new Point(MxX(logicalRect.Right - 1), rect.Y + size + 1) });
         }
         else if (_engine.IsCellDirty(item!, column.Field))
         {
             var size = S(8);
             using var tri = new SolidBrush(p.Primary);
-            g.FillPolygon(tri, new[] { new Point(rect.X + 1, rect.Y + 1), new Point(rect.X + size + 1, rect.Y + 1), new Point(rect.X + 1, rect.Y + size + 1) });
+            g.FillPolygon(tri, new[] { new Point(MxX(logicalRect.X + 1), rect.Y + 1), new Point(MxX(logicalRect.X + size + 1), rect.Y + 1), new Point(MxX(logicalRect.X + 1), rect.Y + size + 1) });
         }
     }
 
@@ -536,7 +545,7 @@ public partial class EnterpriseDataGrid<TItem>
 
         var indent = row.Level * S(16);
         var glyph = new Rectangle(inner.X + indent, inner.Y, S(18), inner.Height);
-        if (row.IsExpandable) DrawChevron(g, glyph, row.IsExpanded, color);
+        if (row.IsExpandable) DrawChevron(g, Mx(glyph), row.IsExpanded, color);
         var consumed = indent + S(20);
         return new Rectangle(inner.X + consumed, inner.Y, Math.Max(0, inner.Width - consumed), inner.Height);
     }
@@ -555,10 +564,11 @@ public partial class EnterpriseDataGrid<TItem>
         if (ratio > 0)
         {
             using var fill = new SolidBrush(p.HighContrast ? p.Primary : Blend(p.Surface, p.Primary, 0.55));
-            g.FillRectangle(fill, track.X, track.Y, (int)Math.Round(track.Width * ratio), track.Height);
+            var fillWidth = (int)Math.Round(track.Width * ratio);
+            g.FillRectangle(fill, IsRtl ? track.Right - fillWidth : track.X, track.Y, fillWidth, track.Height);
         }
 
-        TextRenderer.DrawText(g, text, Font, track, p.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, text, Font, track, p.Text, Reading(TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix));
     }
 
     private void DrawCommandButton(Graphics g, Colors p, Rectangle rect, string text)
@@ -568,7 +578,7 @@ public partial class EnterpriseDataGrid<TItem>
         using var border = new Pen(p.Border);
         g.FillRectangle(back, button);
         g.DrawRectangle(border, button);
-        TextRenderer.DrawText(g, text, Font, button, p.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, text, Font, button, p.Text, Reading(TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix));
     }
 
     /// <summary>Draws cell text, painting search highlights behind each occurrence of the search text.</summary>
@@ -590,11 +600,12 @@ public partial class EnterpriseDataGrid<TItem>
         int Width(string s) => TextRenderer.MeasureText(g, s + "|", font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width - measure;
 
         var total = Width(text);
+        var rtl = IsRtl;
         var origin = column.Alignment switch
         {
-            ColumnTextAlignment.Right => inner.Right - total,
+            ColumnTextAlignment.Right => rtl ? inner.X : inner.Right - total,
             ColumnTextAlignment.Center => inner.X + (inner.Width - total) / 2,
-            _ => inner.X
+            _ => rtl ? inner.Right - total : inner.X
         };
 
         var current = _engine.IsCurrentMatch(rowIndex, column.Field);
@@ -605,7 +616,7 @@ public partial class EnterpriseDataGrid<TItem>
         {
             var left = start == 0 ? 0 : Width(text.Substring(0, start));
             var right = Width(text.Substring(0, start + length));
-            hits.Add(Rectangle.Intersect(inner, new Rectangle(origin + left, inner.Y + S(2), Math.Max(2, right - left), Math.Max(1, inner.Height - S(4)))));
+            hits.Add(Rectangle.Intersect(inner, new Rectangle(rtl ? origin + total - right : origin + left, inner.Y + S(2), Math.Max(2, right - left), Math.Max(1, inner.Height - S(4)))));
         }
 
         using (var back = new SolidBrush(backColor))
@@ -634,11 +645,12 @@ public partial class EnterpriseDataGrid<TItem>
         var fore = selected ? p.SelectionText : p.Text;
         using var brush = new SolidBrush(back);
         using var line = new Pen(p.Border);
-        g.FillRectangle(brush, slot.Bounds);
-        g.DrawLine(line, 0, slot.Bounds.Bottom - 1, slot.Bounds.Right, slot.Bounds.Bottom - 1);
+        var edges = Mx(slot.Bounds);
+        g.FillRectangle(brush, edges);
+        g.DrawLine(line, edges.X, slot.Bounds.Bottom - 1, edges.Right, slot.Bounds.Bottom - 1);
 
         var indent = row.Level * S(18);
-        DrawChevron(g, new Rectangle(S(6) + indent, slot.Bounds.Y, S(18), slot.Bounds.Height), row.IsExpanded, fore);
+        DrawChevron(g, Mx(new Rectangle(S(6) + indent, slot.Bounds.Y, S(18), slot.Bounds.Height)), row.IsExpanded, fore);
 
         // The header text is "Title: key (count)" optionally followed by "  -  summaries"; draw the summaries in a quieter color.
         var full = _engine.GetGroupHeaderText(row);
@@ -647,33 +659,35 @@ public partial class EnterpriseDataGrid<TItem>
         var summaries = split < 0 ? string.Empty : full.Substring(split + 5);
         var textX = S(28) + indent;
         var labelWidth = TextRenderer.MeasureText(label, HeaderFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
-        TextRenderer.DrawText(g, label, HeaderFont, new Rectangle(textX, slot.Bounds.Y, Math.Max(0, slot.Bounds.Width - textX - S(8)), slot.Bounds.Height), fore, LeftText);
+        TextRenderer.DrawText(g, label, HeaderFont, Mx(new Rectangle(textX, slot.Bounds.Y, Math.Max(0, slot.Bounds.Width - textX - S(8)), slot.Bounds.Height)), fore, StartText);
 
         if (summaries.Length > 0)
         {
             var x = textX + labelWidth + S(16);
-            TextRenderer.DrawText(g, summaries, Font, new Rectangle(x, slot.Bounds.Y, Math.Max(0, slot.Bounds.Width - x - S(8)), slot.Bounds.Height), selected ? p.SelectionText : p.Muted, LeftText);
+            TextRenderer.DrawText(g, summaries, Font, Mx(new Rectangle(x, slot.Bounds.Y, Math.Max(0, slot.Bounds.Width - x - S(8)), slot.Bounds.Height)), selected ? p.SelectionText : p.Muted, StartText);
         }
     }
 
     private void DrawGroupFooterRow(Graphics g, Frame f, Colors p, RowSlot slot, GridRow<TItem> row, Pen grid)
     {
         using var brush = new SolidBrush(Blend(p.Surface, p.Header, 0.6));
-        g.FillRectangle(brush, slot.Bounds);
-        g.DrawLine(grid, 0, slot.Bounds.Bottom - 1, slot.Bounds.Right, slot.Bounds.Bottom - 1);
+        var edges = Mx(slot.Bounds);
+        g.FillRectangle(brush, edges);
+        g.DrawLine(grid, edges.X, slot.Bounds.Bottom - 1, edges.Right, slot.Bounds.Bottom - 1);
 
         var indent = row.Level * S(18) + S(28);
         var parts = row.Group == null ? Array.Empty<string>() : _engine.GetGroupSummaryTexts(row.Group).ToArray();
         var text = parts.Length == 0 ? "Group total" : string.Join("   ", parts);
-        TextRenderer.DrawText(g, text, HeaderFont, new Rectangle(indent, slot.Bounds.Y, Math.Max(0, slot.Bounds.Width - indent - S(8)), slot.Bounds.Height), p.Text, LeftText);
+        TextRenderer.DrawText(g, text, HeaderFont, Mx(new Rectangle(indent, slot.Bounds.Y, Math.Max(0, slot.Bounds.Width - indent - S(8)), slot.Bounds.Height)), p.Text, StartText);
     }
 
     private void DrawDetailHeaderRow(Graphics g, Frame f, Colors p, RowSlot slot, GridRow<TItem> row)
     {
         using var brush = new SolidBrush(Blend(p.Header, p.Primary, p.HighContrast ? 0 : 0.04));
         using var line = new Pen(p.Border);
-        g.FillRectangle(brush, slot.Bounds);
-        g.DrawLine(line, 0, slot.Bounds.Bottom - 1, slot.Bounds.Right, slot.Bounds.Bottom - 1);
+        var edges = Mx(slot.Bounds);
+        g.FillRectangle(brush, edges);
+        g.DrawLine(line, edges.X, slot.Bounds.Bottom - 1, edges.Right, slot.Bounds.Bottom - 1);
 
         var indent = f.Gutter + (row.Level + 1) * S(16);
         var title = row.Relation?.Title ?? "Details";
@@ -682,13 +696,13 @@ public partial class EnterpriseDataGrid<TItem>
         var sample = children.Count == 0 ? null : children[0];
         var columns = row.Relation == null ? Array.Empty<GridColumn>() : _engine.GetDetailColumns(row.Relation, sample).ToArray();
 
-        TextRenderer.DrawText(g, title, HeaderFont, new Rectangle(indent, slot.Bounds.Y, S(120), slot.Bounds.Height), p.Text, LeftText);
+        TextRenderer.DrawText(g, title, HeaderFont, Mx(new Rectangle(indent, slot.Bounds.Y, S(120), slot.Bounds.Height)), p.Text, StartText);
         var x = indent + S(120);
         foreach (var column in columns)
         {
             var width = (int)(GridColumnLayout.WidthOf(column) * DpiScale);
             if (x >= slot.Bounds.Right) break;
-            TextRenderer.DrawText(g, string.IsNullOrEmpty(column.Title) ? column.Field : column.Title, HeaderFont, new Rectangle(x + S(6), slot.Bounds.Y, Math.Max(0, width - S(8)), slot.Bounds.Height), p.Muted, FlagsFor(column.Alignment));
+            TextRenderer.DrawText(g, string.IsNullOrEmpty(column.Title) ? column.Field : column.Title, HeaderFont, Mx(new Rectangle(x + S(6), slot.Bounds.Y, Math.Max(0, width - S(8)), slot.Bounds.Height)), p.Muted, FlagsFor(column.Alignment));
             x += width;
         }
     }
@@ -697,11 +711,12 @@ public partial class EnterpriseDataGrid<TItem>
     {
         var selected = _engine.Selection.IsRowSelected(slot.Index);
         using var brush = new SolidBrush(selected ? p.SelectionBack : Blend(p.Surface, p.Header, 0.35));
-        g.FillRectangle(brush, slot.Bounds);
-        g.DrawLine(grid, 0, slot.Bounds.Bottom - 1, slot.Bounds.Right, slot.Bounds.Bottom - 1);
+        var edges = Mx(slot.Bounds);
+        g.FillRectangle(brush, edges);
+        g.DrawLine(grid, edges.X, slot.Bounds.Bottom - 1, edges.Right, slot.Bounds.Bottom - 1);
 
         var indent = f.Gutter + (row.Level + 1) * S(16);
-        if (row.IsExpandable) DrawChevron(g, new Rectangle(indent - S(18), slot.Bounds.Y, S(18), slot.Bounds.Height), row.IsExpanded, p.Muted);
+        if (row.IsExpandable) DrawChevron(g, Mx(new Rectangle(indent - S(18), slot.Bounds.Y, S(18), slot.Bounds.Height)), row.IsExpanded, p.Muted);
 
         var columns = row.Relation == null ? Array.Empty<GridColumn>() : _engine.GetDetailColumns(row.Relation, row.RowObject).ToArray();
         var x = indent + S(120);
@@ -710,7 +725,7 @@ public partial class EnterpriseDataGrid<TItem>
             var width = (int)(GridColumnLayout.WidthOf(column) * DpiScale);
             if (x >= slot.Bounds.Right) break;
             var text = _engine.FormatCellValue(column, column.GetValue(row.RowObject));
-            TextRenderer.DrawText(g, text, Font, new Rectangle(x + S(6), slot.Bounds.Y, Math.Max(0, width - S(8)), slot.Bounds.Height), selected ? p.SelectionText : p.Text, FlagsFor(column.Alignment));
+            TextRenderer.DrawText(g, text, Font, Mx(new Rectangle(x + S(6), slot.Bounds.Y, Math.Max(0, width - S(8)), slot.Bounds.Height)), selected ? p.SelectionText : p.Text, FlagsFor(column.Alignment));
             x += width;
         }
     }
@@ -719,7 +734,7 @@ public partial class EnterpriseDataGrid<TItem>
     {
         using var bg = new SolidBrush(p.Header);
         using var border = new Pen(p.Border);
-        var rect = Rectangle.Inflate(slot.Bounds, -S(1), 0);
+        var rect = Mx(Rectangle.Inflate(slot.Bounds, -S(1), 0));
         g.FillRectangle(bg, rect);
         g.DrawLine(border, rect.X, rect.Bottom - 1, rect.Right, rect.Bottom - 1);
 
@@ -728,7 +743,7 @@ public partial class EnterpriseDataGrid<TItem>
             .Where(c => c.Visible || c.IsEditable || true)
             .Take(8)
             .Select(c => $"{(string.IsNullOrEmpty(c.Title) ? c.Field : c.Title)}: {_engine.FormatCellValue(c, c.GetValue(item))}");
-        TextRenderer.DrawText(g, string.Join("   |   ", summary), Font, new Rectangle(f.Gutter + S(12), rect.Y, Math.Max(0, rect.Width - f.Gutter - S(24)), rect.Height), p.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, string.Join("   |   ", summary), Font, Mx(new Rectangle(f.Gutter + S(12), slot.Bounds.Y, Math.Max(0, slot.Bounds.Width - f.Gutter - S(24)), slot.Bounds.Height)), p.Text, StartText & ~TextFormatFlags.SingleLine | TextFormatFlags.WordBreak);
     }
 
     private void DrawFocusCell(Graphics g, Frame f, Colors p)
@@ -744,7 +759,8 @@ public partial class EnterpriseDataGrid<TItem>
             {
                 if (rowSlot.Index != selection.FocusedRow) continue;
                 using var rowPen = new Pen(p.FocusRing, Math.Max(2, S(2)));
-                g.DrawRectangle(rowPen, 1, rowSlot.Bounds.Y + 1, f.BodyWidth - 3, rowSlot.Bounds.Height - 3);
+                var rowOutline = Mx(new Rectangle(1, rowSlot.Bounds.Y + 1, f.BodyWidth - 3, rowSlot.Bounds.Height - 3));
+                g.DrawRectangle(rowPen, rowOutline.X, rowOutline.Y, rowOutline.Width, rowOutline.Height);
                 return;
             }
             return;
@@ -758,12 +774,12 @@ public partial class EnterpriseDataGrid<TItem>
         {
             if (slot.Index != selection.FocusedRow) continue;
 
-            var rect = new Rectangle((int)colSlot.Left + f.Gutter, slot.Bounds.Y, (int)colSlot.Width, slot.Bounds.Height);
+            var rect = Mx(new Rectangle((int)colSlot.Left + f.Gutter, slot.Bounds.Y, (int)colSlot.Width, slot.Bounds.Height));
             var state = g.Save();
-            g.SetClip(new Rectangle(0, f.BodyTop, f.BodyWidth, f.BodyBottom - f.BodyTop));
+            g.SetClip(Mx(new Rectangle(0, f.BodyTop, f.BodyWidth, f.BodyBottom - f.BodyTop)));
             if (colSlot.Zone == ColumnZone.Scrollable)
             {
-                g.SetClip(new Rectangle((int)f.Layout.ScrollableLeft + f.Gutter, f.BodyTop, Math.Max(0, (int)(f.Layout.ScrollableRight - f.Layout.ScrollableLeft)), f.BodyBottom - f.BodyTop), CombineMode.Intersect);
+                g.SetClip(Mx(new Rectangle((int)f.Layout.ScrollableLeft + f.Gutter, f.BodyTop, Math.Max(0, (int)(f.Layout.ScrollableRight - f.Layout.ScrollableLeft)), f.BodyBottom - f.BodyTop)), CombineMode.Intersect);
             }
             using var pen = new Pen(p.FocusRing, Math.Max(2, S(2))) { DashStyle = DashStyle.Solid };
             g.DrawRectangle(pen, rect.X + 1, rect.Y + 1, rect.Width - 3, rect.Height - 3);
@@ -781,13 +797,13 @@ public partial class EnterpriseDataGrid<TItem>
 
         if (layout.Slots.Any(s => s.Zone == ColumnZone.Left))
         {
-            var x = (int)layout.ScrollableLeft + f.Gutter;
+            var x = MxLine((int)layout.ScrollableLeft + f.Gutter);
             g.DrawLine(pen, x, top, x, bottom);
         }
 
         if (layout.Slots.Any(s => s.Zone == ColumnZone.Right))
         {
-            var x = (int)layout.ScrollableRight + f.Gutter;
+            var x = MxLine((int)layout.ScrollableRight + f.Gutter);
             g.DrawLine(pen, x, top, x, bottom);
         }
     }
@@ -798,10 +814,11 @@ public partial class EnterpriseDataGrid<TItem>
 
         using var bg = new SolidBrush(p.Header);
         using var line = new Pen(p.Border);
-        g.FillRectangle(bg, 0, f.SummaryTop, f.BodyWidth, f.SummaryH);
-        g.DrawLine(line, 0, f.SummaryTop, f.BodyWidth, f.SummaryTop);
+        var summaryBand = Mx(new Rectangle(0, f.SummaryTop, f.BodyWidth, f.SummaryH));
+        g.FillRectangle(bg, summaryBand);
+        g.DrawLine(line, summaryBand.X, f.SummaryTop, summaryBand.Right, f.SummaryTop);
 
-        var scrollRegion = new Rectangle((int)f.Layout.ScrollableLeft + f.Gutter, f.SummaryTop, Math.Max(0, (int)(f.Layout.ScrollableRight - f.Layout.ScrollableLeft)), f.SummaryH);
+        var scrollRegion = Mx(new Rectangle((int)f.Layout.ScrollableLeft + f.Gutter, f.SummaryTop, Math.Max(0, (int)(f.Layout.ScrollableRight - f.Layout.ScrollableLeft)), f.SummaryH));
         foreach (var zonePass in new[] { 0, 1 })
         {
             foreach (var slot in f.Layout.Slots)
@@ -810,7 +827,7 @@ public partial class EnterpriseDataGrid<TItem>
 
                 var state = g.Save();
                 if (zonePass == 0) g.SetClip(scrollRegion);
-                var rect = new Rectangle((int)slot.Left + f.Gutter, f.SummaryTop, (int)slot.Width, f.SummaryH);
+                var rect = Mx(new Rectangle((int)slot.Left + f.Gutter, f.SummaryTop, (int)slot.Width, f.SummaryH));
                 if (zonePass == 1) g.FillRectangle(bg, rect);
 
                 var values = _engine.GetFooterValues(slot.Column.Field);
@@ -819,7 +836,8 @@ public partial class EnterpriseDataGrid<TItem>
                     var cell = new Rectangle(rect.X + S(8), rect.Y + i * f.RowH, Math.Max(0, rect.Width - S(16)), f.RowH);
                     TextRenderer.DrawText(g, values[i].Text, HeaderFont, cell, p.Text, FlagsFor(slot.Column.Alignment));
                 }
-                g.DrawLine(line, rect.Right - 1, rect.Y, rect.Right - 1, rect.Bottom);
+                var edge = IsRtl ? rect.X : rect.Right - 1;
+                g.DrawLine(line, edge, rect.Y, edge, rect.Bottom);
                 g.Restore(state);
             }
         }
@@ -845,7 +863,7 @@ public partial class EnterpriseDataGrid<TItem>
         if (_engine.CanUndo) text.Append("  |  Ctrl+Z to undo");
         if (_engine.IsLoading) text.Append("  |  Loading...");
 
-        TextRenderer.DrawText(g, text.ToString(), HeaderFont, new Rectangle(S(10), f.StatusTop, Width - S(20), f.FooterH), _engine.HasErrors ? p.Danger : p.Text, LeftText);
+        TextRenderer.DrawText(g, text.ToString(), HeaderFont, new Rectangle(S(10), f.StatusTop, Width - S(20), f.FooterH), _engine.HasErrors ? p.Danger : p.Text, StartText);
     }
 
     private void DrawDragFeedback(Graphics g, Frame f, Colors p)
@@ -860,14 +878,14 @@ public partial class EnterpriseDataGrid<TItem>
         {
             g.FillRectangle(ghostBrush, ghost);
         }
-        TextRenderer.DrawText(g, title, HeaderFont, ghost, p.PrimaryText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, title, HeaderFont, ghost, p.PrimaryText, Reading(TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding));
 
         if (_dropIndex >= 0 && slots.Count > 0)
         {
             var x = _dropIndex < slots.Count ? (int)slots[_dropIndex].Left : (int)slots[^1].Right;
             x += f.Gutter;
             using var pen = new Pen(p.Primary, Math.Max(2, S(2)));
-            g.DrawLine(pen, x, f.HeaderTop, x, f.BodyBottom);
+            g.DrawLine(pen, MxX(x), f.HeaderTop, MxX(x), f.BodyBottom);
         }
     }
 }

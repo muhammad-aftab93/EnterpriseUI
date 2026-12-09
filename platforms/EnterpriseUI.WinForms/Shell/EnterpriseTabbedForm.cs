@@ -150,7 +150,12 @@ public sealed class EnterpriseTabbedFormTabCollection : Collection<EnterpriseTab
 internal sealed class TabStripControl : EnterpriseTitleBarContentControl
 {
     private readonly EnterpriseTabbedForm _form;
+    private readonly ToolTip _tip = new();
     private Rectangle _newBounds;
+    private Rectangle _lessRect, _moreRect;
+    private Rectangle _tabClip;
+    private int _scroll;
+    private int _tabRight;
     private EnterpriseTabbedFormTab? _hot;
     private bool _hotClose;
     private bool _hotNew;
@@ -162,10 +167,27 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
     public TabStripControl(EnterpriseTabbedForm form)
     {
         _form = form;
+        TabStop = true;
+        SetStyle(ControlStyles.Selectable, true);
         Size = new Size(400, 36);
     }
 
     public Rectangle NewTabBounds => _newBounds;
+
+    private bool OnChevron(Point p) => _lessRect.Contains(p) || _moreRect.Contains(p);
+
+    private bool IsRtl => Rtl.On(this);
+
+    // Layout runs left-to-right in logical space and is mirrored into control space at the end of Relayout (identity in LTR).
+    private Rectangle Mir(Rectangle r) => r.IsEmpty ? r : Rtl.Mirror(r, Width);
+
+    private bool InTabArea(int x) => x >= _tabClip.Left && x < _tabClip.Right;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Relayout();
+    }
 
     public void Relayout()
     {
@@ -177,7 +199,11 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
         var normal = tabs.Count - pinned;
         var pinnedWidth = S(44);
         var width = normal == 0 ? 0 : Math.Clamp((right - margin - pinned * pinnedWidth) / normal, S(64), S(220));
-        var x = margin;
+        var contentWidth = margin + pinned * pinnedWidth + normal * width;
+        var maxScroll = Math.Max(0, contentWidth - right);
+        _scroll = Math.Clamp(_scroll, 0, maxScroll);
+        _tabRight = right;
+        var x = margin - _scroll;
         var top = S(6);
         foreach (var tab in tabs)
         {
@@ -188,13 +214,46 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
             x += w;
         }
 
+        var chevron = S(18);
+        _lessRect = _scroll > 0 ? new Rectangle(0, 0, chevron, Height) : Rectangle.Empty;
+        _moreRect = _scroll < maxScroll ? new Rectangle(Math.Max(0, right - chevron), 0, chevron, Height) : Rectangle.Empty;
         _newBounds = _form.ShowNewTabButton ? new Rectangle(Math.Min(x + S(4), Width - margin - newWidth), (Height - S(26)) / 2 + S(2), S(26), S(26)) : Rectangle.Empty;
+        _tabClip = new Rectangle(0, 0, Math.Max(0, _tabRight), Height);
+        if (IsRtl)
+        {
+            foreach (var tab in tabs)
+            {
+                tab.Bounds = Mir(tab.Bounds);
+                tab.CloseBounds = Mir(tab.CloseBounds);
+            }
+
+            _lessRect = Mir(_lessRect);
+            _moreRect = Mir(_moreRect);
+            _newBounds = Mir(_newBounds);
+            _tabClip = Mir(_tabClip);
+        }
+
         Invalidate();
     }
 
-    public EnterpriseTabbedFormTab? TabAt(Point p) => _form.Tabs.FirstOrDefault(t => t.Bounds.Contains(p));
+    /// <summary>Scrolls a tab into view after it was selected or added.</summary>
+    public void ScrollIntoView(EnterpriseTabbedFormTab? tab)
+    {
+        if (tab != null && tab.Bounds.Width > 0)
+        {
+            var pad = S(20);
+            var bounds = IsRtl ? Mir(tab.Bounds) : tab.Bounds;
+            if (bounds.Left < pad && _scroll > 0) { _scroll = Math.Max(0, _scroll - (pad - bounds.Left)); Relayout(); }
+            else if (bounds.Right > _tabRight - pad && !_moreRect.IsEmpty) { _scroll += bounds.Right - (_tabRight - pad); Relayout(); }
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Selection, _form.Tabs.IndexOf(tab) + 1);
+        }
 
-    public override bool IsCaptionArea(Point clientPoint) => Parent is EnterpriseTitleBarControl && TabAt(clientPoint) == null && !_newBounds.Contains(clientPoint);
+        Invalidate();
+    }
+
+    public EnterpriseTabbedFormTab? TabAt(Point p) => OnChevron(p) || !InTabArea(p.X) ? null : _form.Tabs.FirstOrDefault(t => t.Bounds.Contains(p));
+
+    public override bool IsCaptionArea(Point clientPoint) => Parent is EnterpriseTitleBarControl && TabAt(clientPoint) == null && !_newBounds.Contains(clientPoint) && !OnChevron(clientPoint);
 
     protected override void OnResize(EventArgs e)
     {
@@ -228,9 +287,13 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
         _form.SelectedTab = tab;
         _pressed = tab;
         _pressPoint = e.Location;
-        _grabOffset = e.X - tab.Bounds.X;
+        _grabOffset = LogicalX(e.X) - LogicalBounds(tab).X;
         _dragging = false;
     }
+
+    private int LogicalX(int x) => IsRtl ? Width - x : x;
+
+    private Rectangle LogicalBounds(EnterpriseTabbedFormTab tab) => IsRtl ? Mir(tab.Bounds) : tab.Bounds;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -243,12 +306,13 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
 
         var tab = TabAt(e.Location);
         var close = tab != null && tab.CloseBounds.Contains(e.Location);
-        var isNew = _newBounds.Contains(e.Location);
+        var isNew = _newBounds.Contains(e.Location) && !OnChevron(e.Location);
         if (tab == _hot && close == _hotClose && isNew == _hotNew) return;
         _hot = tab;
         _hotClose = close;
         _hotNew = isNew;
-        Cursor = isNew ? Cursors.Hand : Cursors.Default;
+        Cursor = isNew || OnChevron(e.Location) ? Cursors.Hand : Cursors.Default;
+        _tip.SetToolTip(this, isNew ? "New tab" : close ? "Close" : tab != null ? tab.ToolTip ?? tab.Title : string.Empty);
         Invalidate();
     }
 
@@ -266,8 +330,8 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
         }
 
         if (!_form.AllowReorder) return;
-        var center = p.X - _grabOffset + tab.Bounds.Width / 2;
-        var target = _form.Tabs.Count(t => t != tab && t.Bounds.X + t.Bounds.Width / 2 < center);
+        var center = LogicalX(p.X) - _grabOffset + tab.Bounds.Width / 2;
+        var target = _form.Tabs.Count(t => t != tab && LogicalBounds(t).X + t.Bounds.Width / 2 < center);
         _form.MoveTab(tab, target);
     }
 
@@ -279,12 +343,65 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
         _pressed = null;
         _dragging = false;
         if (e.Button != MouseButtons.Left || wasDragging) return;
+        if (_lessRect.Contains(e.Location)) { ScrollBy(-S(120)); return; }
+        if (_moreRect.Contains(e.Location)) { ScrollBy(S(120)); return; }
         if (pressed == null)
         {
             var tab = TabAt(e.Location);
             if (tab != null && tab.CloseBounds.Contains(e.Location)) _form.CloseTab(tab);
             else if (_newBounds.Contains(e.Location)) _form.RequestNewTab();
         }
+    }
+
+    private void ScrollBy(int delta)
+    {
+        _scroll = Math.Max(0, _scroll + delta);
+        Relayout();
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        ScrollBy(e.Delta > 0 ? -S(60) : S(60));
+    }
+
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right or Keys.Home or Keys.End || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        var index = _form.SelectedIndex;
+        var count = _form.Tabs.Count;
+        if (count == 0) return;
+        switch (Rtl.FlipArrow(e.KeyData, IsRtl))
+        {
+            case Keys.Left: _form.SelectedIndex = Math.Max(0, index - 1); break;
+            case Keys.Right: _form.SelectedIndex = Math.Min(count - 1, index + 1); break;
+            case Keys.Home: _form.SelectedIndex = 0; break;
+            case Keys.End: _form.SelectedIndex = count - 1; break;
+            default: return;
+        }
+
+        e.Handled = true;
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() =>
+        new ShellContainerAccessibleObject(this, AccessibleRole.PageTabList, () => _form.Tabs.Count + (_form.ShowNewTabButton ? 1 : 0), TabAccessible, () => _form.SelectedIndex);
+
+    private AccessibleObject? TabAccessible(int index)
+    {
+        if (index >= _form.Tabs.Count)
+            return new ShellItemAccessibleObject(this, AccessibilityObject, AccessibleRole.PushButton, () => "New tab", () => _newBounds, () => AccessibleStates.Focusable, "Press", _form.RequestNewTab);
+        var tab = _form.Tabs[index];
+        return new ShellItemAccessibleObject(this, AccessibilityObject, AccessibleRole.PageTab, () => tab.Title, () => tab.Bounds,
+            () => AccessibleStates.Selectable | AccessibleStates.Focusable | (tab == _form.SelectedTab ? AccessibleStates.Selected | (Focused ? AccessibleStates.Focused : 0) : 0),
+            "Switch", () => _form.SelectedTab = tab, () => _form.SelectedTab = tab);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _tip.Dispose();
+        base.Dispose(disposing);
     }
 
     protected override void OnMouseLeave(EventArgs e)
@@ -302,6 +419,7 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
         var c = Colors;
         Chrome.Prepare(g);
         g.Clear(Parent is EnterpriseTitleBarControl ? c.Header : c.Surface);
+        g.SetClip(_tabClip);
         foreach (var tab in _form.Tabs)
         {
             var b = tab.Bounds;
@@ -325,24 +443,28 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
             {
                 using var accent = new SolidBrush(c.Primary);
                 g.FillRectangle(accent, b.X + S(6), b.Y, b.Width - S(12), S(2));
+                if (Focused) Chrome.DrawFocusRing(g, b, c);
             }
 
+            // Icon, title and close button are laid out left-to-right inside the tab and mirrored within it under RTL.
+            Rectangle Within(Rectangle r) => IsRtl ? Rtl.Mirror(r, b) : r;
+            var closeLtr = tab.CloseBounds.IsEmpty ? Rectangle.Empty : Within(tab.CloseBounds);
             var x = b.X + S(10);
             var fore = selected ? c.Text : c.Muted;
             if (tab.Icon != null)
             {
-                g.DrawImage(tab.Icon, new Rectangle(tab.Pinned ? b.X + (b.Width - S(16)) / 2 : x, b.Y + (b.Height - S(16)) / 2, S(16), S(16)));
+                g.DrawImage(tab.Icon, Within(new Rectangle(tab.Pinned ? b.X + (b.Width - S(16)) / 2 : x, b.Y + (b.Height - S(16)) / 2, S(16), S(16))));
                 x += S(22);
             }
             else if (tab.Pinned)
             {
-                Chrome.DrawText(g, tab.Title.Length > 0 ? tab.Title[..1].ToUpperInvariant() : "•", BoldFont, b, fore, ContentAlignment.MiddleCenter);
+                Chrome.DrawText(g, tab.Title.Length > 0 ? tab.Title[..1].ToUpperInvariant() : "•", BoldFont, b, fore, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
             }
 
             if (!tab.Pinned)
             {
-                var textRight = (tab.CloseBounds.IsEmpty ? b.Right - S(8) : tab.CloseBounds.Left - S(2));
-                Chrome.DrawText(g, tab.Title, selected ? BoldFont : Font, new Rectangle(x, b.Y, Math.Max(0, textRight - x), b.Height), fore);
+                var textRight = (closeLtr.IsEmpty ? b.Right - S(8) : closeLtr.Left - S(2));
+                Chrome.DrawText(g, tab.Title, selected ? BoldFont : Font, Within(new Rectangle(x, b.Y, Math.Max(0, textRight - x), b.Height)), fore, rightToLeft: RightToLeft);
             }
 
             if (!tab.CloseBounds.IsEmpty && (selected || hot))
@@ -356,6 +478,7 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
             }
         }
 
+        g.ResetClip();
         if (!_newBounds.IsEmpty)
         {
             if (_hotNew) Chrome.FillRounded(g, _newBounds, c.HoverBack, S(5));
@@ -365,6 +488,14 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
             using var pen = new Pen(c.Text, Math.Max(1.4f, DpiScale * 1.4f));
             g.DrawLine(pen, cx - arm, cy, cx + arm, cy);
             g.DrawLine(pen, cx, cy - arm, cx, cy + arm);
+        }
+
+        foreach (var (rect, direction) in new[] { (_lessRect, IsRtl ? ChevronDirection.Right : ChevronDirection.Left), (_moreRect, IsRtl ? ChevronDirection.Left : ChevronDirection.Right) })
+        {
+            if (rect.IsEmpty) continue;
+            using var fill = new SolidBrush(Parent is EnterpriseTitleBarControl ? c.Header : c.Surface);
+            g.FillRectangle(fill, rect);
+            Chrome.DrawChevron(g, rect, direction, c.Text);
         }
     }
 }
@@ -412,7 +543,7 @@ public class EnterpriseTabbedForm : EnterpriseForm
             }
 
             if (value?.Content != null) value.Content.BringToFront();
-            _strip.Invalidate();
+            _strip.ScrollIntoView(value);
             SelectedTabChanged?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -532,6 +663,24 @@ public class EnterpriseTabbedForm : EnterpriseForm
     public Rectangle GetNewTabBounds() => _strip.NewTabBounds;
 
     internal void RefreshTabs() => _strip.Relayout();
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        switch (keyData)
+        {
+            case Keys.Control | Keys.Tab when Tabs.Count > 1:
+                SelectedIndex = (SelectedIndex + 1) % Tabs.Count;
+                return true;
+            case Keys.Control | Keys.Shift | Keys.Tab when Tabs.Count > 1:
+                SelectedIndex = (SelectedIndex - 1 + Tabs.Count) % Tabs.Count;
+                return true;
+            case Keys.Control | Keys.F4 when SelectedTab is { Closable: true, Pinned: false } tab:
+                CloseTab(tab);
+                return true;
+        }
+
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
 
     internal void RequestNewTab()
     {

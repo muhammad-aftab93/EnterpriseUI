@@ -50,8 +50,7 @@ public class EnterpriseProgressBarControl : EnterpriseControlBase
         {
             _minimum = value;
             if (_maximum < _minimum) _maximum = _minimum;
-            Value = _value;
-            Invalidate();
+            RangeChanged();
         }
     }
 
@@ -63,9 +62,22 @@ public class EnterpriseProgressBarControl : EnterpriseControlBase
         {
             _maximum = value;
             if (_minimum > _maximum) _minimum = _maximum;
-            Value = _value;
-            Invalidate();
+            RangeChanged();
         }
+    }
+
+    private void RangeChanged()
+    {
+        var before = _value;
+        Value = _value;
+        if (_value == before)
+        {
+            _display.Jump(Fraction(_value));
+            AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+        }
+
+        UpdateClock();
+        Invalidate();
     }
 
     [DefaultValue(0)]
@@ -240,6 +252,7 @@ public class EnterpriseProgressBarControl : EnterpriseControlBase
         var track = new Rectangle(0, 0, Width, Height);
         var radius = _cornerRadius >= 0 ? _cornerRadius : Math.Min(Width, Height) / 2;
         var horizontal = _orientation == Orientation.Horizontal;
+        var rtl = horizontal && RightToLeft == RightToLeft.Yes;
         Chrome.FillRounded(g, new Rectangle(0, 0, Width, Height), _trackColor.IsEmpty ? Chrome.Blend(c.Surface, c.Border, 0.35) : _trackColor, radius);
 
         var (start, end) = FillColors();
@@ -261,7 +274,8 @@ public class EnterpriseProgressBarControl : EnterpriseControlBase
         }
 
         var text = _showText ? OverlayText() : string.Empty;
-        if (text.Length > 0) Chrome.DrawText(g, text, BoldFont, track, Enabled ? c.Text : c.Disabled, ContentAlignment.MiddleCenter);
+        if (rtl) fillRect = Rtl.Mirror(fillRect, Width);
+        if (text.Length > 0) Chrome.DrawText(g, text, BoldFont, track, Enabled ? c.Text : c.Disabled, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
 
         if (fillRect.Width > 0 && fillRect.Height > 0)
         {
@@ -269,15 +283,21 @@ public class EnterpriseProgressBarControl : EnterpriseControlBase
             using var clip = Chrome.RoundedRect(track, radius);
             g.SetClip(clip);
             g.IntersectClip(fillRect);
-            PaintFill(g, fillRect, track, start, end, horizontal, radius);
-            if (text.Length > 0) Chrome.DrawText(g, text, BoldFont, track, ColorUtil.Readable(Chrome.Blend(start, end, 0.5)), ContentAlignment.MiddleCenter);
+            PaintFill(g, fillRect, track, start, end, horizontal, rtl, radius);
+            if (text.Length > 0) Chrome.DrawText(g, text, BoldFont, track, ColorUtil.Readable(Chrome.Blend(start, end, 0.5)), ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
             g.Restore(state);
         }
 
         Chrome.DrawRoundedBorder(g, track, c.HighContrast ? c.Text : c.Border, radius);
     }
 
-    private void PaintFill(Graphics g, Rectangle fillRect, Rectangle track, Color start, Color end, bool horizontal, int radius)
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
+    }
+
+    private void PaintFill(Graphics g, Rectangle fillRect, Rectangle track, Color start, Color end, bool horizontal, bool rtl, int radius)
     {
         var bounds = _style == EnterpriseProgressStyle.Indeterminate ? fillRect : track;
         switch (_fill)
@@ -293,7 +313,7 @@ public class EnterpriseProgressBarControl : EnterpriseControlBase
                     var length = horizontal ? Width : Height;
                     for (var p = 0; p < length; p += segment + gap)
                     {
-                        var block = horizontal ? new Rectangle(p, 0, segment, Height) : new Rectangle(0, Height - p - segment, Width, segment);
+                        var block = horizontal ? new Rectangle(rtl ? Width - p - segment : p, 0, segment, Height) : new Rectangle(0, Height - p - segment, Width, segment);
                         if (block.IntersectsWith(fillRect)) g.FillRectangle(brush, block);
                     }
                 }
@@ -301,13 +321,13 @@ public class EnterpriseProgressBarControl : EnterpriseControlBase
                 break;
             default:
                 if (bounds.Width <= 0 || bounds.Height <= 0) break;
-                using (var brush = new LinearGradientBrush(bounds, start, end, horizontal ? LinearGradientMode.Horizontal : LinearGradientMode.Vertical)) g.FillRectangle(brush, fillRect);
-                if (_fill == EnterpriseProgressFill.Striped) PaintStripes(g, fillRect, horizontal);
+                using (var brush = new LinearGradientBrush(bounds, rtl ? end : start, rtl ? start : end, horizontal ? LinearGradientMode.Horizontal : LinearGradientMode.Vertical)) g.FillRectangle(brush, fillRect);
+                if (_fill == EnterpriseProgressFill.Striped) PaintStripes(g, fillRect, horizontal, rtl);
                 break;
         }
     }
 
-    private void PaintStripes(Graphics g, Rectangle area, bool horizontal)
+    private void PaintStripes(Graphics g, Rectangle area, bool horizontal, bool rtl)
     {
         var width = Math.Max(S(10), 8);
         var shift = _speed > 0 ? (float)(_clock.Seconds * _speed * width * 2 % (width * 2)) : 0;
@@ -318,6 +338,11 @@ public class EnterpriseProgressBarControl : EnterpriseControlBase
             var points = horizontal
                 ? new[] { new PointF(area.X + x, area.Bottom), new PointF(area.X + x + width, area.Bottom), new PointF(area.X + x + width + area.Height, area.Y), new PointF(area.X + x + area.Height, area.Y) }
                 : new[] { new PointF(area.X, area.Y + x), new PointF(area.X, area.Y + x + width), new PointF(area.Right, area.Y + x + width - area.Width), new PointF(area.Right, area.Y + x - area.Width) };
+            if (rtl)
+            {
+                for (var i = 0; i < points.Length; i++) points[i].X = area.Left + area.Right - points[i].X;
+            }
+
             g.FillPolygon(brush, points);
         }
     }

@@ -64,8 +64,7 @@ public class EnterpriseStarRatingControl : EnterpriseControlBase
         set
         {
             _maximum = Math.Clamp(value, 1, 20);
-            _value = RatingMath.Snap(_value, _maximum, _precision);
-            Invalidate();
+            Resnap();
         }
     }
 
@@ -88,7 +87,17 @@ public class EnterpriseStarRatingControl : EnterpriseControlBase
     public RatingPrecision Precision
     {
         get => _precision;
-        set { _precision = value; _value = RatingMath.Snap(_value, _maximum, value); Invalidate(); }
+        set { _precision = value; Resnap(); }
+    }
+
+    private void Resnap()
+    {
+        var old = _value;
+        _value = RatingMath.Snap(_value, _maximum, _precision);
+        Invalidate();
+        if (Math.Abs(old - _value) < 1e-9) return;
+        AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+        ValueChanged?.Invoke(this, EventArgs.Empty);
     }
 
     [DefaultValue(RatingSymbolShape.Star)]

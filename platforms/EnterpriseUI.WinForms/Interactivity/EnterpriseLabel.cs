@@ -31,6 +31,7 @@ public class EnterpriseLabelControl : Control, IThemeableControl
     private MarkupLayout? _layout;
     private Rectangle _textArea;
     private bool _truncated;
+    private string[]? _links;
 
     public EnterpriseLabelControl()
     {
@@ -191,6 +192,11 @@ public class EnterpriseLabelControl : Control, IThemeableControl
     private void Refresh_()
     {
         DropLayout();
+        _links = null;
+        var focusable = Links.Length > 0;
+        SetStyle(ControlStyles.Selectable, focusable);
+        TabStop = focusable;
+        if (_linkFocus >= Links.Length) _linkFocus = Links.Length - 1;
         if (AutoSize) AdjustSize();
         Invalidate();
     }
@@ -223,6 +229,18 @@ public class EnterpriseLabelControl : Control, IThemeableControl
     {
         base.OnResize(e);
         DropLayout();
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Refresh_();
+    }
+
+    protected override void OnPaddingChanged(EventArgs e)
+    {
+        base.OnPaddingChanged(e);
+        Refresh_();
     }
 
     private bool IsRotatedSideways => _rotation is LabelTextRotation.Rotate90 or LabelTextRotation.Rotate270;
@@ -261,8 +279,16 @@ public class EnterpriseLabelControl : Control, IThemeableControl
 
     private Rectangle ContentArea => new(Padding.Left, Padding.Top, Math.Max(0, Width - Padding.Horizontal), Math.Max(0, Height - Padding.Vertical));
 
-    /// <summary>Splits the content area into image and text rectangles according to <see cref="TextImageRelation"/>.</summary>
+    /// <summary>Splits the content area into image and text rectangles according to <see cref="TextImageRelation"/>; mirrored for right-to-left.</summary>
     private (Rectangle Text, Rectangle Image) Arrange(Rectangle area, Size imageSize)
+    {
+        var (text, image) = ArrangeLeftToRight(area, imageSize);
+        if (RightToLeft != RightToLeft.Yes) return (text, image);
+        Rectangle Mirror(Rectangle r) => r.IsEmpty ? r : new Rectangle(area.Left + area.Right - r.Right, r.Y, r.Width, r.Height);
+        return (Mirror(text), Mirror(image));
+    }
+
+    private (Rectangle Text, Rectangle Image) ArrangeLeftToRight(Rectangle area, Size imageSize)
     {
         if (_image == null) return (area, Rectangle.Empty);
         var gap = _relation == TextImageRelation.Overlay ? 0 : 6;
@@ -365,14 +391,24 @@ public class EnterpriseLabelControl : Control, IThemeableControl
 
         var origin = TextOrigin(_layout.Size, logical);
         var color = Enabled ? ForeColor : _colors.Disabled;
+        var rtl = RightToLeft == RightToLeft.Yes;
         if (_rotation == LabelTextRotation.None)
         {
+            var textOrigin = new Point(_textArea.X + origin.X, _textArea.Y + origin.Y);
             var state = g.Save();
             g.SetClip(_textArea, CombineMode.Intersect);
-            _layout.Draw(g, new Point(_textArea.X + origin.X, _textArea.Y + origin.Y), Enabled ? null : color);
+            _layout.Draw(g, textOrigin, Enabled ? null : color, rtl);
             g.Restore(state);
+            if (Focused && _linkFocus >= 0 && _linkFocus < Links.Length)
+            {
+                foreach (var box in _layout.LinkBounds(Links[_linkFocus], textOrigin, rtl)) Chrome.DrawFocusRing(g, Rectangle.Inflate(box, 2, 1), _colors, 2);
+            }
         }
-        else DrawRotated(g, logical, origin, color);
+        else
+        {
+            DrawRotated(g, logical, origin, color);
+            if (Focused && _linkFocus >= 0) Chrome.DrawFocusRing(g, _textArea, _colors, 2);
+        }
     }
 
     private Point TextOrigin(Size content, Size logical)
@@ -389,16 +425,30 @@ public class EnterpriseLabelControl : Control, IThemeableControl
         using (var bg = Graphics.FromImage(bitmap))
         {
             bg.Clear(back);
-            _layout!.Draw(bg, origin, Enabled ? null : color);
+            _layout!.Draw(bg, origin, Enabled ? null : color, RightToLeft == RightToLeft.Yes);
         }
 
         bitmap.RotateFlip(_rotation switch { LabelTextRotation.Rotate90 => RotateFlipType.Rotate90FlipNone, LabelTextRotation.Rotate180 => RotateFlipType.Rotate180FlipNone, _ => RotateFlipType.Rotate270FlipNone });
         g.DrawImageUnscaled(bitmap, _textArea.Location);
     }
 
-    private string? LinkAtPoint(Point p) => _layout == null || _rotation != LabelTextRotation.None ? null : _layout.LinkAt(p, new Point(_textArea.X + TextOrigin(_layout.Size, _textArea.Size).X, _textArea.Y + TextOrigin(_layout.Size, _textArea.Size).Y));
+    private string? LinkAtPoint(Point p)
+    {
+        if (_layout == null) return null;
+        var logical = IsRotatedSideways ? new Size(_textArea.Height, _textArea.Width) : _textArea.Size;
+        var q = new Point(p.X - _textArea.X, p.Y - _textArea.Y);
+        // Inverse of the bitmap rotation done in DrawRotated.
+        var local = _rotation switch
+        {
+            LabelTextRotation.Rotate90 => new Point(q.Y, _textArea.Width - 1 - q.X),
+            LabelTextRotation.Rotate180 => new Point(_textArea.Width - 1 - q.X, _textArea.Height - 1 - q.Y),
+            LabelTextRotation.Rotate270 => new Point(_textArea.Height - 1 - q.Y, q.X),
+            _ => q
+        };
+        return _layout.LinkAt(local, TextOrigin(_layout.Size, logical), RightToLeft == RightToLeft.Yes);
+    }
 
-    private string[] Links => _layout?.Pieces.Where(p => p.Href != null).Select(p => p.Href!).Distinct().ToArray() ?? Array.Empty<string>();
+    private string[] Links => _links ??= BuildRuns(false).Where(r => r.Href != null).Select(r => r.Href!).Distinct().ToArray();
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -428,14 +478,45 @@ public class EnterpriseLabelControl : Control, IThemeableControl
         LinkClicked?.Invoke(this, new LinkClickedEventArgs(href));
     }
 
-    protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) == Keys.Enter && _linkFocus >= 0 || base.IsInputKey(keyData);
+    protected override bool IsInputKey(Keys keyData)
+    {
+        var key = keyData & Keys.KeyCode;
+        if (_linkFocus >= 0 && key is Keys.Enter or Keys.Space) return true;
+        if (key == Keys.Tab && (keyData & Keys.Control) == 0 && _linkFocus >= 0)
+            return (keyData & Keys.Shift) != 0 ? _linkFocus > 0 : _linkFocus < Links.Length - 1;
+        return base.IsInputKey(keyData);
+    }
+
+    protected override void OnGotFocus(EventArgs e)
+    {
+        base.OnGotFocus(e);
+        if (Links.Length == 0) return;
+        _linkFocus = (ModifierKeys & Keys.Shift) != 0 ? Links.Length - 1 : 0;
+        Invalidate();
+    }
+
+    protected override void OnLostFocus(EventArgs e)
+    {
+        base.OnLostFocus(e);
+        _linkFocus = -1;
+        Invalidate();
+    }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.KeyCode != Keys.Enter || _linkFocus < 0 || _linkFocus >= Links.Length) return;
-        LinkClicked?.Invoke(this, new LinkClickedEventArgs(Links[_linkFocus]));
-        e.Handled = true;
+        if (_linkFocus < 0 || _linkFocus >= Links.Length) return;
+        if (e.KeyCode == Keys.Tab && !e.Control)
+        {
+            _linkFocus += e.Shift ? -1 : 1;
+            e.Handled = true;
+            Invalidate();
+        }
+        else if (e.KeyCode is Keys.Enter or Keys.Space)
+        {
+            LinkClicked?.Invoke(this, new LinkClickedEventArgs(Links[_linkFocus]));
+            e.Handled = true;
+        }
     }
 
     protected override bool ProcessMnemonic(char charCode)

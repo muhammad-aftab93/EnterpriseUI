@@ -29,6 +29,7 @@ All of them live in `EnterpriseUI.WinForms` and can be dropped on a form from th
 - **DPI**: all sizes scale with the control's DPI.
 - **Virtualization**: scrolling controls paint and hit-test only what is visible.
 - **Keyboard**: arrow keys, Home / End, PageUp / PageDown, Space and Enter work in every control; the sections below list what is specific.
+- **Right-to-left**: with `RightToLeft` = `Yes` the controls mirror their layout, painting, scroll bars, child editors and Left / Right keys. `EnterpriseDataGrid<T>` printing is not mirrored. Right-to-left visual quality has not been verified on screen.
 - **Models**: the logic of several controls is available without WinForms in `EnterpriseUI.Grids`: `PivotEngine`, `TreeMapLayout`, `FacetModel<T>`, `DataFilterModel<T>`, `PropertyGridModel` and `EntityFormModel`.
 
 ## GridView and VirtualGrid
@@ -42,7 +43,7 @@ grid.CellValueNeeded += (s, e) => e.Value = Compute(e.RowIndex, e.ColumnIndex);
 grid.CellValuePushed += (s, e) => Store(e.RowIndex, e.ColumnIndex, e.Value);
 ```
 
-F2, Enter or typing starts editing; Enter commits and moves down, Escape cancels. `SelectCell` jumps anywhere. Content height is limited to about two billion pixels, which is roughly 70 million rows at the default row height.
+F2, Enter or typing starts editing; Enter commits and moves down, Escape cancels. `SelectCell` jumps anywhere. With `SelectionMode = VirtualGridSelectionMode.Range` (default `Cell`) Shift+click and Shift+arrows extend a rectangular range, Ctrl+A selects everything, and Ctrl+C copies the range as tab-separated text (`GetSelectedText`, capped by `MaxCopyCells`); `SelectedRange` and `SelectedRangeChanged` report it. Content height is limited to about two billion pixels, which is roughly 70 million rows at the default row height.
 
 ## ListControl and CheckedListBox
 
@@ -151,7 +152,9 @@ pivot.Values.Add(new PivotValueField("Total", AggregateFunction.Sum, "Revenue", 
 pivot.DataSource = orders;
 ```
 
-Headers stay in place while the values scroll. A chevron in a row label collapses the group to its subtotal; `CollapseAll` and `ExpandAll` do it for the outermost groups.
+Headers stay in place while the values scroll. A chevron in a row label collapses the group to its subtotal; `CollapseAll` and `ExpandAll` do it for the outermost groups. Clicking a value column header (or Alt+Down) cycles it ascending, descending and unsorted; with several row fields, sibling groups of each level are ordered by their subtotal and the deepest rows by value, so the hierarchy stays intact.
+
+The cross-tab is recomputed on the UI thread by default, so pre-aggregate or limit very large sources. Set `AsyncRecompute = true` to run every recompute on a background task with a calculating state (the source must then be safe to enumerate from a background thread), or call `await pivot.RefreshAsync(token)` for a single run; `RecomputeCompleted` is raised when a result is applied.
 
 ## TreeMap and HeatMap
 

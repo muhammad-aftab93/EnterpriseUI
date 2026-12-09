@@ -129,11 +129,15 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
     private EnterpriseToolbarItem? _down;
     private bool _hotOverflow;
     private Rectangle _overflowBounds;
+    private EnterpriseToolbarItem? _focus;
+    private bool _focusOverflow;
     private bool _showSearch;
     private int _searchWidth = 200;
 
     public EnterpriseToolbarStrip()
     {
+        TabStop = true;
+        SetStyle(ControlStyles.Selectable, true);
         Items = new EnterpriseToolbarItemCollection(this);
         _search.ValueChanged += (_, _) => SearchTextChanged?.Invoke(this, EventArgs.Empty);
         Controls.Add(_search);
@@ -224,7 +228,7 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
     {
         if (!item.Enabled || item.Owner != this) return;
         ItemClick?.Invoke(this, new EnterpriseToolbarItemEventArgs(item));
-        if (item.Kind == EnterpriseToolbarItemKind.Menu && item.DropDown != null && IsHandleCreated) ShowDropDown(item.DropDown, item.Bounds.Left);
+        if (item.Kind == EnterpriseToolbarItemKind.Menu && item.DropDown != null && IsHandleCreated) ShowDropDown(item.DropDown, IsRtl ? item.Bounds.Right : item.Bounds.Left);
     }
 
     public override bool IsCaptionArea(Point clientPoint) =>
@@ -236,9 +240,21 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
         Invalidate();
     }
 
+    private bool IsRtl => ShellNative.IsRtl(this);
+
+    private static Rectangle MirrorIn(Rectangle rect, Rectangle bounds, bool rtl) => rtl ? Rtl.Mirror(rect, bounds) : rect;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        ComputeLayout();
+        Invalidate();
+    }
+
     private void ComputeLayout()
     {
         if (Width <= 0 || Height <= 0) return;
+        var rtl = IsRtl;
         _overflow.Clear();
         _overflowBounds = Rectangle.Empty;
         var pad = S(4);
@@ -247,8 +263,9 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
         {
             var height = Math.Min(S(28), Math.Max(S(20), Height - S(6)));
             var width = Math.Min(S(_searchWidth), Math.Max(S(60), Width / 2));
-            _search.SetBounds(Width - pad - width, (Height - height) / 2, width, height);
-            right = _search.Left - S(8);
+            var searchLeft = Width - pad - width;
+            _search.SetBounds(rtl ? pad : searchLeft, (Height - height) / 2, width, height);
+            right = searchLeft - S(8);
         }
 
         var visible = Items.Where(i => i.Visible).ToList();
@@ -280,6 +297,9 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
         }
 
         if (_overflow.Count > 0) _overflowBounds = new Rectangle(Math.Min(x, right - S(28)), y, S(28), itemHeight);
+        if (!rtl) return;
+        foreach (var item in visible.Where(i => !_overflow.Contains(i))) item.Bounds = Rtl.Mirror(item.Bounds, Width);
+        if (!_overflowBounds.IsEmpty) _overflowBounds = Rtl.Mirror(_overflowBounds, Width);
     }
 
     private int MeasureItem(EnterpriseToolbarItem item)
@@ -359,13 +379,99 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
         Invalidate();
         if (e.Button != MouseButtons.Left) return;
         var item = ItemAt(e.Location);
-        if (item != null && item == down) PerformClick(item);
-        else if (_overflowBounds.Contains(e.Location)) ShowOverflow();
+        if (item != null && item == down)
+        {
+            _focus = item;
+            _focusOverflow = false;
+            PerformClick(item);
+        }
+        else if (_overflowBounds.Contains(e.Location))
+        {
+            _focus = null;
+            _focusOverflow = true;
+            ShowOverflow();
+        }
+    }
+
+    private List<EnterpriseToolbarItem?> Entries()
+    {
+        var entries = Items.Where(i => i.Visible && i.Kind != EnterpriseToolbarItemKind.Separator && !_overflow.Contains(i)).Cast<EnterpriseToolbarItem?>().ToList();
+        if (_overflow.Count > 0) entries.Add(null);
+        return entries;
+    }
+
+    private int FocusIndex(List<EnterpriseToolbarItem?> entries) => _focusOverflow ? entries.IndexOf(null) : _focus == null ? -1 : entries.IndexOf(_focus);
+
+    private void MoveFocus(List<EnterpriseToolbarItem?> entries, int index)
+    {
+        if (index < 0 || index >= entries.Count) return;
+        _focus = entries[index];
+        _focusOverflow = _focus == null;
+        Invalidate();
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Focus, index + 1);
+    }
+
+    private void ActivateEntry(EnterpriseToolbarItem? item)
+    {
+        if (item == null) ShowOverflow();
+        else PerformClick(item);
+    }
+
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right or Keys.Down or Keys.Home or Keys.End || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        var entries = Entries();
+        if (entries.Count == 0) return;
+        var index = FocusIndex(entries);
+        switch (Rtl.FlipArrow(e.KeyData, IsRtl))
+        {
+            case Keys.Left: MoveFocus(entries, Math.Max(0, index - 1)); break;
+            case Keys.Right: MoveFocus(entries, Math.Min(entries.Count - 1, index + 1)); break;
+            case Keys.Home: MoveFocus(entries, 0); break;
+            case Keys.End: MoveFocus(entries, entries.Count - 1); break;
+            case Keys.Down:
+                if (index >= 0 && (entries[index] == null || entries[index]!.Kind == EnterpriseToolbarItemKind.Menu)) ActivateEntry(entries[index]);
+                break;
+            case Keys.Enter:
+            case Keys.Space:
+                if (index >= 0) ActivateEntry(entries[index]);
+                break;
+            default: return;
+        }
+
+        e.Handled = true;
+    }
+
+    protected override void OnGotFocus(EventArgs e)
+    {
+        var entries = Entries();
+        if (entries.Count > 0 && FocusIndex(entries) < 0) MoveFocus(entries, 0);
+        base.OnGotFocus(e);
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() =>
+        new ShellContainerAccessibleObject(this, AccessibleRole.ToolBar, () => Entries().Count + (_showSearch ? 1 : 0), EntryAccessible, () => FocusIndex(Entries()));
+
+    private AccessibleObject? EntryAccessible(int index)
+    {
+        var entries = Entries();
+        if (index >= entries.Count) return _search.AccessibilityObject;
+        var item = entries[index];
+        AccessibleStates State(bool enabled, bool isChecked) => AccessibleStates.Focusable | (enabled ? 0 : AccessibleStates.Unavailable) | (isChecked ? AccessibleStates.Checked : 0) | (Focused && FocusIndex(Entries()) == index ? AccessibleStates.Focused : 0);
+        if (item == null)
+            return new ShellItemAccessibleObject(this, AccessibilityObject, AccessibleRole.ButtonMenu, () => "More", () => _overflowBounds, () => State(true, false), "Open menu", ShowOverflow, () => { _focus = null; _focusOverflow = true; });
+        var isMenu = item.Kind == EnterpriseToolbarItemKind.Menu;
+        return new ShellItemAccessibleObject(this, AccessibilityObject, isMenu ? AccessibleRole.ButtonDropDown : AccessibleRole.PushButton,
+            () => item.Text.Length > 0 ? item.Text : item.ToolTip ?? item.Id, () => GetItemBounds(item), () => State(item.Enabled, item.Checked),
+            isMenu ? "Open menu" : "Press", () => PerformClick(item), () => { _focus = item; _focusOverflow = false; });
     }
 
     private void ShowOverflow()
     {
         var menu = new ContextMenuStrip { Renderer = new EnterpriseMenuRenderer(Colors), BackColor = Colors.Surface, ForeColor = Colors.Text, ShowImageMargin = true };
+        if (Rtl.On(this)) menu.RightToLeft = RightToLeft.Yes;
         foreach (var item in _overflow)
         {
             var entry = new ToolStripMenuItem((item.Glyph.Length > 0 ? item.Glyph + "  " : string.Empty) + item.Text) { Enabled = item.Enabled, Checked = item.Checked };
@@ -375,7 +481,8 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
         }
 
         menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
-        menu.Show(this, new Point(_overflowBounds.Left, Height));
+        if (IsRtl) menu.Show(this, new Point(_overflowBounds.Right, Height), ToolStripDropDownDirection.BelowLeft);
+        else menu.Show(this, new Point(_overflowBounds.Left, Height));
     }
 
     private void ShowDropDown(ContextMenuStrip menu, int x)
@@ -383,7 +490,12 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
         menu.Renderer = new EnterpriseMenuRenderer(Colors);
         menu.BackColor = Colors.Surface;
         menu.ForeColor = Colors.Text;
-        menu.Show(this, new Point(x, Height));
+        if (!IsRtl) menu.Show(this, new Point(x, Height));
+        else
+        {
+            if (menu.RightToLeft == RightToLeft.Inherit) menu.RightToLeft = RightToLeft.Yes;
+            menu.Show(this, new Point(x, Height), ToolStripDropDownDirection.BelowLeft);
+        }
     }
 
     protected override void OnThemeApplied()
@@ -398,6 +510,8 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
         var c = Colors;
         Chrome.Prepare(g);
         g.Clear(Parent is EnterpriseTitleBarControl ? c.Header : c.Surface);
+        var rtl = IsRtl;
+        var direction = rtl ? RightToLeft.Yes : RightToLeft.No;
         foreach (var item in Items.Where(i => i.Visible && !_overflow.Contains(i)))
         {
             var b = item.Bounds;
@@ -419,23 +533,25 @@ public class EnterpriseToolbarStrip : EnterpriseTitleBarContentControl
             var x = b.X + S(10);
             if (item.Image != null)
             {
-                g.DrawImage(item.Image, new Rectangle(x, b.Y + (b.Height - S(16)) / 2, S(16), S(16)));
+                g.DrawImage(item.Image, MirrorIn(new Rectangle(x, b.Y + (b.Height - S(16)) / 2, S(16), S(16)), b, rtl));
                 x += S(18) + (item.Text.Length > 0 ? S(6) : 0);
             }
             else if (item.Glyph.Length > 0)
             {
-                TextRenderer.DrawText(g, item.Glyph, GlyphFonts.Get(Font.SizeInPoints * 1.2f), new Rectangle(x, b.Y, S(18), b.Height), item.Enabled ? c.Primary : c.Disabled, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, item.Glyph, GlyphFonts.Get(Font.SizeInPoints * 1.2f), MirrorIn(new Rectangle(x, b.Y, S(18), b.Height), b, rtl), item.Enabled ? c.Primary : c.Disabled, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 x += S(18) + (item.Text.Length > 0 ? S(6) : 0);
             }
 
-            if (item.Text.Length > 0) Chrome.DrawText(g, item.Text, Font, new Rectangle(x, b.Y, Math.Max(0, b.Right - x - (item.Kind == EnterpriseToolbarItemKind.Menu ? S(16) : S(8))), b.Height), fore);
-            if (item.Kind == EnterpriseToolbarItemKind.Menu) Chrome.DrawChevron(g, new Rectangle(b.Right - S(18), b.Y, S(12), b.Height), ChevronDirection.Down, fore, 1.4f);
+            if (item.Text.Length > 0) Chrome.DrawText(g, item.Text, Font, MirrorIn(new Rectangle(x, b.Y, Math.Max(0, b.Right - x - (item.Kind == EnterpriseToolbarItemKind.Menu ? S(16) : S(8))), b.Height), b, rtl), fore, rightToLeft: direction);
+            if (item.Kind == EnterpriseToolbarItemKind.Menu) Chrome.DrawChevron(g, MirrorIn(new Rectangle(b.Right - S(18), b.Y, S(12), b.Height), b, rtl), ChevronDirection.Down, fore, 1.4f);
+            if (Focused && _focus == item && !_focusOverflow) Chrome.DrawFocusRing(g, b, c);
         }
 
         if (_overflow.Count > 0)
         {
             if (_hotOverflow) Chrome.FillRounded(g, _overflowBounds, c.HoverBack, Chrome.Radius);
-            Chrome.DrawText(g, "»", Font, _overflowBounds, c.Text, ContentAlignment.MiddleCenter);
+            Chrome.DrawText(g, rtl ? "«" : "»", Font, _overflowBounds, c.Text, ContentAlignment.MiddleCenter);
+            if (Focused && _focusOverflow) Chrome.DrawFocusRing(g, _overflowBounds, c);
         }
     }
 

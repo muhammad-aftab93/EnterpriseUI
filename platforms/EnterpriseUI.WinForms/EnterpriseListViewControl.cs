@@ -146,6 +146,8 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
     private int _sortColumn = -1;
     private ListViewSortOrder _sortOrder = ListViewSortOrder.None;
     private EnterpriseListViewItem? _current;
+    private string? _currentGroup;
+    private readonly TypeAheadBuffer _typeAhead = new();
     private EnterpriseListViewItem? _anchor;
     private EnterpriseListViewItem? _hotItem;
     private int _hotColumn = -1;
@@ -250,8 +252,14 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
     private void OnSourceChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (IsDisposed) return;
-        if (IsHandleCreated && InvokeRequired) BeginInvoke(new Action(ReloadFromSource));
-        else ReloadFromSource();
+        if (IsHandleCreated && InvokeRequired)
+        {
+            try { BeginInvoke(new Action(ReloadFromSource)); } catch (InvalidOperationException) { }
+        }
+        else
+        {
+            ReloadFromSource();
+        }
     }
 
     private void ReloadFromSource()
@@ -311,20 +319,74 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         public override int GetChildCount()
         {
             _owner.EnsureLayout(_owner.ViewPort.Width);
-            return (_owner.HeaderPx > 0 ? 1 : 0) + _owner._order.Count;
+            return (_owner.HeaderPx > 0 ? 1 : 0) + _owner._entries.Count;
         }
         public override AccessibleObject? GetChild(int index)
         {
             if (index < 0 || index >= GetChildCount()) return null;
             if (_owner.HeaderPx > 0 && index == 0) return new ListViewItemAccessibleObject(_owner, this, null);
-            var itemIndex = index - (_owner.HeaderPx > 0 ? 1 : 0);
-            return new ListViewItemAccessibleObject(_owner, this, _owner._order[itemIndex]);
+            var entry = _owner._entries[index - (_owner.HeaderPx > 0 ? 1 : 0)];
+            return entry.Item is null
+                ? new ListViewGroupAccessibleObject(_owner, this, entry.Group ?? string.Empty)
+                : new ListViewItemAccessibleObject(_owner, this, entry.Item);
         }
         public override AccessibleObject? GetFocused()
         {
-            if (!_owner.Focused || _owner._current is null) return null;
-            var index = _owner._order.IndexOf(_owner._current) + (_owner.HeaderPx > 0 ? 1 : 0);
-            return index < 0 ? null : GetChild(index);
+            if (!_owner.Focused) return null;
+            var index = _owner.CurrentEntryIndex();
+            return index < 0 ? null : GetChild(index + (_owner.HeaderPx > 0 ? 1 : 0));
+        }
+    }
+
+    private sealed class ListViewGroupAccessibleObject : AccessibleObject
+    {
+        private readonly EnterpriseListViewControl _owner;
+        private readonly AccessibleObject _parent;
+        private readonly string _group;
+
+        public ListViewGroupAccessibleObject(EnterpriseListViewControl owner, AccessibleObject parent, string group)
+        {
+            _owner = owner;
+            _parent = parent;
+            _group = group;
+        }
+
+        private Entry? Entry
+        {
+            get
+            {
+                _owner.EnsureLayout(_owner.ViewPort.Width);
+                return _owner._entries.FirstOrDefault(e => e.Item is null && e.Group == _group);
+            }
+        }
+
+        public override AccessibleObject? Parent => _parent;
+        public override AccessibleRole Role => AccessibleRole.Grouping;
+        public override string? Name => Entry is { } entry ? $"{_group}, {entry.GroupCount} items" : _group;
+        public override string? DefaultAction => _owner._collapsedGroups.Contains(_group) ? "Expand" : "Collapse";
+        public override Rectangle Bounds => Entry is { } entry && _owner.IsHandleCreated ? _owner.RectangleToScreen(_owner.ToControl(entry.Bounds)) : Rectangle.Empty;
+        public override AccessibleStates State
+        {
+            get
+            {
+                var state = AccessibleStates.Focusable | (_owner._collapsedGroups.Contains(_group) ? AccessibleStates.Collapsed : AccessibleStates.Expanded);
+                if (_owner.Focused && _owner._currentGroup == _group) state |= AccessibleStates.Focused;
+                return state;
+            }
+        }
+
+        public override void DoDefaultAction()
+        {
+            if (_owner.Enabled) _owner.ToggleGroup(_group);
+        }
+
+        public override void Select(AccessibleSelection flags)
+        {
+            if (!flags.HasFlag(AccessibleSelection.TakeFocus)) return;
+            _owner.Focus();
+            _owner._currentGroup = _group;
+            _owner._current = null;
+            _owner.Invalidate();
         }
     }
 
@@ -422,12 +484,12 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
                 if (_item is null) return _owner.RectangleToScreen(_owner.HeaderCell(_index));
                 var entry = _owner.EntryFor(_item);
                 if (entry is null) return Rectangle.Empty;
-                var row = _owner.ToControl(entry.Bounds);
+                var row = _owner.ToControlLtr(entry.Bounds);
                 var x = _owner.ViewPort.X - _owner.ScrollX + _owner.CheckGutter;
                 foreach (var column in _owner.VisibleColumns())
                 {
                     var width = _owner.S(column.Column.Width);
-                    if (column.Index == _index) return _owner.RectangleToScreen(new Rectangle(x, row.Y, width, row.Height));
+                    if (column.Index == _index) return _owner.RectangleToScreen(_owner.MirrorInView(new Rectangle(x, row.Y, width, row.Height)));
                     x += width;
                 }
 
@@ -596,6 +658,7 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         _selected.Clear();
         _selected.Add(item);
         _current = _anchor = item;
+        _currentGroup = null;
         EnsureItemVisible(item);
         Invalidate();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
@@ -645,6 +708,7 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         }
 
         _current = item;
+        _currentGroup = null;
         EnsureItemVisible(item);
         Invalidate();
         if (before != _selected.Count || !snapshot.All(_selected.Contains)) SelectionChanged?.Invoke(this, EventArgs.Empty);
@@ -652,11 +716,14 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
 
     // ---- geometry -----------------------------------------------------------------------
 
-    private Rectangle ToControl(Rectangle contentBounds)
+    private Rectangle ToControlLtr(Rectangle contentBounds)
     {
         var view = ViewPort;
         return new Rectangle(view.X + contentBounds.X - (_mode == ListViewMode.Details ? ScrollX : 0), view.Y + HeaderPx + contentBounds.Y - ScrollY, contentBounds.Width, contentBounds.Height);
     }
+
+    /// <summary>Control-space bounds of a content rectangle, mirrored across the view in RTL.</summary>
+    private Rectangle ToControl(Rectangle contentBounds) => MirrorInView(ToControlLtr(contentBounds));
 
     private Rectangle RowsArea
     {
@@ -667,13 +734,14 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         }
     }
 
+    // Takes unmirrored bounds and returns the final (mirrored) check box rectangle.
     private Rectangle CheckBoxRect(Rectangle bounds)
     {
         var size = S(16);
-        return new Rectangle(bounds.X + S(10), bounds.Y + (Math.Min(bounds.Height, _mode == ListViewMode.Tiles ? bounds.Height : RowPx) - size) / 2, size, size);
+        return MirrorInView(new Rectangle(bounds.X + S(10), bounds.Y + (Math.Min(bounds.Height, _mode == ListViewMode.Tiles ? bounds.Height : RowPx) - size) / 2, size, size));
     }
 
-    private Rectangle HeaderCell(int columnIndex)
+    private Rectangle HeaderCellLtr(int columnIndex)
     {
         var view = ViewPort;
         var x = view.X - ScrollX + CheckGutter;
@@ -687,6 +755,14 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         return Rectangle.Empty;
     }
 
+    private Rectangle HeaderCell(int columnIndex)
+    {
+        var cell = HeaderCellLtr(columnIndex);
+        return cell.IsEmpty ? cell : MirrorInView(cell);
+    }
+
+    private Keys EffectiveKey(Keys key) => !IsRtl ? key : key == Keys.Left ? Keys.Right : key == Keys.Right ? Keys.Left : key;
+
     private (Entry? Entry, int Column, bool OnBorder) HitTest(Point location)
     {
         var view = ViewPort;
@@ -696,7 +772,7 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
             foreach (var (_, index) in VisibleColumns())
             {
                 var cell = HeaderCell(index);
-                if (Math.Abs(location.X - cell.Right) <= S(4)) return (null, index, true);
+                if (Math.Abs(location.X - (IsRtl ? cell.Left : cell.Right)) <= S(4)) return (null, index, true);
                 if (cell.Contains(location)) return (null, index, false);
             }
 
@@ -733,7 +809,7 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         var bandIndex = 0;
         foreach (var entry in _entries)
         {
-            var bounds = ToControl(entry.Bounds);
+            var bounds = ToControlLtr(entry.Bounds);
             if (bounds.Bottom < rows.Top || bounds.Top > rows.Bottom) continue;
             if (entry.Item is null) PaintGroup(g, entry, bounds);
             else PaintItem(g, entry.Item, bounds, entry.Order);
@@ -746,36 +822,49 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
 
     private void PaintGroup(Graphics g, Entry entry, Rectangle bounds)
     {
+        var rtl = IsRtl;
         var area = new Rectangle(bounds.X, bounds.Y, Math.Max(bounds.Width, ViewPort.Width), bounds.Height);
+        var drawn = MirrorInView(area);
         using (var brush = new SolidBrush(Chrome.Blend(Colors.Surface, Colors.Header, 0.6)))
         {
-            g.FillRectangle(brush, area);
+            g.FillRectangle(brush, drawn);
         }
 
-        using (var pen = new Pen(Colors.Border)) g.DrawLine(pen, area.X, area.Bottom - 1, area.Right, area.Bottom - 1);
-        Chrome.DrawChevron(g, new Rectangle(area.X + S(6), area.Y, S(20), area.Height), entry.Collapsed ? ChevronDirection.Right : ChevronDirection.Down, Colors.Muted);
+        using (var pen = new Pen(Colors.Border)) g.DrawLine(pen, drawn.X, drawn.Bottom - 1, drawn.Right, drawn.Bottom - 1);
+        if (Focused && _currentGroup is not null && entry.Group == _currentGroup)
+        {
+            using var focusPen = new Pen(Colors.FocusRing) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
+            var focus = MirrorInView(new Rectangle(area.X + 1, area.Y + 1, Math.Min(area.Width, ViewPort.Width) - 3, area.Height - 3));
+            g.DrawRectangle(focusPen, focus);
+        }
+        Chrome.DrawChevron(g, MirrorInView(new Rectangle(area.X + S(6), area.Y, S(20), area.Height)), entry.Collapsed ? (rtl ? ChevronDirection.Left : ChevronDirection.Right) : ChevronDirection.Down, Colors.Muted);
         var text = $"{entry.Group}";
-        Chrome.DrawText(g, text, BoldFont, new Rectangle(area.X + S(30), area.Y, Math.Max(0, area.Width - S(80)), area.Height), Colors.Text);
+        Chrome.DrawText(g, text, BoldFont, MirrorInView(new Rectangle(area.X + S(30), area.Y, Math.Max(0, area.Width - S(80)), area.Height)), Colors.Text, rightToLeft: RightToLeft);
         var countX = area.X + S(30) + Chrome.MeasureText(text, BoldFont) + S(8);
-        Chrome.DrawText(g, $"({entry.GroupCount})", Font, new Rectangle(countX, area.Y, S(60), area.Height), Colors.Muted);
+        Chrome.DrawText(g, $"({entry.GroupCount})", Font, MirrorInView(new Rectangle(countX, area.Y, S(60), area.Height)), Colors.Muted, rightToLeft: RightToLeft);
     }
+
+    private void SelectionBar(Graphics g, Rectangle drawn, int width) =>
+        Chrome.DrawSelectionBar(g, IsRtl ? new Rectangle(drawn.Right - width, drawn.Y, drawn.Width, drawn.Height) : drawn, Colors, width);
 
     private void PaintItem(Graphics g, EnterpriseListViewItem item, Rectangle bounds, int order)
     {
         var selected = _selected.Contains(item);
         var hovered = ReferenceEquals(item, _hotItem) && Enabled;
         var fore = !Enabled ? Colors.Disabled : item.ForeColor ?? (selected ? Colors.SelectionText : Colors.Text);
+        var rtl = RightToLeft;
 
         if (_mode == ListViewMode.Details)
         {
             var area = new Rectangle(bounds.X, bounds.Y, Math.Max(bounds.Width, ViewPort.Width), bounds.Height);
+            var drawn = MirrorInView(area);
             var back = Chrome.ItemBack(Colors, selected, hovered, _alternateRows && order % 2 == 1);
-            using (var brush = new SolidBrush(back)) g.FillRectangle(brush, area);
-            if (selected) Chrome.DrawSelectionBar(g, area, Colors, S(3));
+            using (var brush = new SolidBrush(back)) g.FillRectangle(brush, drawn);
+            if (selected) SelectionBar(g, drawn, S(3));
             if (ReferenceEquals(item, _current) && Focused)
             {
                 using var pen = new Pen(Colors.FocusRing) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
-                g.DrawRectangle(pen, area.X + 1, area.Y + 1, Math.Min(area.Width, ViewPort.Width) - 3, area.Height - 3);
+                g.DrawRectangle(pen, MirrorInView(new Rectangle(area.X + 1, area.Y + 1, Math.Min(area.Width, ViewPort.Width) - 3, area.Height - 3)));
             }
 
             if (_checkBoxes) Chrome.DrawCheckBox(g, Colors, CheckBoxRect(area), item.Checked ? CheckState.Checked : CheckState.Unchecked, Enabled, hovered);
@@ -783,8 +872,8 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
             foreach (var (column, index) in VisibleColumns())
             {
                 var w = S(column.Width);
-                var cell = new Rectangle(x + S(10), bounds.Y, Math.Max(0, w - S(18)), bounds.Height);
-                Chrome.DrawText(g, GetCellText(item, index), Font, cell, fore, column.Alignment);
+                var cell = MirrorInView(new Rectangle(x + S(10), bounds.Y, Math.Max(0, w - S(18)), bounds.Height));
+                Chrome.DrawText(g, GetCellText(item, index), Font, cell, fore, column.Alignment, rightToLeft: rtl);
                 x += w;
             }
 
@@ -792,11 +881,12 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         }
 
         var tile = Rectangle.Inflate(bounds, -S(3), -S(2));
-        if (selected || hovered) Chrome.FillRounded(g, tile, Chrome.ItemBack(Colors, selected, hovered), S(4));
-        if (selected) Chrome.DrawSelectionBar(g, tile, Colors, S(3));
+        var drawnTile = MirrorInView(tile);
+        if (selected || hovered) Chrome.FillRounded(g, drawnTile, Chrome.ItemBack(Colors, selected, hovered), S(4));
+        if (selected) SelectionBar(g, drawnTile, S(3));
         if (ReferenceEquals(item, _current) && Focused)
         {
-            using var path = Chrome.RoundedRect(Rectangle.Inflate(tile, -1, -1), S(4));
+            using var path = Chrome.RoundedRect(Rectangle.Inflate(drawnTile, -1, -1), S(4));
             using var pen = new Pen(Colors.FocusRing) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
             g.DrawPath(pen, path);
         }
@@ -811,7 +901,7 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         if (_mode == ListViewMode.Tiles)
         {
             var size = S(36);
-            var badge = new Rectangle(left, tile.Y + (tile.Height - size) / 2, size, size);
+            var badge = MirrorInView(new Rectangle(left, tile.Y + (tile.Height - size) / 2, size, size));
             if (item.Image is { } image) g.DrawImage(image, badge);
             else
             {
@@ -820,15 +910,16 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
                 Chrome.DrawText(g, initial, BoldFont, badge, Colors.HighContrast ? Colors.Text : Colors.Primary, ContentAlignment.MiddleCenter);
             }
 
-            var textX = badge.Right + S(10);
+            var textX = left + size + S(10);
             var titleBounds = new Rectangle(textX, tile.Y + S(8), Math.Max(0, tile.Right - textX - S(6)), (tile.Height - S(16)) / 2);
-            Chrome.DrawText(g, item.Text, BoldFont, titleBounds, fore);
+            var titleDrawn = MirrorInView(titleBounds);
+            Chrome.DrawText(g, item.Text, BoldFont, titleDrawn, fore, rightToLeft: rtl);
             var sub = item.SubItems.FirstOrDefault(s => s.Length > 0) ?? string.Empty;
-            Chrome.DrawText(g, sub, Font, new Rectangle(titleBounds.X, titleBounds.Bottom, titleBounds.Width, titleBounds.Height), selected ? fore : Colors.Muted);
+            Chrome.DrawText(g, sub, Font, new Rectangle(titleDrawn.X, titleDrawn.Bottom, titleDrawn.Width, titleDrawn.Height), selected ? fore : Colors.Muted, rightToLeft: rtl);
         }
         else
         {
-            Chrome.DrawText(g, item.Text, Font, new Rectangle(left + S(4), tile.Y, Math.Max(0, tile.Right - left - S(10)), tile.Height), fore);
+            Chrome.DrawText(g, item.Text, Font, MirrorInView(new Rectangle(left + S(4), tile.Y, Math.Max(0, tile.Right - left - S(10)), tile.Height)), fore, rightToLeft: rtl);
         }
     }
 
@@ -836,13 +927,15 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
     {
         var view = ViewPort;
         var band = new Rectangle(view.X, view.Y, view.Width, HeaderPx);
+        var rtl = IsRtl;
         g.SetClip(band);
         using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, band);
         using (var pen = new Pen(Colors.Border)) g.DrawLine(pen, band.X, band.Bottom - 1, band.Right, band.Bottom - 1);
 
         foreach (var (column, index) in VisibleColumns())
         {
-            var cell = HeaderCell(index);
+            var ltr = HeaderCellLtr(index);
+            var cell = MirrorInView(ltr);
             if (cell.Right < band.Left || cell.Left > band.Right) continue;
             if (index == _hotColumn && Enabled)
             {
@@ -851,14 +944,16 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
             }
 
             var arrowSpace = index == _sortColumn ? S(22) : 0;
-            Chrome.DrawText(g, column.Text, BoldFont, new Rectangle(cell.X + S(10), cell.Y, Math.Max(0, cell.Width - S(18) - arrowSpace), cell.Height - 1), Colors.Text, column.Alignment);
+            var textRect = MirrorInView(new Rectangle(ltr.X + S(10), ltr.Y, Math.Max(0, ltr.Width - S(18) - arrowSpace), ltr.Height - 1));
+            Chrome.DrawText(g, column.Text, BoldFont, textRect, Colors.Text, column.Alignment, rightToLeft: RightToLeft);
             if (index == _sortColumn && _sortOrder != ListViewSortOrder.None)
             {
-                Chrome.DrawChevron(g, new Rectangle(cell.Right - S(24), cell.Y, S(20), cell.Height - 1), _sortOrder == ListViewSortOrder.Ascending ? ChevronDirection.Up : ChevronDirection.Down, Colors.Primary, 1.8f);
+                Chrome.DrawChevron(g, MirrorInView(new Rectangle(ltr.Right - S(24), ltr.Y, S(20), ltr.Height - 1)), _sortOrder == ListViewSortOrder.Ascending ? ChevronDirection.Up : ChevronDirection.Down, Colors.Primary, 1.8f);
             }
 
             using var divider = new Pen(Chrome.Blend(Colors.Header, Colors.Border, 0.9));
-            g.DrawLine(divider, cell.Right - 1, cell.Y + S(8), cell.Right - 1, cell.Bottom - S(8));
+            var dividerX = rtl ? cell.X : cell.Right - 1;
+            g.DrawLine(divider, dividerX, cell.Y + S(8), dividerX, cell.Bottom - S(8));
         }
 
         if (_checkBoxes)
@@ -878,7 +973,7 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         base.OnMouseMove(e);
         if (_resizeColumn >= 0)
         {
-            _columns[_resizeColumn].Width = (int)Math.Max(24, (_resizeStartWidth + e.X - _resizeStartX) / DpiScale);
+            _columns[_resizeColumn].Width = (int)Math.Max(24, (_resizeStartWidth + (IsRtl ? _resizeStartX - e.X : e.X - _resizeStartX)) / DpiScale);
             return;
         }
 
@@ -911,7 +1006,7 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
 
         if (HeaderPx > 0 && e.Y < ViewPort.Y + HeaderPx)
         {
-            if (_checkBoxes && e.X < ViewPort.X + CheckGutter)
+            if (_checkBoxes && (IsRtl ? e.X >= ViewPort.Right - CheckGutter : e.X < ViewPort.X + CheckGutter))
             {
                 var all = Items.Count > 0 && Items.All(i => i.Checked);
                 foreach (var item in Items) item.Checked = !all;
@@ -938,15 +1033,19 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         if (entry is null) return;
         if (entry.Item is null)
         {
-            ToggleGroup(entry.Group ?? string.Empty);
+            _currentGroup = entry.Group ?? string.Empty;
+            _current = null;
+            ToggleGroup(_currentGroup);
             return;
         }
 
-        var bounds = ToControl(entry.Bounds);
+        var bounds = ToControlLtr(entry.Bounds);
         if (_checkBoxes && e.Button == MouseButtons.Left && Rectangle.Inflate(CheckBoxRect(_mode == ListViewMode.Details ? bounds : Rectangle.Inflate(bounds, -S(3), -S(2))), S(4), S(4)).Contains(e.Location))
         {
             entry.Item.Checked = !entry.Item.Checked;
-            _current = entry.Item;
+            _current = _anchor = entry.Item;
+            _currentGroup = null;
+            Invalidate();
             return;
         }
 
@@ -979,17 +1078,128 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         (keyData & Keys.KeyCode) is Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End or Keys.Enter or Keys.Space
         || base.IsInputKey(keyData);
 
+    private int CurrentEntryIndex() => _currentGroup is not null
+        ? _entries.FindIndex(e => e.Item is null && e.Group == _currentGroup)
+        : _current is null ? -1 : _entries.FindIndex(e => ReferenceEquals(e.Item, _current));
+
+    private void MoveTo(EnterpriseListViewItem item, KeyEventArgs e)
+    {
+        if (e.Control && _selectionMode == ListSelectionMode.MultiExtended)
+        {
+            _current = item;
+            _currentGroup = null;
+            EnsureItemVisible(item);
+            Invalidate();
+        }
+        else
+        {
+            Apply(item, e.Shift, false);
+        }
+    }
+
+    private void FocusEntry(int index)
+    {
+        var entry = _entries[index];
+        if (entry.Item is not null)
+        {
+            Apply(entry.Item, false, false);
+            return;
+        }
+
+        _currentGroup = entry.Group ?? string.Empty;
+        _current = null;
+        EnsureVisible(new Rectangle(0, entry.Bounds.Y, 1, entry.Bounds.Height + HeaderPx));
+        Invalidate();
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Focus, index + (HeaderPx > 0 ? 2 : 1));
+    }
+
+    private bool HandleGroupNavigation(KeyEventArgs e)
+    {
+        if (_entries.Count == 0 || _entries.All(x => x.Item is not null)) return false;
+        var index = CurrentEntryIndex();
+        if (index < 0)
+        {
+            if (e.KeyCode != Keys.Down) return false;
+            FocusEntry(0);
+            return true;
+        }
+
+        var entry = _entries[index];
+        if (entry.Item is null)
+        {
+            var group = entry.Group ?? string.Empty;
+            var flow = _mode != ListViewMode.Details;
+            switch (EffectiveKey(e.KeyCode))
+            {
+                case Keys.Down when index + 1 < _entries.Count: FocusEntry(index + 1); return true;
+                case Keys.Up when index > 0: FocusEntry(index - 1); return true;
+                case Keys.Left when !entry.Collapsed: ToggleGroup(group); return true;
+                case Keys.Right when entry.Collapsed: ToggleGroup(group); return true;
+                case Keys.Right when flow && index + 1 < _entries.Count && _entries[index + 1].Item is not null: FocusEntry(index + 1); return true;
+                case Keys.Enter or Keys.Space: ToggleGroup(group); return true;
+                case Keys.Home: FocusEntry(0); return true;
+                case Keys.End: FocusEntry(_entries.Count - 1); return true;
+                case Keys.Down or Keys.Up: return true;
+                default: return false;
+            }
+        }
+
+        if (e.KeyCode is not (Keys.Up or Keys.Down)) return false;
+        var header = index;
+        while (header >= 0 && _entries[header].Item is not null) header--;
+        var end = index + 1;
+        while (end < _entries.Count && _entries[end].Item is not null) end++;
+
+        var down = e.KeyCode == Keys.Down;
+        var step = _mode == ListViewMode.Details ? 1 : _flowColumns;
+        var target = index + (down ? step : -step);
+        if (down ? target < end : target > header)
+        {
+            MoveTo(_entries[target].Item!, e);
+            return true;
+        }
+
+        if (down && end < _entries.Count) FocusEntry(end);
+        else if (!down && header >= 0) FocusEntry(header);
+        else return false;
+        return true;
+    }
+
+    protected override void OnKeyPress(KeyPressEventArgs e)
+    {
+        base.OnKeyPress(e);
+        if (_order.Count == 0 || _typeAhead.Append(e.KeyChar) is not { } prefix) return;
+        e.Handled = true;
+        var start = _current is null ? -1 : _order.IndexOf(_current);
+        var from = prefix.Length == 1 ? start + 1 : Math.Max(0, start);
+        for (var n = 0; n < _order.Count; n++)
+        {
+            var item = _order[(from + n) % _order.Count];
+            if (item.Text.StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase))
+            {
+                Apply(item, false, false);
+                return;
+            }
+        }
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         EnsureLayout(ViewPort.Width);
+        if (HandleGroupNavigation(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (_order.Count == 0) return;
         var index = _current is null ? -1 : _order.IndexOf(_current);
         var flow = _mode != ListViewMode.Details;
         var rowStep = flow ? _flowColumns : 1;
         var page = Math.Max(1, RowsArea.Height / Math.Max(1, CellHeight) - 1) * rowStep;
 
-        var target = e.KeyCode switch
+        var target = EffectiveKey(e.KeyCode) switch
         {
             Keys.Down => index < 0 ? 0 : index + rowStep,
             Keys.Up => index < 0 ? 0 : index - rowStep,
@@ -1022,7 +1232,7 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
 
         switch (e.KeyCode)
         {
-            case Keys.Space when _current is not null:
+            case Keys.Space when _current is not null && !_typeAhead.Active:
                 if (_checkBoxes) _current.Checked = !_current.Checked;
                 else Apply(_current, false, true);
                 e.Handled = true;

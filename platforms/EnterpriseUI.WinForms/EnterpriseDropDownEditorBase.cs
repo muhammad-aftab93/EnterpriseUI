@@ -3,6 +3,39 @@ using System.Drawing.Drawing2D;
 
 namespace EnterpriseUI.WinForms;
 
+/// <summary>Mirroring helpers for painted controls when the resolved <see cref="Control.RightToLeft"/> is <see cref="RightToLeft.Yes"/>.</summary>
+internal static class Rtl
+{
+    public static bool On(Control control) => control.RightToLeft == RightToLeft.Yes;
+
+    /// <summary>Mirrors <paramref name="rect"/> horizontally inside <paramref name="bounds"/>.</summary>
+    public static Rectangle Mirror(Rectangle rect, Rectangle bounds) => new(bounds.Left + bounds.Right - rect.Right, rect.Y, rect.Width, rect.Height);
+
+    /// <summary>Mirrors <paramref name="rect"/> horizontally inside a client area of <paramref name="width"/>.</summary>
+    public static Rectangle Mirror(Rectangle rect, int width) => new(width - rect.Right, rect.Y, rect.Width, rect.Height);
+
+    public static Rectangle Mirror(Rectangle rect, int width, bool on) => on ? Mirror(rect, width) : rect;
+
+    public static ContentAlignment Flip(ContentAlignment alignment) => alignment switch
+    {
+        ContentAlignment.TopLeft => ContentAlignment.TopRight,
+        ContentAlignment.TopRight => ContentAlignment.TopLeft,
+        ContentAlignment.MiddleLeft => ContentAlignment.MiddleRight,
+        ContentAlignment.MiddleRight => ContentAlignment.MiddleLeft,
+        ContentAlignment.BottomLeft => ContentAlignment.BottomRight,
+        ContentAlignment.BottomRight => ContentAlignment.BottomLeft,
+        _ => alignment
+    };
+
+    /// <summary>Swaps Left and Right so a logical "next" key moves the way the reading order does.</summary>
+    public static Keys FlipArrow(Keys key, bool on) => !on ? key : (key & Keys.KeyCode) switch
+    {
+        Keys.Left => (key & ~Keys.KeyCode) | Keys.Right,
+        Keys.Right => (key & ~Keys.KeyCode) | Keys.Left,
+        _ => key
+    };
+}
+
 /// <summary>Editable text box with a drop-down button that opens a themed pop-up; the base of the date, time and pop-up editors.</summary>
 [DefaultEvent("DropDownOpened")]
 public abstract class EnterpriseDropDownEditorBase : EnterpriseControlBase
@@ -117,13 +150,13 @@ public abstract class EnterpriseDropDownEditorBase : EnterpriseControlBase
 
         var content = CreatePopupContent();
         var host = new ToolStripControlHost(content) { Margin = Padding.Empty, Padding = Padding.Empty, AutoSize = false, Size = content.Size };
-        var drop = new ToolStripDropDown { Padding = Padding.Empty, Margin = Padding.Empty, DropShadowEnabled = true, AutoSize = true };
+        var drop = new ToolStripDropDown { Padding = Padding.Empty, Margin = Padding.Empty, DropShadowEnabled = true, AutoSize = true, RightToLeft = RightToLeft };
         drop.Items.Add(host);
-        drop.Closed += (_, _) => OnPopupClosed(drop, host, content);
+        drop.Closed += (_, e) => OnPopupClosed(drop, host, content, e.CloseReason);
 
         _drop = drop;
         Invalidate();
-        drop.Show(PointToScreen(new Point(0, Height + 1)));
+        drop.Show(ChoicePopup.PopupLocation(this, new Rectangle(0, 0, Width, Height), drop.GetPreferredSize(Size.Empty)));
         content.Focus();
         DropDownOpened?.Invoke(this, EventArgs.Empty);
     }
@@ -137,7 +170,7 @@ public abstract class EnterpriseDropDownEditorBase : EnterpriseControlBase
         else if (Environment.TickCount64 - _closedAt > 250) ShowDropDown();
     }
 
-    private void OnPopupClosed(ToolStripDropDown drop, ToolStripControlHost host, Control content)
+    private void OnPopupClosed(ToolStripDropDown drop, ToolStripControlHost host, Control content, ToolStripDropDownCloseReason reason)
     {
         _closedAt = Environment.TickCount64;
         _drop = null;
@@ -149,7 +182,7 @@ public abstract class EnterpriseDropDownEditorBase : EnterpriseControlBase
             return;
         }
 
-        BeginInvoke(new Action(() =>
+        void Cleanup()
         {
             if (!OwnsPopupContent)
             {
@@ -160,11 +193,25 @@ public abstract class EnterpriseDropDownEditorBase : EnterpriseControlBase
                 return;
             }
             drop.Dispose();
-        }));
+        }
+
+        try { BeginInvoke(new Action(Cleanup)); }
+        catch (InvalidOperationException) { Cleanup(); }
+
+        // A click or focus change elsewhere already moved focus; don't pull it back.
+        if (reason is ToolStripDropDownCloseReason.AppClicked or ToolStripDropDownCloseReason.AppFocusChange) return;
         if (!_inner.Focused) _inner.Focus();
     }
 
-    protected Rectangle ButtonRect => new(Width - S(32), 1, S(31), Math.Max(0, Height - 2));
+    protected Rectangle ButtonRect => Rtl.Mirror(new Rectangle(Width - S(32), 1, S(31), Math.Max(0, Height - 2)), Width, Rtl.On(this));
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        _inner.RightToLeft = RightToLeft;
+        LayoutInner();
+        Invalidate();
+    }
 
     protected override void OnThemeApplied()
     {
@@ -201,9 +248,9 @@ public abstract class EnterpriseDropDownEditorBase : EnterpriseControlBase
 
     private void LayoutInner()
     {
-        var left = S(10);
+        var left = Rtl.On(this) ? S(34) : S(10);
         var h = _inner.PreferredHeight;
-        _inner.SetBounds(left, Math.Max(0, (Height - h) / 2), Math.Max(10, Width - left - S(34)), h);
+        _inner.SetBounds(left, Math.Max(0, (Height - h) / 2), Math.Max(10, Width - S(10) - S(34)), h);
     }
 
     private void OnInnerKeyDown(object? sender, KeyEventArgs e)

@@ -38,6 +38,7 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
     private string? _error;
     private Row? _editing;
     private bool _committing;
+    private readonly List<(PropertyEntry Entry, object? Old)> _undo = new();
 
     public EnterprisePropertyGridControl()
     {
@@ -47,6 +48,13 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         _search.TextChanged += (_, _) => { EndEdit(false); Rebuild(); };
         _editor.KeyDown += OnEditorKeyDown;
         _editor.LostFocus += (_, _) => { if (_editing is not null && !_committing) CommitEdit(); };
+        _editor.TextChanged += (_, _) =>
+        {
+            if (_editing is null || _error is null) return;
+            _error = null;
+            _editor.ForeColor = Colors.Text;
+            Invalidate();
+        };
         Controls.Add(_search);
         Controls.Add(_editor);
         OnThemeApplied();
@@ -68,6 +76,7 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
             _expanded.Clear();
             _selectedKey = null;
             _error = null;
+            _undo.Clear();
             Rebuild();
         }
     }
@@ -105,6 +114,7 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
     public PropertyEntry? SelectedProperty => _rows.FirstOrDefault(r => r.Key == _selectedKey)?.Entry;
 
     private int ToolbarPx => _showToolbar ? S(44) : 0;
+    private int LeadChildren => _showToolbar ? 3 : 0;
     private int DescriptionPx => _showDescription ? S(76) : 0;
     private int RowPx => S(30);
     private int CategoryPx => S(30);
@@ -187,8 +197,16 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
     }
 
     private int NameWidth => (int)(ViewPort.Width * _splitter);
-    private Rectangle NameCell(Rectangle row) => new(row.X, row.Y, NameWidth, row.Height);
-    private Rectangle ValueCell(Rectangle row) => new(row.X + NameWidth, row.Y, Math.Max(0, row.Width - NameWidth), row.Height);
+    private Rectangle NameCell(Rectangle row) => MirrorIn(new Rectangle(row.X, row.Y, NameWidth, row.Height), row);
+    private Rectangle ValueCell(Rectangle row) => MirrorIn(new Rectangle(row.X + NameWidth, row.Y, Math.Max(0, row.Width - NameWidth), row.Height), row);
+
+    // Mirrors a rectangle laid out left-to-right inside container; unchanged in LTR.
+    private Rectangle MirrorIn(Rectangle r, Rectangle container) => IsRtl ? DataRtl.Mirror(r, container.X, container.Right) : r;
+
+    // X of the first pixel of the value column's edge that separates it from the name column.
+    private int SplitterX => IsRtl ? ViewPort.Right - NameWidth : ViewPort.X + NameWidth;
+
+    private Keys EffectiveKey(Keys key) => !IsRtl ? key : key == Keys.Left ? Keys.Right : key == Keys.Right ? Keys.Left : key;
 
     private Rectangle[] ToolbarButtons()
     {
@@ -197,8 +215,8 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         var y = view.Y + (ToolbarPx - size) / 2;
         return new[]
         {
-            new Rectangle(view.Right - S(8) - size * 2 - S(2), y, size, size),
-            new Rectangle(view.Right - S(8) - size, y, size, size)
+            MirrorInView(new Rectangle(view.Right - S(8) - size * 2 - S(2), y, size, size)),
+            MirrorInView(new Rectangle(view.Right - S(8) - size, y, size, size))
         };
     }
 
@@ -207,9 +225,9 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         if (_showToolbar)
         {
             var view = ViewPort;
-            var buttons = ToolbarButtons();
             var h = _search.PreferredHeight;
-            var box = new Rectangle(view.X + S(14), view.Y + (ToolbarPx - h) / 2, Math.Max(10, buttons[0].X - view.X - S(24)), h);
+            var buttonsLeft = view.Right - S(8) - S(28) * 2 - S(2);
+            var box = MirrorInView(new Rectangle(view.X + S(14), view.Y + (ToolbarPx - h) / 2, Math.Max(10, buttonsLeft - view.X - S(24)), h));
             _search.SetBounds(box.X, box.Y, box.Width, box.Height);
         }
 
@@ -230,6 +248,12 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
     {
         PositionControls();
         base.OnScrolled();
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        PositionControls();
     }
 
     protected override void OnResize(EventArgs e)
@@ -299,7 +323,8 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         if (categorizedIcon)
         {
             g.DrawLine(pen, cx - half, cy - S(5), cx + half, cy - S(5));
-            g.DrawLine(pen, cx - half + S(4), cy, cx + half, cy);
+            if (IsRtl) g.DrawLine(pen, cx - half, cy, cx + half - S(4), cy);
+            else g.DrawLine(pen, cx - half + S(4), cy, cx + half, cy);
             g.DrawLine(pen, cx - half, cy + S(5), cx + half, cy + S(5));
         }
         else
@@ -313,8 +338,9 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         using (var brush = new SolidBrush(Chrome.Blend(Colors.Surface, Colors.Header, 0.7))) g.FillRectangle(brush, rect);
         using (var pen = new Pen(Colors.Border)) g.DrawLine(pen, rect.X, rect.Bottom - 1, rect.Right, rect.Bottom - 1);
         var selected = row.Key == _selectedKey;
-        Chrome.DrawChevron(g, new Rectangle(rect.X + S(6), rect.Y, S(20), rect.Height), row.Collapsed ? ChevronDirection.Right : ChevronDirection.Down, Colors.Muted);
-        Chrome.DrawText(g, row.Category ?? string.Empty, BoldFont, new Rectangle(rect.X + S(30), rect.Y, Math.Max(0, rect.Width - S(36)), rect.Height), Colors.Text);
+        var rtl = IsRtl;
+        Chrome.DrawChevron(g, MirrorIn(new Rectangle(rect.X + S(6), rect.Y, S(20), rect.Height), rect), row.Collapsed ? (rtl ? ChevronDirection.Left : ChevronDirection.Right) : ChevronDirection.Down, Colors.Muted);
+        Chrome.DrawText(g, row.Category ?? string.Empty, BoldFont, MirrorIn(new Rectangle(rect.X + S(30), rect.Y, Math.Max(0, rect.Width - S(36)), rect.Height), rect), Colors.Text, rightToLeft: RightToLeft);
         if (selected && Focused)
         {
             using var pen = new Pen(Colors.FocusRing) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
@@ -332,17 +358,18 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
             g.FillRectangle(brush, rect);
         }
 
-        if (selected) Chrome.DrawSelectionBar(g, rect, Colors, S(3));
+        if (selected) Chrome.DrawSelectionBar(g, IsRtl ? new Rectangle(rect.Right - S(3), rect.Y, rect.Width, rect.Height) : rect, Colors, S(3));
         using (var pen = new Pen(Chrome.Blend(Colors.Surface, Colors.Border, 0.6))) g.DrawLine(pen, rect.X, rect.Bottom - 1, rect.Right, rect.Bottom - 1);
 
         var name = NameCell(rect);
-        using (var pen = new Pen(Chrome.Blend(Colors.Surface, Colors.Border, 0.6))) g.DrawLine(pen, name.Right, rect.Y, name.Right, rect.Bottom);
+        var splitX = IsRtl ? name.X - 1 : name.Right;
+        using (var pen = new Pen(Chrome.Blend(Colors.Surface, Colors.Border, 0.6))) g.DrawLine(pen, splitX, rect.Y, splitX, rect.Bottom);
 
         var indent = S(10) + row.Depth * S(18);
-        var expander = new Rectangle(name.X + indent - S(4), name.Y, S(18), name.Height);
-        if (entry.Kind == PropertyEditorKind.Nested) Chrome.DrawChevron(g, expander, row.Expanded ? ChevronDirection.Down : ChevronDirection.Right, Colors.Muted);
+        var expander = MirrorIn(new Rectangle(name.X + indent - S(4), name.Y, S(18), name.Height), name);
+        if (entry.Kind == PropertyEditorKind.Nested) Chrome.DrawChevron(g, expander, row.Expanded ? ChevronDirection.Down : IsRtl ? ChevronDirection.Left : ChevronDirection.Right, Colors.Muted);
         var nameColor = !Enabled ? Colors.Disabled : selected && Colors.HighContrast ? Colors.SelectionText : Colors.Text;
-        Chrome.DrawText(g, entry.DisplayName, entry.IsModified ? BoldFont : Font, new Rectangle(name.X + indent + S(14), name.Y, Math.Max(0, name.Width - indent - S(20)), name.Height), nameColor);
+        Chrome.DrawText(g, entry.DisplayName, entry.IsModified ? BoldFont : Font, MirrorIn(new Rectangle(name.X + indent + S(14), name.Y, Math.Max(0, name.Width - indent - S(20)), name.Height), name), nameColor, rightToLeft: RightToLeft);
 
         PaintValue(g, row, entry, ValueCell(rect), selected, hovered);
         if (selected && Focused)
@@ -355,8 +382,9 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
     private void PaintValue(Graphics g, Row row, PropertyEntry entry, Rectangle cell, bool selected, bool hovered)
     {
         if (ReferenceEquals(_editing, row)) return;
-        var textBounds = new Rectangle(cell.X + S(10), cell.Y, Math.Max(0, cell.Width - S(40)), cell.Height);
+        var textBounds = MirrorIn(new Rectangle(cell.X + S(10), cell.Y, Math.Max(0, cell.Width - S(40)), cell.Height), cell);
         var color = !Enabled || entry.IsReadOnly ? Colors.Muted : Colors.Text;
+        var rtl = RightToLeft;
 
         switch (entry.Kind)
         {
@@ -365,33 +393,35 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
                 var on = entry.Value is true;
                 var w = S(34);
                 var h = S(18);
-                var track = new Rectangle(cell.X + S(10), cell.Y + (cell.Height - h) / 2, w, h);
+                var track = MirrorIn(new Rectangle(cell.X + S(10), cell.Y + (cell.Height - h) / 2, w, h), cell);
                 Chrome.FillRounded(g, track, on ? (entry.IsReadOnly ? Colors.Muted : Colors.Primary) : Chrome.Blend(Colors.Surface, Colors.Muted, 0.45), h / 2);
                 var knob = h - S(6);
-                var kx = on ? track.Right - knob - S(3) : track.X + S(3);
+                var kx = on != IsRtl ? track.Right - knob - S(3) : track.X + S(3);
                 using (var brush = new SolidBrush(on ? Colors.PrimaryText : Colors.Surface)) g.FillEllipse(brush, kx, track.Y + S(3), knob, knob);
-                Chrome.DrawText(g, on ? "True" : "False", Font, new Rectangle(track.Right + S(8), cell.Y, Math.Max(0, cell.Right - track.Right - S(12)), cell.Height), color);
+                var labelLtr = new Rectangle(cell.X + S(10) + w + S(8), cell.Y, Math.Max(0, cell.Width - S(10) - w - S(12)), cell.Height);
+                Chrome.DrawText(g, on ? "True" : "False", Font, MirrorIn(labelLtr, cell), color, rightToLeft: rtl);
                 break;
             }
             case PropertyEditorKind.Color:
             {
-                var swatch = new Rectangle(cell.X + S(10), cell.Y + (cell.Height - S(16)) / 2, S(24), S(16));
+                var swatch = MirrorIn(new Rectangle(cell.X + S(10), cell.Y + (cell.Height - S(16)) / 2, S(24), S(16)), cell);
                 if (entry.Value is Color value)
                 {
                     Chrome.FillRounded(g, swatch, value, S(3));
                     Chrome.DrawRoundedBorder(g, swatch, Colors.Border, S(3));
                 }
 
-                Chrome.DrawText(g, entry.DisplayText, Font, new Rectangle(swatch.Right + S(8), cell.Y, Math.Max(0, cell.Right - swatch.Right - S(12)), cell.Height), color);
+                var labelLtr = new Rectangle(cell.X + S(10) + S(24) + S(8), cell.Y, Math.Max(0, cell.Width - S(10) - S(24) - S(12)), cell.Height);
+                Chrome.DrawText(g, entry.DisplayText, Font, MirrorIn(labelLtr, cell), color, rightToLeft: rtl);
                 break;
             }
             case PropertyEditorKind.Enum:
             case PropertyEditorKind.Choice:
-                Chrome.DrawText(g, entry.DisplayText, Font, textBounds, color);
-                if (selected || hovered) Chrome.DrawChevron(g, new Rectangle(cell.Right - S(28), cell.Y, S(22), cell.Height), ChevronDirection.Down, Colors.Muted);
+                Chrome.DrawText(g, entry.DisplayText, Font, textBounds, color, rightToLeft: rtl);
+                if (selected || hovered) Chrome.DrawChevron(g, MirrorIn(new Rectangle(cell.Right - S(28), cell.Y, S(22), cell.Height), cell), ChevronDirection.Down, Colors.Muted);
                 break;
             default:
-                Chrome.DrawText(g, entry.DisplayText, Font, new Rectangle(cell.X + S(10), cell.Y, Math.Max(0, cell.Width - S(16)), cell.Height), color);
+                Chrome.DrawText(g, entry.DisplayText, Font, MirrorIn(new Rectangle(cell.X + S(10), cell.Y, Math.Max(0, cell.Width - S(16)), cell.Height), cell), color, rightToLeft: rtl);
                 break;
         }
     }
@@ -406,15 +436,15 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         var inner = Rectangle.Inflate(pane, -S(12), -S(8));
         if (!string.IsNullOrEmpty(_error))
         {
-            Chrome.DrawText(g, _error, Font, inner, Colors.Danger, ContentAlignment.TopLeft, true);
+            Chrome.DrawText(g, _error, Font, inner, Colors.Danger, ContentAlignment.TopLeft, true, RightToLeft);
             return;
         }
 
         var entry = SelectedProperty;
         if (entry is null) return;
-        Chrome.DrawText(g, entry.DisplayName, BoldFont, new Rectangle(inner.X, inner.Y, inner.Width, S(20)), Colors.Text, ContentAlignment.TopLeft);
+        Chrome.DrawText(g, entry.DisplayName, BoldFont, new Rectangle(inner.X, inner.Y, inner.Width, S(20)), Colors.Text, ContentAlignment.TopLeft, rightToLeft: RightToLeft);
         var description = string.IsNullOrEmpty(entry.Description) ? $"{entry.PropertyType.Name} · {entry.Category}" : entry.Description;
-        Chrome.DrawText(g, description, Font, new Rectangle(inner.X, inner.Y + S(20), inner.Width, Math.Max(0, inner.Height - S(20))), Colors.Muted, ContentAlignment.TopLeft, true);
+        Chrome.DrawText(g, description, Font, new Rectangle(inner.X, inner.Y + S(20), inner.Width, Math.Max(0, inner.Height - S(20))), Colors.Muted, ContentAlignment.TopLeft, true, RightToLeft);
     }
 
     private sealed class PropertyGridAccessibleObject : ControlAccessibleObject
@@ -424,12 +454,51 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         public PropertyGridAccessibleObject(EnterprisePropertyGridControl owner) : base(owner) => _owner = owner;
 
         public override AccessibleRole Role => AccessibleRole.Table;
-        public override int GetChildCount() => _owner._rows.Count;
-        public override AccessibleObject? GetChild(int index) =>
-            index < 0 || index >= GetChildCount() ? null : new PropertyRowAccessibleObject(_owner, this, _owner._rows[index]);
-        public override AccessibleObject? GetFocused() => _owner.Focused && _owner._selectedKey is { } key
-            ? GetChild(_owner._rows.FindIndex(row => row.Key == key))
-            : null;
+        public override int GetChildCount() => _owner.LeadChildren + _owner._rows.Count;
+        public override AccessibleObject? GetChild(int index)
+        {
+            if (index < 0 || index >= GetChildCount()) return null;
+            var lead = _owner.LeadChildren;
+            if (lead > 0 && index == 0) return _owner._search.AccessibilityObject;
+            if (index < lead) return new PropertyToolbarButtonAccessibleObject(_owner, this, index == 1);
+            return new PropertyRowAccessibleObject(_owner, this, _owner._rows[index - lead]);
+        }
+        public override AccessibleObject? GetFocused()
+        {
+            if (!_owner.Focused || _owner._selectedKey is not { } key) return null;
+            var index = _owner._rows.FindIndex(row => row.Key == key);
+            return index < 0 ? null : GetChild(index + _owner.LeadChildren);
+        }
+    }
+
+    private sealed class PropertyToolbarButtonAccessibleObject : AccessibleObject
+    {
+        private readonly EnterprisePropertyGridControl _owner;
+        private readonly AccessibleObject _parent;
+        private readonly bool _categorized;
+
+        public PropertyToolbarButtonAccessibleObject(EnterprisePropertyGridControl owner, AccessibleObject parent, bool categorized)
+        {
+            _owner = owner;
+            _parent = parent;
+            _categorized = categorized;
+        }
+
+        public override AccessibleObject? Parent => _parent;
+        public override AccessibleRole Role => AccessibleRole.RadioButton;
+        public override string? Name => _categorized ? "Categorized" : "Alphabetical";
+        public override string? KeyboardShortcut => _categorized ? "Ctrl+1" : "Ctrl+2";
+        public override string? DefaultAction => "Select";
+        public override Rectangle Bounds => _owner.IsHandleCreated ? _owner.RectangleToScreen(_owner.ToolbarButtons()[_categorized ? 0 : 1]) : Rectangle.Empty;
+        public override AccessibleStates State =>
+            AccessibleStates.Focusable |
+            (_owner._categorized == _categorized ? AccessibleStates.Checked : 0) |
+            (_owner.Enabled ? 0 : AccessibleStates.Unavailable);
+
+        public override void DoDefaultAction()
+        {
+            if (_owner.Enabled) _owner.Categorized = _categorized;
+        }
     }
 
     private sealed class PropertyRowAccessibleObject : AccessibleObject
@@ -560,14 +629,40 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         var cell = ValueCell(RowRect(row));
         ChoicePopup.Show(this, cell, entry.Choices, entry.DisplayText, choice =>
         {
-            if (entry.TrySetText(choice, out var error)) AfterChange(entry);
+            var old = entry.Value;
+            if (entry.TrySetText(choice, out var error))
+            {
+                PushUndo(entry, old);
+                AfterChange(entry);
+            }
             else SetError(error);
         });
     }
 
     private void Commit(PropertyEntry entry, object? value)
     {
-        if (entry.TrySetValue(value, out var error)) AfterChange(entry);
+        var old = entry.Value;
+        if (entry.TrySetValue(value, out var error))
+        {
+            PushUndo(entry, old);
+            AfterChange(entry);
+        }
+        else SetError(error);
+    }
+
+    private void PushUndo(PropertyEntry entry, object? old)
+    {
+        _undo.Add((entry, old));
+        if (_undo.Count > 100) _undo.RemoveAt(0);
+    }
+
+    private void Undo()
+    {
+        if (_undo.Count == 0) return;
+        EndEdit(false);
+        var (entry, old) = _undo[^1];
+        _undo.RemoveAt(_undo.Count - 1);
+        if (entry.TrySetValue(old, out var error)) AfterChange(entry);
         else SetError(error);
     }
 
@@ -577,15 +672,17 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         _committing = true;
         try
         {
+            var old = entry.Value;
             if (entry.TrySetText(_editor.Text, out var error))
             {
+                PushUndo(entry, old);
                 EndEdit(false);
                 AfterChange(entry);
             }
             else
             {
                 SetError(error);
-                EndEdit(false);
+                _editor.ForeColor = Colors.Danger;
             }
         }
         finally
@@ -612,6 +709,7 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         if (_editing is null) return;
         _editing = null;
         _editor.Visible = false;
+        _editor.ForeColor = Colors.Text;
         if (refocus) Focus();
         Invalidate();
     }
@@ -622,7 +720,7 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         {
             e.SuppressKeyPress = true;
             CommitEdit();
-            Focus();
+            if (_editing is null) Focus();
         }
         else if (e.KeyCode == Keys.Escape)
         {
@@ -641,7 +739,7 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         _selectedKey = row?.Key;
         if (row is not null) EnsureVisible(new Rectangle(0, row.Bounds.Y, 1, row.Bounds.Height + ToolbarPx + DescriptionPx));
         Invalidate();
-        if (IsHandleCreated && row is not null) AccessibilityNotifyClients(AccessibleEvents.Selection, _rows.IndexOf(row) + 1);
+        if (IsHandleCreated && row is not null) AccessibilityNotifyClients(AccessibleEvents.Selection, _rows.IndexOf(row) + 1 + LeadChildren);
         SelectedPropertyChanged?.Invoke(this, row?.Entry);
     }
 
@@ -660,7 +758,7 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
 
         EndEdit(false);
         Rebuild();
-        if (IsHandleCreated && index >= 0) AccessibilityNotifyClients(AccessibleEvents.StateChange, index + 1);
+        if (IsHandleCreated && index >= 0) AccessibilityNotifyClients(AccessibleEvents.StateChange, index + 1 + LeadChildren);
     }
 
     private Row? RowAt(Point location)
@@ -675,13 +773,13 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
         if (_dragSplitter)
         {
             var view = ViewPort;
-            SplitterRatio = (e.X - view.X) / (double)Math.Max(1, view.Width);
+            SplitterRatio = (IsRtl ? view.Right - e.X : e.X - view.X) / (double)Math.Max(1, view.Width);
             PositionControls();
             return;
         }
 
         var row = RowAt(e.Location);
-        var nearSplitter = row is not null && Math.Abs(e.X - (ViewPort.X + NameWidth)) <= S(3);
+        var nearSplitter = row is not null && Math.Abs(e.X - SplitterX) <= S(3);
         Cursor = nearSplitter ? Cursors.VSplit : Cursors.Default;
         if (row?.Key != _hotKey)
         {
@@ -712,7 +810,7 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
 
         var row = RowAt(e.Location);
         if (row is null) return;
-        if (e.Button == MouseButtons.Left && Math.Abs(e.X - (ViewPort.X + NameWidth)) <= S(3))
+        if (e.Button == MouseButtons.Left && Math.Abs(e.X - SplitterX) <= S(3))
         {
             _dragSplitter = true;
             Capture = true;
@@ -728,7 +826,9 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
             return;
         }
 
-        if (row.Entry.Kind == PropertyEditorKind.Nested && NameCell(rect).Contains(e.Location) && e.X < NameCell(rect).X + S(10) + row.Depth * S(18) + S(20))
+        var expanderHit = S(10) + row.Depth * S(18) + S(20);
+        var nameCell = NameCell(rect);
+        if (row.Entry.Kind == PropertyEditorKind.Nested && nameCell.Contains(e.Location) && (IsRtl ? e.X >= nameCell.Right - expanderHit : e.X < nameCell.X + expanderHit))
         {
             ToggleRow(row);
             return;
@@ -767,6 +867,20 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.Control && e.KeyCode == Keys.Z)
+        {
+            Undo();
+            e.Handled = true;
+            return;
+        }
+
+        if (_showToolbar && e.Control && e.KeyCode is Keys.D1 or Keys.D2)
+        {
+            Categorized = e.KeyCode == Keys.D1;
+            e.Handled = true;
+            return;
+        }
+
         if (_rows.Count == 0) return;
         var index = _rows.FindIndex(r => r.Key == _selectedKey);
         var page = Math.Max(1, RowsArea.Height / RowPx - 1);
@@ -790,7 +904,7 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
 
         var row = index >= 0 ? _rows[index] : null;
         if (row is null) return;
-        switch (e.KeyCode)
+        switch (EffectiveKey(e.KeyCode))
         {
             case Keys.Right when row.Entry is null && row.Collapsed:
             case Keys.Left when row.Entry is null && !row.Collapsed:
@@ -812,7 +926,9 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
                 e.Handled = true;
                 break;
             case Keys.Delete when row.Entry is not null && !row.Entry.IsReadOnly:
+                var previous = row.Entry.Value;
                 row.Entry.Reset();
+                PushUndo(row.Entry, previous);
                 AfterChange(row.Entry);
                 e.Handled = true;
                 break;

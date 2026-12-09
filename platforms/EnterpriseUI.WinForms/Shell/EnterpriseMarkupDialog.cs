@@ -102,18 +102,49 @@ public class EnterpriseMarkupDialog : EnterpriseForm
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { }
     }
 
+    private int S(int logical) => (int)Math.Round(logical * DeviceDpi / 96.0);
+
+    private void ApplyMetrics()
+    {
+        _icon.Size = new Size(S(44), S(44));
+        _icon.Location = new Point(S(24), S(20));
+        _buttons.Height = S(52);
+        _buttons.Padding = new Padding(S(16), S(8), S(16), S(8));
+        foreach (Control button in _buttons.Controls)
+        {
+            button.Size = new Size(S(92), S(34));
+            button.Margin = ShellNative.IsRtl(this) ? new Padding(0, 0, S(8), 0) : new Padding(S(8), 0, 0, 0);
+        }
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        LayoutDialog();
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        LayoutDialog();
+    }
+
     private void LayoutDialog()
     {
         _label.MarkupMode = _mode;
         _label.Text = _markup;
-        var left = HasIcon ? 24 + 44 + 14 : 24;
-        var width = TextWidth - (HasIcon ? 0 : 58);
+        ApplyMetrics();
+        var left = HasIcon ? S(24 + 44 + 14) : S(24);
+        var width = S(TextWidth - (HasIcon ? 0 : 58));
         int height;
         using (var layout = MarkupLayout.Create(LabelMarkup.Parse(_markup, _mode), _label.Font, ControlColors.FromTheme(EnterpriseUI.Theming.ThemeManager.Instance.CurrentTheme), width, true))
-            height = Math.Max(layout.Size.Height, 20) + 4;
-        _label.SetBounds(left, 22, width, height);
-        var body = Math.Max(height + 22, 44 + 20);
-        ClientSize = new Size(left + width + 24, TitleBar.Height + body + 22 + _buttons.Height);
+            height = Math.Max(layout.Size.Height, S(20)) + S(4);
+        _label.SetBounds(left, S(22), width, height);
+        var body = Math.Max(height + S(22), S(44 + 20));
+        ClientSize = new Size(left + width + S(24), TitleBar.Height + body + S(22) + _buttons.Height);
+        if (!ShellNative.IsRtl(this)) return;
+        _icon.Left = ClientSize.Width - _icon.Right;
+        _label.Left = ClientSize.Width - _label.Right;
     }
 
     private bool HasIcon => _messageIcon is MessageBoxIcon.Error or MessageBoxIcon.Warning or MessageBoxIcon.Information or MessageBoxIcon.Question;
@@ -168,6 +199,8 @@ public class EnterpriseMarkupDialog : EnterpriseForm
             if (isDefault) AcceptButton = button;
             if (result == DialogResult.Cancel || buttons is MessageBoxButtons.OK || (buttons == MessageBoxButtons.YesNo && result == DialogResult.No)) CancelButton = button;
         }
+
+        ApplyMetrics();
     }
 
     protected override void OnThemeApplied()

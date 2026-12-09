@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using EnterpriseUI.Editors.Interactivity;
@@ -48,8 +48,10 @@ public class EnterpriseDesktopAlertWindow : LayeredPopupForm
     private int _hotAction = -1;
     private Point _location;
     private ToastPlacement _placement = ToastPlacement.BottomRight;
+    private Screen? _screen;
     private NotificationSeverity _severity;
     private int _width = 340;
+    private bool _hostRtl;
 
     public EnterpriseDesktopAlertWindow() : this(new EnterpriseDesktopAlert())
     {
@@ -71,6 +73,18 @@ public class EnterpriseDesktopAlertWindow : LayeredPopupForm
     private int S(double v) => (int)Math.Round(v * DeviceDpi / 96.0);
     private int Shadow => S(14);
 
+    // Layered bitmaps are never system-mirrored, so the alert mirrors its own layout; a null-owner popup follows the form that was active when it was shown.
+    private bool IsRtl => RightToLeft == RightToLeft.Yes || _hostRtl;
+
+    // Placement is logical: under RTL the stack anchors to the opposite horizontal corner.
+    private ToastPlacement EffectivePlacement => !IsRtl ? _placement : _placement switch
+    {
+        ToastPlacement.BottomRight => ToastPlacement.BottomLeft,
+        ToastPlacement.BottomLeft => ToastPlacement.BottomRight,
+        ToastPlacement.TopRight => ToastPlacement.TopLeft,
+        _ => ToastPlacement.TopRight
+    };
+
     /// <summary>The bound model: caption, text, countdown, button visibility and pin state.</summary>
     [Browsable(false)]
     public EnterpriseDesktopAlert Model
@@ -80,6 +94,7 @@ public class EnterpriseDesktopAlertWindow : LayeredPopupForm
         {
             _model = value ?? throw new ArgumentNullException(nameof(value));
             _remaining = _model.AutoCloseDelaySeconds * 1000.0;
+            UpdateAccessibility();
             if (Visible) Redraw();
         }
     }
@@ -136,11 +151,22 @@ public class EnterpriseDesktopAlertWindow : LayeredPopupForm
         UpdateFonts();
         _remaining = _model.AutoCloseDelaySeconds * 1000.0;
         if (!OpenAlerts.Contains(this)) OpenAlerts.Add(this);
+        _screen ??= Owner != null ? Screen.FromControl(Owner) : ActiveForm != null ? Screen.FromControl(ActiveForm) : Screen.FromPoint(Cursor.Position);
+        _hostRtl = (Owner ?? ActiveForm) is { } host && Rtl.On(host);
+        UpdateAccessibility();
         Redraw();
         Show();
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.SystemAlert, -1);
         _fade.AnimateTo(1, 180);
         if (_model.AutoCloseDelaySeconds > 0) _tick.Start();
         LayoutAll();
+    }
+
+    private void UpdateAccessibility()
+    {
+        AccessibleRole = AccessibleRole.Alert;
+        AccessibleName = _model.CaptionText;
+        AccessibleDescription = _model.ContentText;
     }
 
     public void Pin(bool pinned)
@@ -207,7 +233,9 @@ public class EnterpriseDesktopAlertWindow : LayeredPopupForm
                 break;
             case EnterpriseAlertPart.Options:
                 OptionsClicked?.Invoke(this, EventArgs.Empty);
-                OptionsMenu?.Show(PointToScreen(new Point(Shadow + _parts[EnterpriseAlertPart.Options].Left, Shadow + _parts[EnterpriseAlertPart.Options].Bottom)));
+                var options = _parts[EnterpriseAlertPart.Options];
+                if (IsRtl) OptionsMenu?.Show(PointToScreen(new Point(Shadow + options.Right, Shadow + options.Bottom)), ToolStripDropDownDirection.BelowLeft);
+                else OptionsMenu?.Show(PointToScreen(new Point(Shadow + options.Left, Shadow + options.Bottom)));
                 break;
             case EnterpriseAlertPart.Action when action != null:
                 ActionClicked?.Invoke(this, new EnterpriseAlertActionEventArgs(action));
@@ -251,18 +279,29 @@ public class EnterpriseDesktopAlertWindow : LayeredPopupForm
         {
             y += S(10);
             var ax = pad;
+            var rowHeight = _font.Height + S(4);
             foreach (var action in Actions)
             {
-                var w = Chrome.MeasureText(action.Text, _bold) + S(4);
-                _actionBounds.Add((new Rectangle(ax, y, w, _font.Height + S(4)), action));
+                var w = Math.Min(Chrome.MeasureText(action.Text, _bold) + S(4), inner);
+                if (ax > pad && ax + w > pad + inner)
+                {
+                    ax = pad;
+                    y += rowHeight + S(4);
+                }
+
+                _actionBounds.Add((new Rectangle(ax, y, w, rowHeight), action));
                 ax += w + S(16);
             }
 
-            y += _font.Height + S(4);
+            y += rowHeight;
         }
 
         y += pad;
         _body = new Size(width, y);
+        if (!IsRtl) return;
+        foreach (var key in _parts.Keys.ToList()) _parts[key] = Rtl.Mirror(_parts[key], width);
+        for (var i = 0; i < _actionBounds.Count; i++) _actionBounds[i] = (Rtl.Mirror(_actionBounds[i].Bounds, width), _actionBounds[i].Action);
+        _contentRect = Rtl.Mirror(_contentRect, width);
     }
 
     private Rectangle _contentRect;
@@ -313,23 +352,27 @@ public class EnterpriseDesktopAlertWindow : LayeredPopupForm
     private void PaintFace(Graphics g, Size size)
     {
         var c = _colors;
-        using (var stripe = new SolidBrush(Accent)) g.FillRectangle(stripe, 0, 0, S(4), size.Height);
+        var rtl = IsRtl;
+        var direction = rtl ? RightToLeft.Yes : RightToLeft.No;
+        using (var stripe = new SolidBrush(Accent)) g.FillRectangle(stripe, rtl ? size.Width - S(4) : 0, 0, S(4), size.Height);
         var pad = S(14);
-        var captionRight = _parts.Values.Min(r => r.Left) - S(6);
-        Chrome.DrawText(g, _model.CaptionText, _bold, new Rectangle(pad, pad, Math.Max(0, captionRight - pad), Math.Max(_bold.Height, S(22))), c.Text);
+        var captionRight = _parts.Values.Min(r => rtl ? size.Width - r.Right : r.Left) - S(6);
+        var caption = new Rectangle(pad, pad, Math.Max(0, captionRight - pad), Math.Max(_bold.Height, S(22)));
+        Chrome.DrawText(g, _model.CaptionText, _bold, Rtl.Mirror(caption, size.Width, rtl), c.Text, rightToLeft: direction);
         PaintButtons(g, c);
-        if (_contentRect.Height > 0) TextRenderer.DrawText(g, _model.ContentText, _font, _contentRect, c.Text, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        if (_contentRect.Height > 0) TextRenderer.DrawText(g, _model.ContentText, _font, _contentRect, c.Text, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | (rtl ? TextFormatFlags.RightToLeft | TextFormatFlags.Right : 0));
         for (var i = 0; i < _actionBounds.Count; i++)
         {
             using var link = new Font(_bold, FontStyle.Bold | (i == _hotAction ? FontStyle.Underline : 0));
-            Chrome.DrawText(g, _actionBounds[i].Action.Text, link, _actionBounds[i].Bounds, c.Primary);
+            Chrome.DrawText(g, _actionBounds[i].Action.Text, link, _actionBounds[i].Bounds, c.Primary, rightToLeft: direction);
         }
 
         if (_model.AutoCloseDelaySeconds > 0 && !_model.IsPinned)
         {
             var fraction = Math.Clamp(_remaining / (_model.AutoCloseDelaySeconds * 1000.0), 0, 1);
             using var bar = new SolidBrush(Color.FromArgb(150, Accent));
-            g.FillRectangle(bar, 0, size.Height - S(2), (int)(size.Width * fraction), S(2));
+            var barWidth = (int)(size.Width * fraction);
+            g.FillRectangle(bar, rtl ? size.Width - barWidth : 0, size.Height - S(2), barWidth, S(2));
         }
     }
 
@@ -372,13 +415,14 @@ public class EnterpriseDesktopAlertWindow : LayeredPopupForm
 
     private void LayoutAll()
     {
-        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
+        var wa = (_screen ?? Screen.PrimaryScreen)?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
         var margin = S(12);
         var spacing = S(10);
-        var bottom = _placement is ToastPlacement.BottomRight or ToastPlacement.BottomLeft;
-        var right = _placement is ToastPlacement.BottomRight or ToastPlacement.TopRight;
+        var placement = EffectivePlacement;
+        var bottom = placement is ToastPlacement.BottomRight or ToastPlacement.BottomLeft;
+        var right = placement is ToastPlacement.BottomRight or ToastPlacement.TopRight;
         var cursor = bottom ? wa.Bottom - margin : wa.Top + margin;
-        foreach (var alert in OpenAlerts.Where(a => a._placement == _placement && !a.IsClosing).Reverse())
+        foreach (var alert in OpenAlerts.Where(a => a.EffectivePlacement == placement && Equals(a._screen, _screen) && !a.IsClosing).Reverse())
         {
             var size = alert._body;
             var x = right ? wa.Right - margin - size.Width : wa.Left + margin;
@@ -441,7 +485,7 @@ public class EnterpriseDesktopAlertWindow : LayeredPopupForm
         var reason = _reason;
         AlertClosed?.Invoke(this, new EnterpriseAlertClosedEventArgs(reason));
         Dispose();
-        foreach (var other in OpenAlerts.Where(a => a._placement == _placement).Take(1)) other.LayoutAll();
+        foreach (var other in OpenAlerts.Where(a => a.EffectivePlacement == EffectivePlacement && Equals(a._screen, _screen)).Take(1)) other.LayoutAll();
     }
 
     private Point Local(Point p) => new(p.X - Shadow, p.Y - Shadow);

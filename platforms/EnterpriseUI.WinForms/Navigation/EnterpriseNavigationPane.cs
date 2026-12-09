@@ -278,16 +278,27 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
 
     private int HeaderHeight => _showToggle || _title.Length > 0 ? S(44) : 0;
 
+    // Rows and content are laid out left-to-right and mirrored at paint/hit-test time.
+    private bool Rtl => RightToLeft == RightToLeft.Yes;
+
+    private Rectangle Mirror(Rectangle r) => Rtl ? new Rectangle(Width - r.Right, r.Y, r.Width, r.Height) : r;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Relayout();
+    }
+
     private Rectangle BodyBounds
     {
         get
         {
             var footer = _rows.Where(r => r.Footer).Sum(r => r.Bounds.Height);
-            return new Rectangle(0, HeaderHeight, Width - 1, Math.Max(0, Height - HeaderHeight - footer));
+            return new Rectangle(Rtl ? 1 : 0, HeaderHeight, Math.Max(0, Width - 1), Math.Max(0, Height - HeaderHeight - footer));
         }
     }
 
-    private Rectangle ToggleBounds => new(S(4), S(4), S(40), S(36));
+    private Rectangle ToggleBounds => Mirror(new Rectangle(S(4), S(4), S(40), S(36)));
 
     private int ScrollOffset => _scroll.Visible ? _scroll.Value : 0;
 
@@ -334,7 +345,7 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
         _scroll.Visible = needScroll;
         if (needScroll)
         {
-            _scroll.SetBounds(Width - 1 - S(8), body.Y, S(8), body.Height);
+            _scroll.SetBounds(Rtl ? 1 : Width - 1 - S(8), body.Y, S(8), body.Height);
             _scroll.Minimum = 0;
             _scroll.Maximum = Math.Max(0, contentHeight - 1);
             _scroll.LargeChange = Math.Max(1, body.Height);
@@ -526,6 +537,15 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
         Invoke(item);
     }
 
+    private void ActivateItem(EnterpriseNavigationItem item)
+    {
+        if (!item.IsSelectable) return;
+        var row = _rows.FirstOrDefault(r => r.Item == item);
+        if (row is not null) Activate(row);
+        else if (item.Children.Count > 0) item.IsExpanded = !item.IsExpanded;
+        else Invoke(item);
+    }
+
     private void Invoke(EnterpriseNavigationItem item)
     {
         if (!item.IsCommand) SelectedItem = item;
@@ -534,7 +554,7 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
 
     private void ShowFlyout(Row row)
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { RightToLeft = RightToLeft };
         EnterpriseMenuRenderer.Apply(menu);
         menu.Items.Add(new ToolStripLabel(row.Item.Text) { Font = BoldFont, ForeColor = Colors.Muted, Enabled = false });
         void Fill(ToolStripItemCollection target, IEnumerable<EnterpriseNavigationItem> source)
@@ -552,7 +572,8 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
         Fill(menu.Items, row.Item.Children);
         menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
         var bounds = ScreenRowBounds(row);
-        menu.Show(this, new Point(bounds.Right, bounds.Y));
+        if (Rtl) menu.Show(this, new Point(bounds.X, bounds.Y), ToolStripDropDownDirection.BelowLeft);
+        else menu.Show(this, new Point(bounds.Right, bounds.Y), ToolStripDropDownDirection.BelowRight);
     }
 
     protected override bool IsInputKey(Keys keyData) =>
@@ -565,7 +586,8 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
         if (selectable.Count == 0) return;
         var current = _focusIndex >= 0 && _focusIndex < _rows.Count ? _rows[_focusIndex] : null;
         var position = current is null ? -1 : selectable.IndexOf(current);
-        switch (e.KeyCode)
+        var key = Rtl ? e.KeyCode switch { Keys.Left => Keys.Right, Keys.Right => Keys.Left, _ => e.KeyCode } : e.KeyCode;
+        switch (key)
         {
             case Keys.Down: position = Math.Min(selectable.Count - 1, position + 1); break;
             case Keys.Up: position = Math.Max(0, position < 0 ? 0 : position - 1); break;
@@ -582,7 +604,13 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
         EnsureVisibleRow(_focusIndex);
         e.Handled = true;
         Invalidate();
-        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Focus, _focusIndex);
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Focus, AccessibleChildId(_rows[_focusIndex]));
+    }
+
+    private int AccessibleChildId(Row row)
+    {
+        var index = row.Item.Parent is null ? TopLevelAccessibleItems().ToList().IndexOf(row.Item) : -1;
+        return index >= 0 ? index + 1 : -1;
     }
 
     private void EnsureVisibleRow(int index)
@@ -603,7 +631,7 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
         var c = Colors;
         Chrome.Prepare(g);
         g.Clear(c.Header);
-        using (var border = new Pen(c.Border)) g.DrawLine(border, Width - 1, 0, Width - 1, Height);
+        using (var border = new Pen(c.Border)) g.DrawLine(border, Rtl ? 0 : Width - 1, 0, Rtl ? 0 : Width - 1, Height);
 
         var body = BodyBounds;
         var state = g.Save();
@@ -633,7 +661,7 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
         var height = HeaderHeight;
         if (height == 0) return;
         var c = Colors;
-        using (var brush = new SolidBrush(c.Header)) g.FillRectangle(brush, 0, 0, Width - 1, height);
+        using (var brush = new SolidBrush(c.Header)) g.FillRectangle(brush, Rtl ? 1 : 0, 0, Width - 1, height);
         if (_showToggle)
         {
             var toggle = ToggleBounds;
@@ -648,8 +676,8 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
 
         if (!_effectiveCompact && _title.Length > 0)
         {
-            var x = _showToggle ? ToggleBounds.Right + S(6) : S(14);
-            Chrome.DrawText(g, _title, BoldFont, new Rectangle(x, 0, Math.Max(0, Width - x - S(8)), height), c.Text);
+            var x = _showToggle ? S(4) + S(40) + S(6) : S(14);
+            Chrome.DrawText(g, _title, BoldFont, Mirror(new Rectangle(x, 0, Math.Max(0, Width - x - S(8)), height)), c.Text, rightToLeft: RightToLeft);
         }
     }
 
@@ -661,53 +689,54 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
         if (item.IsSeparator || (_effectiveCompact && item.IsHeader))
         {
             using var pen = new Pen(c.Border);
-            g.DrawLine(pen, S(8), bounds.Y + bounds.Height / 2, Width - S(9), bounds.Y + bounds.Height / 2);
+            g.DrawLine(pen, Rtl ? S(9) : S(8), bounds.Y + bounds.Height / 2, Rtl ? Width - S(8) : Width - S(9), bounds.Y + bounds.Height / 2);
             return;
         }
 
         if (item.IsHeader)
         {
-            Chrome.DrawText(g, item.Text.ToUpperInvariant(), Font, new Rectangle(S(16), bounds.Y + S(8), Width - S(24), bounds.Height - S(8)), c.Muted, ContentAlignment.MiddleLeft);
+            Chrome.DrawText(g, item.Text.ToUpperInvariant(), Font, Mirror(new Rectangle(S(16), bounds.Y + S(8), Width - S(24), bounds.Height - S(8))), c.Muted, ContentAlignment.MiddleLeft, rightToLeft: RightToLeft);
             return;
         }
 
         var selected = item == _selected || (_effectiveCompact && item.Children.Count > 0 && item.Descendants().Contains(_selected!));
         var hot = _hot?.Item == item;
-        var rect = new Rectangle(S(4), bounds.Y + S(2), Width - S(9), bounds.Height - S(4));
+        var logical = new Rectangle(S(4), bounds.Y + S(2), Width - S(9), bounds.Height - S(4));
+        var rect = Mirror(logical);
         if (selected) Chrome.FillRounded(g, rect, c.SelectionBack, Chrome.Radius);
         else if (hot && item.IsEnabled) Chrome.FillRounded(g, rect, c.HoverBack, Chrome.Radius);
-        if (selected) Chrome.DrawSelectionBar(g, new Rectangle(rect.X, rect.Y, rect.Width, rect.Height), c, S(3));
+        if (selected) Chrome.DrawSelectionBar(g, new Rectangle(Rtl ? rect.Right - S(3) : rect.X, rect.Y, S(3), rect.Height), c, S(3));
         if (Focused && index == _focusIndex) Chrome.DrawFocusRing(g, rect, c);
 
         var textColor = !item.IsEnabled ? c.Disabled : selected ? c.SelectionText : c.Text;
         var iconWidth = S(_compactWidth) - S(8);
         var indent = row.Level * S(18);
-        var iconRect = new Rectangle(rect.X + indent, rect.Y, iconWidth - S(4), rect.Height);
+        var iconRect = new Rectangle(logical.X + indent, logical.Y, iconWidth - S(4), logical.Height);
         if (!string.IsNullOrEmpty(item.Glyph))
-            TextRenderer.DrawText(g, item.Glyph, GlyphFonts.Get(Font.SizeInPoints * 1.2f), iconRect, !item.IsEnabled ? c.Disabled : selected ? c.Primary : c.Text,
+            TextRenderer.DrawText(g, item.Glyph, GlyphFonts.Get(Font.SizeInPoints * 1.2f), Mirror(iconRect), !item.IsEnabled ? c.Disabled : selected ? c.Primary : c.Text,
                 TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         if (_effectiveCompact)
         {
-            if (!string.IsNullOrEmpty(item.Badge)) DrawBadge(g, item.Badge!, new Rectangle(rect.Right - S(18), rect.Y + S(3), S(16), S(14)), true);
+            if (!string.IsNullOrEmpty(item.Badge)) DrawBadge(g, item.Badge!, Mirror(new Rectangle(logical.Right - S(18), logical.Y + S(3), S(16), S(14))), true);
             return;
         }
 
         var textLeft = iconRect.Right + (string.IsNullOrEmpty(item.Glyph) ? -iconWidth + S(10) : S(2));
-        var right = rect.Right - S(8);
+        var right = logical.Right - S(8);
         if (item.Children.Count > 0)
         {
-            Chrome.DrawChevron(g, new Rectangle(right - S(16), rect.Y, S(16), rect.Height), item.IsExpanded ? ChevronDirection.Down : ChevronDirection.Right, c.Muted);
+            Chrome.DrawChevron(g, Mirror(new Rectangle(right - S(16), logical.Y, S(16), logical.Height)), item.IsExpanded ? ChevronDirection.Down : Rtl ? ChevronDirection.Left : ChevronDirection.Right, c.Muted);
             right -= S(20);
         }
 
         if (!string.IsNullOrEmpty(item.Badge))
         {
             var width = Math.Max(S(20), Chrome.MeasureText(item.Badge!, Font) + S(12));
-            DrawBadge(g, item.Badge!, new Rectangle(right - width, rect.Y + (rect.Height - S(20)) / 2, width, S(20)), false);
+            DrawBadge(g, item.Badge!, Mirror(new Rectangle(right - width, logical.Y + (logical.Height - S(20)) / 2, width, S(20))), false);
             right -= width + S(6);
         }
 
-        Chrome.DrawText(g, item.Text, selected ? BoldFont : Font, new Rectangle(textLeft, rect.Y, Math.Max(0, right - textLeft), rect.Height), textColor);
+        Chrome.DrawText(g, item.Text, selected ? BoldFont : Font, Mirror(new Rectangle(textLeft, logical.Y, Math.Max(0, right - textLeft), logical.Height)), textColor, rightToLeft: RightToLeft);
     }
 
     private void DrawBadge(Graphics g, string text, Rectangle bounds, bool dot)
@@ -715,12 +744,16 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
         var c = Colors;
         Chrome.FillRounded(g, bounds, c.Primary, bounds.Height / 2);
         if (dot) return;
-        Chrome.DrawText(g, text, Font, bounds, c.PrimaryText, ContentAlignment.MiddleCenter);
+        Chrome.DrawText(g, text, Font, bounds, c.PrimaryText, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
     }
 
     // ---- accessibility ----
 
     protected override AccessibleObject CreateAccessibilityInstance() => new PaneAccessible(this);
+
+    private bool HasHierarchy => _items.Concat(_footer).Any(i => i.Children.Count > 0);
+
+    private IEnumerable<EnterpriseNavigationItem> TopLevelAccessibleItems() => _items.Concat(_footer).Where(i => !i.IsSeparator);
 
     private sealed class PaneAccessible : ControlAccessibleObject
     {
@@ -728,48 +761,65 @@ public class EnterpriseNavigationPane : EnterpriseControlBase
 
         public PaneAccessible(EnterpriseNavigationPane owner) : base(owner) => _pane = owner;
 
-        private List<Row> Selectable => _pane._rows.Where(r => r.Item.IsSelectable || r.Item.IsHeader).ToList();
+        public override AccessibleRole Role => _pane.HasHierarchy ? AccessibleRole.Outline : AccessibleRole.List;
 
-        public override int GetChildCount() => Selectable.Count;
+        public override int GetChildCount() => _pane.TopLevelAccessibleItems().Count();
 
-        public override AccessibleObject? GetChild(int index) => index >= 0 && index < Selectable.Count ? new ItemAccessible(_pane, Selectable[index], this) : null;
+        public override AccessibleObject? GetChild(int index)
+        {
+            var item = index >= 0 ? _pane.TopLevelAccessibleItems().ElementAtOrDefault(index) : null;
+            return item is null ? null : new ItemAccessible(_pane, item, this);
+        }
     }
 
     private sealed class ItemAccessible : AccessibleObject
     {
         private readonly EnterpriseNavigationPane _pane;
-        private readonly Row _row;
+        private readonly EnterpriseNavigationItem _item;
         private readonly AccessibleObject _parent;
 
-        public ItemAccessible(EnterpriseNavigationPane pane, Row row, AccessibleObject parent)
+        public ItemAccessible(EnterpriseNavigationPane pane, EnterpriseNavigationItem item, AccessibleObject parent)
         {
             _pane = pane;
-            _row = row;
+            _item = item;
             _parent = parent;
         }
 
-        public override string? Name { get => _row.Item.Text; set { } }
-        public override AccessibleRole Role => _row.Item.IsHeader ? AccessibleRole.StaticText : _row.Item.Children.Count > 0 ? AccessibleRole.OutlineItem : AccessibleRole.ListItem;
+        private Row? CurrentRow => _pane._rows.FirstOrDefault(r => r.Item == _item);
+
+        public override string? Name { get => _item.Text; set { } }
+        public override AccessibleRole Role => _item.IsHeader ? AccessibleRole.StaticText : _pane.HasHierarchy ? AccessibleRole.OutlineItem : AccessibleRole.ListItem;
         public override AccessibleObject? Parent => _parent;
-        public override string? Description => _row.Item.Badge is { Length: > 0 } badge ? badge : null;
-        public override string? DefaultAction => _row.Item.IsSelectable ? "Invoke" : null;
-        public override Rectangle Bounds => _pane.RectangleToScreen(_pane.ScreenRowBounds(_row));
+        public override string? Description => _item.Badge is { Length: > 0 } badge ? badge : null;
+        public override string? DefaultAction => _item.IsSelectable ? (_item.Children.Count > 0 ? (_item.IsExpanded ? "Collapse" : "Expand") : "Invoke") : null;
+
+        public override Rectangle Bounds => CurrentRow is { } row ? _pane.RectangleToScreen(_pane.ScreenRowBounds(row)) : Rectangle.Empty;
+
         public override AccessibleStates State
         {
             get
             {
                 var state = AccessibleStates.Selectable | AccessibleStates.Focusable;
-                if (_row.Item == _pane._selected) state |= AccessibleStates.Selected;
-                if (!_row.Item.IsEnabled) state |= AccessibleStates.Unavailable;
-                if (_row.Item.Children.Count > 0) state |= _row.Item.IsExpanded ? AccessibleStates.Expanded : AccessibleStates.Collapsed;
+                if (CurrentRow is null) state |= AccessibleStates.Invisible | AccessibleStates.Offscreen;
+                if (_item == _pane._selected) state |= AccessibleStates.Selected;
+                if (_pane.Focused && _pane._focusIndex >= 0 && _pane._focusIndex < _pane._rows.Count && _pane._rows[_pane._focusIndex].Item == _item) state |= AccessibleStates.Focused;
+                if (!_item.IsEnabled) state |= AccessibleStates.Unavailable;
+                if (_item.Children.Count > 0) state |= _item.IsExpanded ? AccessibleStates.Expanded : AccessibleStates.Collapsed;
                 return state;
             }
         }
 
-        public override void DoDefaultAction()
+        private IEnumerable<EnterpriseNavigationItem> Nested => _item.Children.Where(i => !i.IsSeparator);
+
+        public override int GetChildCount() => Nested.Count();
+
+        public override AccessibleObject? GetChild(int index)
         {
-            if (_row.Item.IsSelectable) _pane.Activate(_row);
+            var child = index >= 0 ? Nested.ElementAtOrDefault(index) : null;
+            return child is null ? null : new ItemAccessible(_pane, child, this);
         }
+
+        public override void DoDefaultAction() => _pane.ActivateItem(_item);
     }
 
     protected override void Dispose(bool disposing)
@@ -800,6 +850,7 @@ public class EnterpriseCompactNavBar : EnterpriseControlBase
     private EnterpriseNavigationItem? _selected;
     private EnterpriseNavigationItem? _hot;
     private bool _hotOverflow;
+    private bool _focusOverflow;
     private bool _iconsOnly;
     private bool _forceIconsOnly;
     private EnterpriseCompactNavOrientation _orientation = EnterpriseCompactNavOrientation.Horizontal;
@@ -839,6 +890,22 @@ public class EnterpriseCompactNavBar : EnterpriseControlBase
 
     public event EventHandler? SelectedItemChanged;
 
+    private bool Rtl => RightToLeft == RightToLeft.Yes;
+
+    private bool MirrorX => Rtl && _orientation == EnterpriseCompactNavOrientation.Horizontal;
+
+    // Slots are laid out left-to-right and mirrored so the first destination sits at the leading (right) edge under RTL.
+    private Rectangle Mirror(Rectangle r) => MirrorX ? new Rectangle(Width - r.Right, r.Y, r.Width, r.Height) : r;
+
+    // Mirrors a part inside its slot: glyphs, text and badges swap sides under RTL.
+    private Rectangle Within(Rectangle r, Rectangle outer) => Rtl ? new Rectangle(outer.Left + outer.Right - r.Right, r.Y, r.Width, r.Height) : r;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Relayout();
+    }
+
     private void Relayout()
     {
         _slots.Clear();
@@ -864,11 +931,11 @@ public class EnterpriseCompactNavBar : EnterpriseControlBase
         var pos = 0;
         for (var i = 0; i < fit; i++)
         {
-            _slots.Add((visible[i], vertical ? new Rectangle(0, pos, Width, sizes[i]) : new Rectangle(pos, 0, sizes[i], Height)));
+            _slots.Add((visible[i], Mirror(vertical ? new Rectangle(0, pos, Width, sizes[i]) : new Rectangle(pos, 0, sizes[i], Height))));
             pos += sizes[i];
         }
 
-        if (fit < visible.Count) _overflow = vertical ? new Rectangle(0, pos, Width, reserve) : new Rectangle(pos, 0, reserve, Height);
+        if (fit < visible.Count) _overflow = Mirror(vertical ? new Rectangle(0, pos, Width, reserve) : new Rectangle(pos, 0, reserve, Height));
         Invalidate();
     }
 
@@ -923,12 +990,12 @@ public class EnterpriseCompactNavBar : EnterpriseControlBase
         }
 
         var hit = _slots.Where(s => s.Bounds.Contains(e.Location) && s.Item.IsEnabled).Select(s => s.Item).FirstOrDefault();
-        if (hit is not null) SelectedItem = hit;
+        if (hit is not null) { _focusOverflow = false; SelectedItem = hit; }
     }
 
     private void ShowOverflow()
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { RightToLeft = RightToLeft };
         EnterpriseMenuRenderer.Apply(menu);
         var shown = _slots.Select(s => s.Item).ToHashSet();
         foreach (var item in _items.Where(i => i.IsSelectable && !shown.Contains(i)))
@@ -940,20 +1007,102 @@ public class EnterpriseCompactNavBar : EnterpriseControlBase
         }
 
         menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
-        menu.Show(this, new Point(_overflow.X, _orientation == EnterpriseCompactNavOrientation.Horizontal ? _overflow.Y - menu.PreferredSize.Height : _overflow.Y));
+        var y = _orientation == EnterpriseCompactNavOrientation.Horizontal ? _overflow.Y - menu.PreferredSize.Height : _overflow.Y;
+        if (Rtl) menu.Show(this, new Point(_overflow.Right, y), ToolStripDropDownDirection.BelowLeft);
+        else menu.Show(this, new Point(_overflow.X, y), ToolStripDropDownDirection.BelowRight);
     }
 
-    protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down || base.IsInputKey(keyData);
+    protected override bool IsInputKey(Keys keyData) =>
+        (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Home or Keys.End or Keys.Enter or Keys.Space || base.IsInputKey(keyData);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        var step = e.KeyCode switch { Keys.Left or Keys.Up => -1, Keys.Right or Keys.Down => 1, _ => 0 };
-        if (step == 0) return;
+        var hasOverflow = _overflow != Rectangle.Empty;
+        if (e.KeyCode is Keys.Enter or Keys.Space)
+        {
+            if (_focusOverflow && hasOverflow) ShowOverflow();
+            else if (SelectedItem is { IsEnabled: true } current) SelectedItem = current;
+            e.Handled = true;
+            return;
+        }
+
         var list = _slots.Select(s => s.Item).Where(i => i.IsEnabled).ToList();
-        var index = list.IndexOf(SelectedItem!);
-        if (list.Count > 0) SelectedItem = list[Math.Clamp(index + step, 0, list.Count - 1)];
+        var index = _focusOverflow ? list.Count : list.IndexOf(SelectedItem!);
+        var key = MirrorX ? e.KeyCode switch { Keys.Left => Keys.Right, Keys.Right => Keys.Left, _ => e.KeyCode } : e.KeyCode;
+        switch (key)
+        {
+            case Keys.Left or Keys.Up: index--; break;
+            case Keys.Right or Keys.Down: index++; break;
+            case Keys.Home: index = 0; break;
+            case Keys.End: index = list.Count; break;
+            default: return;
+        }
+
         e.Handled = true;
+        var max = hasOverflow ? list.Count : list.Count - 1;
+        if (max < 0) return;
+        index = Math.Clamp(index, 0, max);
+        _focusOverflow = hasOverflow && index == list.Count;
+        if (!_focusOverflow) SelectedItem = list[index];
+        Invalidate();
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new NavBarAccessible(this);
+
+    private sealed class NavBarAccessible : ControlAccessibleObject
+    {
+        private readonly EnterpriseCompactNavBar _bar;
+
+        public NavBarAccessible(EnterpriseCompactNavBar owner) : base(owner) => _bar = owner;
+
+        public override int GetChildCount() => _bar._slots.Count + (_bar._overflow != Rectangle.Empty ? 1 : 0);
+
+        public override AccessibleObject? GetChild(int index)
+        {
+            if (index >= 0 && index < _bar._slots.Count) return new SlotAccessible(_bar, _bar._slots[index].Item, this);
+            return index == _bar._slots.Count && _bar._overflow != Rectangle.Empty ? new SlotAccessible(_bar, null, this) : null;
+        }
+    }
+
+    private sealed class SlotAccessible : AccessibleObject
+    {
+        private readonly EnterpriseCompactNavBar _bar;
+        private readonly EnterpriseNavigationItem? _item;
+        private readonly AccessibleObject _parent;
+
+        public SlotAccessible(EnterpriseCompactNavBar bar, EnterpriseNavigationItem? item, AccessibleObject parent)
+        {
+            _bar = bar;
+            _item = item;
+            _parent = parent;
+        }
+
+        public override string? Name { get => _item?.Text ?? "More"; set { } }
+        public override AccessibleRole Role => _item is null ? AccessibleRole.PushButton : AccessibleRole.PageTab;
+        public override AccessibleObject? Parent => _parent;
+        public override string? Description => _item?.Badge is { Length: > 0 } badge ? badge : null;
+        public override string? DefaultAction => _item is null ? "Open" : "Select";
+        public override Rectangle Bounds => _bar.RectangleToScreen(_item is null ? _bar._overflow : _bar._slots.FirstOrDefault(s => s.Item == _item).Bounds);
+
+        public override AccessibleStates State
+        {
+            get
+            {
+                var state = AccessibleStates.Focusable;
+                if (_item is null) return state;
+                state |= AccessibleStates.Selectable;
+                if (_item == _bar.SelectedItem) state |= AccessibleStates.Selected;
+                if (!_item.IsEnabled) state |= AccessibleStates.Unavailable;
+                return state;
+            }
+        }
+
+        public override void DoDefaultAction()
+        {
+            if (_item is null) _bar.ShowOverflow();
+            else if (_item.IsEnabled) _bar.SelectedItem = _item;
+        }
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -965,7 +1114,7 @@ public class EnterpriseCompactNavBar : EnterpriseControlBase
         using (var pen = new Pen(c.Border))
         {
             if (_orientation == EnterpriseCompactNavOrientation.Horizontal) g.DrawLine(pen, 0, 0, Width, 0);
-            else g.DrawLine(pen, Width - 1, 0, Width - 1, Height);
+            else g.DrawLine(pen, Rtl ? 0 : Width - 1, 0, Rtl ? 0 : Width - 1, Height);
         }
 
         foreach (var (item, bounds) in _slots)
@@ -979,7 +1128,7 @@ public class EnterpriseCompactNavBar : EnterpriseControlBase
             {
                 using var brush = new SolidBrush(c.Primary);
                 if (_orientation == EnterpriseCompactNavOrientation.Horizontal) g.FillRectangle(brush, rect.X + S(8), rect.Bottom - S(3), rect.Width - S(16), S(3));
-                else g.FillRectangle(brush, rect.X, rect.Y + S(8), S(3), rect.Height - S(16));
+                else g.FillRectangle(brush, Rtl ? rect.Right - S(3) : rect.X, rect.Y + S(8), S(3), rect.Height - S(16));
             }
 
             var color = !item.IsEnabled ? c.Disabled : selected ? c.Primary : c.Text;
@@ -994,25 +1143,26 @@ public class EnterpriseCompactNavBar : EnterpriseControlBase
                 var textRect = rect;
                 if (!string.IsNullOrEmpty(item.Glyph))
                 {
-                    TextRenderer.DrawText(g, item.Glyph, GlyphFonts.Get(Font.SizeInPoints * 1.15f), new Rectangle(rect.X + S(6), rect.Y, S(24), rect.Height), color, flags);
-                    textRect = new Rectangle(rect.X + S(26), rect.Y, rect.Width - S(26), rect.Height);
+                    TextRenderer.DrawText(g, item.Glyph, GlyphFonts.Get(Font.SizeInPoints * 1.15f), Within(new Rectangle(rect.X + S(6), rect.Y, S(24), rect.Height), rect), color, flags);
+                    textRect = Within(new Rectangle(rect.X + S(26), rect.Y, rect.Width - S(26), rect.Height), rect);
                 }
 
-                Chrome.DrawText(g, item.Text, selected ? BoldFont : Font, textRect, color, ContentAlignment.MiddleCenter);
+                Chrome.DrawText(g, item.Text, selected ? BoldFont : Font, textRect, color, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
             }
 
             if (!string.IsNullOrEmpty(item.Badge))
             {
-                var badge = new Rectangle(rect.Right - S(14), rect.Y + S(2), S(12), S(12));
+                var badge = Within(new Rectangle(rect.Right - S(14), rect.Y + S(2), S(12), S(12)), rect);
                 Chrome.FillRounded(g, badge, c.Danger, S(6));
             }
 
-            if (Focused && selected) Chrome.DrawFocusRing(g, rect, c);
+            if (Focused && selected && !_focusOverflow) Chrome.DrawFocusRing(g, rect, c);
         }
 
         if (_overflow != Rectangle.Empty)
         {
             if (_hotOverflow) Chrome.FillRounded(g, Rectangle.Inflate(_overflow, -S(2), -S(4)), c.HoverBack, Chrome.Radius);
+            if (Focused && _focusOverflow) Chrome.DrawFocusRing(g, Rectangle.Inflate(_overflow, -S(2), -S(4)), c);
             Chrome.DrawText(g, Ellipsis, BoldFont, _overflow, c.Text, ContentAlignment.MiddleCenter);
         }
     }
@@ -1032,8 +1182,10 @@ public class EnterpriseBackstageMenu : EnterpriseContainerBase
     private readonly Panel _content;
     private readonly Dictionary<EnterpriseNavigationItem, Action> _commands = new();
     private readonly Dictionary<EnterpriseNavigationItem, Control> _pages = new();
+    private readonly EnterpriseNavigationItem _back = new("Back", "\u2190") { Key = "__back" };
     private Control? _host;
     private Control? _activePage;
+    private Control? _previousFocus;
 
     public EnterpriseBackstageMenu()
     {
@@ -1049,7 +1201,7 @@ public class EnterpriseBackstageMenu : EnterpriseContainerBase
             Width = 220,
             AccessibleName = "Application menu"
         };
-        _pane.Items.Add(new EnterpriseNavigationItem("Back", "\u2190") { Key = "__back" });
+        _pane.Items.Add(_back);
         _pane.Items.Add(EnterpriseNavigationItem.Separator());
         _pane.ItemInvoked += OnItemInvoked;
         _content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24, 20, 24, 20) };
@@ -1058,9 +1210,24 @@ public class EnterpriseBackstageMenu : EnterpriseContainerBase
         TabStop = false;
     }
 
-    /// <summary>The list on the left; add entries with <see cref="AddPage"/> and <see cref="AddCommand"/>.</summary>
+    /// <summary>The list on the left (right under RTL); add entries with <see cref="AddPage"/> and <see cref="AddCommand"/>.</summary>
     [Browsable(false)]
     public EnterpriseNavigationPane Navigation => _pane;
+
+    private void ApplyDirection()
+    {
+        var rtl = RightToLeft == RightToLeft.Yes;
+        var dock = rtl ? DockStyle.Right : DockStyle.Left;
+        if (_pane.Dock != dock) _pane.Dock = dock;
+        var glyph = rtl ? "\u2192" : "\u2190";
+        if (_back.Glyph != glyph) _back.Glyph = glyph;
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        ApplyDirection();
+    }
 
     [Browsable(false)]
     public bool IsOpen => Visible && Parent is not null;
@@ -1096,9 +1263,18 @@ public class EnterpriseBackstageMenu : EnterpriseContainerBase
     public void Open(Control host)
     {
         ArgumentNullException.ThrowIfNull(host);
+        if (!Visible)
+        {
+            Control? focused = host.FindForm();
+            var form = focused;
+            while (focused is ContainerControl container && container.ActiveControl is { } next) focused = next;
+            _previousFocus = focused == form ? null : focused;
+        }
+
         _host = host;
         if (Parent != host) host.Controls.Add(this);
         BackColor = Colors.Surface;
+        ApplyDirection();
         Visible = true;
         BringToFront();
         var first = _pane.Items.FirstOrDefault(i => _pages.ContainsKey(i));
@@ -1112,7 +1288,20 @@ public class EnterpriseBackstageMenu : EnterpriseContainerBase
         if (!Visible) return;
         Visible = false;
         _host?.Controls.Remove(this);
+        var previous = _previousFocus;
+        _previousFocus = null;
+        if (previous is { IsDisposed: false, CanFocus: true } && !IsAncestorOrSelf(previous)) previous.Focus();
         Closed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private bool IsAncestorOrSelf(Control control)
+    {
+        for (var c = control; c is not null; c = c.Parent)
+        {
+            if (c == this) return true;
+        }
+
+        return false;
     }
 
     private void OnItemInvoked(object? sender, EnterpriseNavigationEventArgs e)

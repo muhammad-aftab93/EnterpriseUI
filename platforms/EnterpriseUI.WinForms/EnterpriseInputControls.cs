@@ -38,7 +38,7 @@ public class EnterpriseInputControl : EnterpriseControlBase
     }
 
     public string PlaceholderText { get => _text.PlaceholderText; set => _text.PlaceholderText = value; }
-    public bool ReadOnly { get => _text.ReadOnly; set { _text.ReadOnly = value; Invalidate(); } }
+    public bool ReadOnly { get => _text.ReadOnly; set { _text.ReadOnly = value; OnThemeApplied(); Invalidate(); } }
     public int MaxLength { get => _text.MaxLength; set => _text.MaxLength = value; }
     public bool UsePasswordChar { get => _text.UseSystemPasswordChar; set => _text.UseSystemPasswordChar = value; }
 
@@ -101,6 +101,13 @@ public class EnterpriseInputControl : EnterpriseControlBase
         LayoutText();
     }
 
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        _text.RightToLeft = RightToLeft;
+        Invalidate();
+    }
+
     private void LayoutText()
     {
         var pad = S(10);
@@ -136,6 +143,9 @@ public class EnterpriseDropDownControl : EnterpriseControlBase
     private bool _hasError;
     private bool _dropDownOpen;
     private ToolStripDropDown? _popup;
+    private long _closedAt;
+    private string _typed = string.Empty;
+    private long _typedAt;
 
     public EnterpriseDropDownControl()
     {
@@ -191,7 +201,7 @@ public class EnterpriseDropDownControl : EnterpriseControlBase
 
     public void ShowDropDown()
     {
-        if (!Enabled || _items.Count == 0) return;
+        if (!Enabled || _items.Count == 0 || _popup is not null) return;
         _dropDownOpen = true;
         NotifyComboState();
         _popup = ChoicePopup.Show(this, new Rectangle(0, 0, Width, Height), _items, SelectedItem, choice => SelectedItem = choice);
@@ -199,6 +209,7 @@ public class EnterpriseDropDownControl : EnterpriseControlBase
         {
             _dropDownOpen = false;
             _popup = null;
+            _closedAt = Environment.TickCount64;
             NotifyComboState();
         };
     }
@@ -232,16 +243,20 @@ public class EnterpriseDropDownControl : EnterpriseControlBase
     {
         base.OnMouseDown(e);
         Focus();
-        if (e.Button == MouseButtons.Left) ShowDropDown();
+        if (e.Button != MouseButtons.Left) return;
+        // The click that dismissed the pop-up must not reopen it.
+        if (_popup is not null) _popup.Close();
+        else if (Environment.TickCount64 - _closedAt > 250) ShowDropDown();
     }
 
-    protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Up or Keys.Down or Keys.Enter or Keys.Space || base.IsInputKey(keyData);
+    protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Up or Keys.Down or Keys.Enter or Keys.Space or Keys.Home or Keys.End or Keys.F4 || base.IsInputKey(keyData);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         switch (e.KeyCode)
         {
+            case Keys.F4:
             case Keys.Down when e.Alt:
             case Keys.Space:
             case Keys.Enter:
@@ -253,11 +268,37 @@ public class EnterpriseDropDownControl : EnterpriseControlBase
             case Keys.Up:
                 SelectedIndex = Math.Max(0, _selected - 1);
                 break;
+            case Keys.Home:
+                SelectedIndex = 0;
+                break;
+            case Keys.End:
+                SelectedIndex = _items.Count - 1;
+                break;
             default:
                 return;
         }
 
         e.Handled = true;
+    }
+
+    protected override void OnKeyPress(KeyPressEventArgs e)
+    {
+        base.OnKeyPress(e);
+        if (char.IsControl(e.KeyChar) || e.KeyChar == ' ' || _items.Count == 0) return;
+        var now = Environment.TickCount64;
+        if (now - _typedAt > 800) _typed = string.Empty;
+        _typedAt = now;
+        var prefix = _typed + e.KeyChar;
+        var start = _typed.Length == 0 ? _selected + 1 : Math.Max(0, _selected);
+        for (var i = 0; i < _items.Count; i++)
+        {
+            var index = (start + i) % _items.Count;
+            if (!_items[index].StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase)) continue;
+            _typed = prefix;
+            SelectedIndex = index;
+            e.Handled = true;
+            return;
+        }
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -271,8 +312,9 @@ public class EnterpriseDropDownControl : EnterpriseControlBase
         Chrome.DrawRoundedBorder(g, rect, border, Chrome.Radius, Focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
 
         var text = SelectedItem;
-        Chrome.DrawText(g, text ?? PlaceholderText, Font, new Rectangle(S(10), 0, Math.Max(0, Width - S(40)), Height), text is null || !Enabled ? Colors.Muted : Colors.Text);
-        Chrome.DrawChevron(g, new Rectangle(Width - S(30), 0, S(24), Height), ChevronDirection.Down, Colors.Muted);
+        var rtl = Rtl.On(this);
+        Chrome.DrawText(g, text ?? PlaceholderText, Font, Rtl.Mirror(new Rectangle(S(10), 0, Math.Max(0, Width - S(40)), Height), Width, rtl), text is null || !Enabled ? Colors.Muted : Colors.Text, rightToLeft: RightToLeft);
+        Chrome.DrawChevron(g, Rtl.Mirror(new Rectangle(Width - S(30), 0, S(24), Height), Width, rtl), ChevronDirection.Down, Colors.Muted);
     }
 }
 
@@ -280,6 +322,8 @@ public class EnterpriseDropDownControl : EnterpriseControlBase
 public class EnterpriseCheckControl : EnterpriseControlBase
 {
     private bool _checked;
+    private bool _readOnly;
+    private bool _hasError;
 
     public EnterpriseCheckControl()
     {
@@ -302,7 +346,23 @@ public class EnterpriseCheckControl : EnterpriseControlBase
         }
     }
 
-    public bool ReadOnly { get; set; }
+    public bool HasError
+    {
+        get => _hasError;
+        set { _hasError = value; Invalidate(); }
+    }
+
+    public bool ReadOnly
+    {
+        get => _readOnly;
+        set
+        {
+            if (_readOnly == value) return;
+            _readOnly = value;
+            Invalidate();
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
+        }
+    }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
@@ -327,7 +387,8 @@ public class EnterpriseCheckControl : EnterpriseControlBase
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var size = S(18);
-        var box = new Rectangle(S(2), (Height - size) / 2, size, size);
+        var rtl = Rtl.On(this);
+        var box = Rtl.Mirror(new Rectangle(S(2), (Height - size) / 2, size, size), Width, rtl);
         if (Focused)
         {
             using var path = Chrome.RoundedRect(Rectangle.Inflate(box, S(3), S(3)), S(5));
@@ -336,7 +397,24 @@ public class EnterpriseCheckControl : EnterpriseControlBase
         }
 
         Chrome.DrawCheckBox(g, Colors, box, _checked ? CheckState.Checked : CheckState.Unchecked, Enabled && !ReadOnly, IsHovered);
-        Chrome.DrawText(g, Text, Font, new Rectangle(box.Right + S(10), 0, Math.Max(0, Width - box.Right - S(12)), Height), Enabled ? Colors.Text : Colors.Disabled);
+        if (_hasError) Chrome.DrawRoundedBorder(g, new Rectangle(box.X - 2, box.Y - 2, box.Width + 5, box.Height + 5), Colors.Danger, 3, 1.5f);
+        var labelArea = rtl ? new Rectangle(S(12), 0, Math.Max(0, box.X - S(10) - S(12)), Height) : new Rectangle(box.Right + S(10), 0, Math.Max(0, Width - box.Right - S(12)), Height);
+        var (label, index) = Mnemonic.Parse(Text);
+        Mnemonic.DrawParsed(g, label, index, Font, labelArea, Enabled ? Colors.Text : Colors.Disabled, rtl ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft, ShowKeyboardCues, false, rtl);
+    }
+
+    protected override bool ProcessMnemonic(char charCode)
+    {
+        if (!CanFocus || !Enabled || !IsMnemonic(charCode, Text)) return false;
+        Focus();
+        if (!ReadOnly) Checked = !Checked;
+        return true;
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
     }
 
     protected override AccessibleObject CreateAccessibilityInstance() => new CheckAccessibleObject(this);

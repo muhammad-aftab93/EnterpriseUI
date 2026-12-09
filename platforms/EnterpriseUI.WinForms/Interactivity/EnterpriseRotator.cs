@@ -72,6 +72,7 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
     private bool _userPaused;
     private HorizontalAlignment _alignment = HorizontalAlignment.Center;
     private int _hotNav = -1;
+    private int _linkFocus = -1;
 
     public EnterpriseRotatorControl()
     {
@@ -93,7 +94,7 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
     public ObservableCollection<RotatorPanel> Panels => _panels;
 
     [DefaultValue(RotatorEffect.Fade)]
-    public RotatorEffect Effect { get => _effect; set => _effect = value; }
+    public RotatorEffect Effect { get => _effect; set { _effect = value; Invalidate(); } }
 
     /// <summary>Time a panel stays before the next one appears.</summary>
     [DefaultValue(4000)]
@@ -179,6 +180,7 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
         if (args.Cancel) return;
 
         _direction = direction != 0 ? Math.Sign(direction) : index > _index ? 1 : -1;
+        _linkFocus = -1;
         _from = _index;
         _index = index;
         if (_effect == RotatorEffect.None || _transitionMs == 0 || !IsHandleCreated) { _from = -1; Invalidate(); }
@@ -205,6 +207,7 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
     {
         DisposeFaces();
         _index = _panels.Count == 0 ? 0 : Math.Clamp(_index, 0, _panels.Count - 1);
+        _linkFocus = -1;
         _from = -1;
         RestartTimer();
         Invalidate();
@@ -350,6 +353,12 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
         else g.DrawImageUnscaled(FaceOf(_index).Bitmap, 0, 0);
 
         PaintChrome(g, c);
+        if (Focused && _linkFocus >= 0 && !(_from >= 0 && _progress.IsRunning))
+        {
+            var links = LinkInfo();
+            if (_linkFocus < links.Count) Chrome.DrawFocusRing(g, Rectangle.Inflate(links[_linkFocus].Bounds, 2, 1), c, 2);
+        }
+
         if (Focused)
         {
             using var ring = new Pen(c.FocusRing, 2f);
@@ -501,6 +510,7 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
     protected override void OnLostFocus(EventArgs e)
     {
         base.OnLostFocus(e);
+        _linkFocus = -1;
         RestartTimer();
         Invalidate();
     }
@@ -510,6 +520,19 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
         if (_panels.Count == 0 || _progress.IsRunning && _from >= 0) return null;
         var face = FaceOf(_index);
         return face.Layout?.LinkAt(p, face.Origin);
+    }
+
+    private List<(string Href, string Text, Rectangle Bounds)> LinkInfo()
+    {
+        var result = new List<(string, string, Rectangle)>();
+        if (_panels.Count == 0 || FaceOf(_index) is not { Layout: { } layout } face) return result;
+        foreach (var group in layout.Pieces.Where(p => p.Href != null).GroupBy(p => p.Href!))
+        {
+            var bounds = layout.LinkBounds(group.Key, face.Origin).Aggregate(Rectangle.Union);
+            result.Add((group.Key, string.Join(" ", group.Select(p => p.Text)), bounds));
+        }
+
+        return result;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -548,12 +571,41 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
         if (LinkAt(e.Location) is { } href) LinkClicked?.Invoke(this, new LinkClickedEventArgs(href));
     }
 
-    protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Home or Keys.End or Keys.Space || base.IsInputKey(keyData);
+    protected override bool IsInputKey(Keys keyData)
+    {
+        var key = keyData & Keys.KeyCode;
+        if (key == Keys.Tab && (keyData & Keys.Control) == 0)
+        {
+            var count = LinkInfo().Count;
+            if ((keyData & Keys.Shift) != 0 ? _linkFocus >= 0 : _linkFocus + 1 < count) return true;
+        }
+
+        return key == Keys.Enter && _linkFocus >= 0 || key is Keys.Left or Keys.Right or Keys.Home or Keys.End or Keys.Space || base.IsInputKey(keyData);
+    }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         if (_panels.Count == 0) return;
+        if (e.KeyCode == Keys.Tab && !e.Control)
+        {
+            var next = _linkFocus + (e.Shift ? -1 : 1);
+            if (next < -1 || next >= LinkInfo().Count) return;
+            _linkFocus = next;
+            Invalidate();
+            if (next >= 0) AccessibilityNotifyClients(AccessibleEvents.Focus, next);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.KeyCode == Keys.Enter && _linkFocus >= 0)
+        {
+            var links = LinkInfo();
+            if (_linkFocus < links.Count) LinkClicked?.Invoke(this, new LinkClickedEventArgs(links[_linkFocus].Href));
+            e.Handled = true;
+            return;
+        }
+
         var rtl = RightToLeft == RightToLeft.Yes ? -1 : 1;
         switch (e.KeyCode)
         {
@@ -568,13 +620,13 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
         e.Handled = true;
     }
 
-    protected override AccessibleObject CreateAccessibilityInstance() => new ValueAccessibleObject(this, () =>
+    protected override AccessibleObject CreateAccessibilityInstance() => new InteractivePartsAccessibleObject(this, () =>
     {
         if (_panels.Count == 0) return "Empty";
         var panel = _panels[_index];
         var title = panel.Title ?? LabelMarkup.ToPlainText(LabelMarkup.Parse(panel.Content, panel.Mode));
         return $"Panel {_index + 1} of {_panels.Count}: {title}";
-    });
+    }, () => LinkInfo().Select(l => new InteractivePart(l.Text, AccessibleRole.Link, l.Bounds, "Open", () => LinkClicked?.Invoke(this, new LinkClickedEventArgs(l.Href)), Value: l.Href)).ToList());
 
     protected override void Dispose(bool disposing)
     {

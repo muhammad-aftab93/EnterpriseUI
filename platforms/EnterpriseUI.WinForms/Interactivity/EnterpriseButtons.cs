@@ -43,6 +43,7 @@ public class EnterpriseButtonControl : EnterpriseButtonBase, IButtonControl
 public class EnterpriseToggleButtonControl : EnterpriseButtonBase
 {
     private CheckState _state;
+    private string? _groupName;
 
     public EnterpriseToggleButtonControl() => AccessibleRole = AccessibleRole.CheckButton;
 
@@ -54,7 +55,15 @@ public class EnterpriseToggleButtonControl : EnterpriseButtonBase
     /// <summary>Toggle buttons sharing a group name under one parent behave like radio buttons.</summary>
     [Category("Behavior"), Description("Toggle buttons with the same group name behave like radio buttons.")]
     [DefaultValue(null)]
-    public string? GroupName { get; set; }
+    public string? GroupName
+    {
+        get => _groupName;
+        set
+        {
+            _groupName = value;
+            AccessibleRole = string.IsNullOrEmpty(value) ? AccessibleRole.CheckButton : AccessibleRole.RadioButton;
+        }
+    }
 
     /// <summary>Whether the button is latched on.</summary>
     [Category("Appearance"), Description("Whether the button is latched on.")]
@@ -164,18 +173,19 @@ public class EnterpriseToggleButtonControl : EnterpriseButtonBase
 public class EnterpriseSplitButtonControl : EnterpriseButtonBase
 {
     private readonly ContextMenuStrip _menu = new();
-    private readonly ValueAnimator _arrowHover = new();
+    private readonly ButtonAnimator _arrowHover = new();
     private int _hotPart;
     private int _pressedPart;
     private DateTime _menuClosedAt = DateTime.MinValue;
     private bool _menuOpen;
+    private bool _isSplitMode = true;
 
     public EnterpriseSplitButtonControl()
     {
         Size = new Size(175, 34);
         AccessibleRole = AccessibleRole.SplitButton;
-        _menu.Opened += (_, _) => { _menuOpen = true; Invalidate(); };
-        _menu.Closed += (_, _) => { _menuOpen = false; _menuClosedAt = DateTime.UtcNow; Invalidate(); DropDownClosed?.Invoke(this, EventArgs.Empty); };
+        _menu.Opened += (_, _) => { _menuOpen = true; Invalidate(); AccessibilityNotifyClients(AccessibleEvents.StateChange, -1); };
+        _menu.Closed += (_, _) => { _menuOpen = false; _menuClosedAt = DateTime.UtcNow; Invalidate(); AccessibilityNotifyClients(AccessibleEvents.StateChange, -1); DropDownClosed?.Invoke(this, EventArgs.Empty); };
         _menu.Opening += (_, _) => DropDownOpening?.Invoke(this, EventArgs.Empty);
         _arrowHover.Updated += (_, _) => Invalidate();
         ApplyMenuTheme();
@@ -184,7 +194,16 @@ public class EnterpriseSplitButtonControl : EnterpriseButtonBase
     /// <summary>True: the main part clicks and only the arrow opens the menu. False: the whole button opens the menu.</summary>
     [Category("Behavior"), Description("True: the main part clicks and the arrow opens the menu. False: the whole button opens the menu.")]
     [DefaultValue(true)]
-    public bool IsSplitMode { get; set; } = true;
+    public bool IsSplitMode
+    {
+        get => _isSplitMode;
+        set
+        {
+            if (_isSplitMode == value) return;
+            _isSplitMode = value;
+            Invalidate();
+        }
+    }
 
     /// <summary>The items of the drop-down menu.</summary>
     [Browsable(false)]
@@ -227,7 +246,10 @@ public class EnterpriseSplitButtonControl : EnterpriseButtonBase
     public void ClearOptions() => _menu.Items.Clear();
 
     private int ArrowWidth => S(30);
-    private Rectangle ArrowRect => new(FaceBounds.Right - ArrowWidth, FaceBounds.Y, ArrowWidth, FaceBounds.Height);
+    protected override int BadgeEdgeInset => ArrowWidth - S(4);
+    private bool Mirrored => RightToLeft == RightToLeft.Yes;
+    private Rectangle ArrowRect => new(Mirrored ? FaceBounds.X : FaceBounds.Right - ArrowWidth, FaceBounds.Y, ArrowWidth, FaceBounds.Height);
+    private Rectangle PrimaryRect => Mirrored ? Rectangle.FromLTRB(ArrowRect.Right, FaceBounds.Y, FaceBounds.Right, FaceBounds.Bottom) : Rectangle.FromLTRB(FaceBounds.X, FaceBounds.Y, ArrowRect.X, FaceBounds.Bottom);
 
     /// <summary>The size of a plain button plus the drop-down arrow.</summary>
     public override Size GetPreferredSize(Size proposedSize)
@@ -236,13 +258,21 @@ public class EnterpriseSplitButtonControl : EnterpriseButtonBase
         return new Size(size.Width + ArrowWidth - S(4), size.Height);
     }
 
-    private int PartAt(Point p) => !IsSplitMode || ArrowRect.Contains(p) || p.X >= ArrowRect.X ? 2 : 1;
+    private int PartAt(Point p) => !IsSplitMode || ArrowRect.Contains(p) || (Mirrored ? p.X <= ArrowRect.Right : p.X >= ArrowRect.X) ? 2 : 1;
 
     public void ShowMenu()
     {
         if (!Enabled || _menu.Items.Count == 0) return;
         _menu.MinimumSize = new Size(Width, 0);
-        _menu.Show(this, new Point(0, Height));
+        _menu.RightToLeft = RightToLeft;
+        if (!Mirrored)
+        {
+            _menu.Show(this, new Point(0, Height));
+            return;
+        }
+
+        var menuWidth = Math.Max(Width, _menu.GetPreferredSize(Size.Empty).Width);
+        _menu.Show(PointToScreen(new Point(Width - menuWidth, Height)));
     }
 
     private void ApplyMenuTheme()
@@ -315,6 +345,83 @@ public class EnterpriseSplitButtonControl : EnterpriseButtonBase
 
     protected override AccessibleStates StateFlags() => (_menuOpen ? AccessibleStates.Expanded : AccessibleStates.Collapsed) | base.StateFlags();
 
+    protected override AccessibleObject CreateAccessibilityInstance() => new SplitAccessibleObject(this);
+
+    private void RunPrimaryAction() => OnClick(EventArgs.Empty);
+
+    /// <summary>Exposes the main part and the menu arrow as two children with their own default actions.</summary>
+    private sealed class SplitAccessibleObject : ButtonAccessibleObject
+    {
+        private readonly EnterpriseSplitButtonControl _split;
+        private readonly PartAccessibleObject _primary;
+        private readonly PartAccessibleObject _menu;
+
+        public SplitAccessibleObject(EnterpriseSplitButtonControl owner) : base(owner)
+        {
+            _split = owner;
+            _primary = new PartAccessibleObject(this, owner, 1);
+            _menu = new PartAccessibleObject(this, owner, 2);
+        }
+
+        public override int GetChildCount() => _split.IsSplitMode ? 2 : 0;
+
+        public override AccessibleObject? GetChild(int index) => !_split.IsSplitMode ? null : index == 0 ? _primary : index == 1 ? _menu : null;
+
+        public override AccessibleObject? HitTest(int x, int y)
+        {
+            if (!_split.IsSplitMode) return base.HitTest(x, y);
+            return _split.PartAt(_split.PointToClient(new Point(x, y))) == 1 ? _primary : _menu;
+        }
+    }
+
+    private sealed class PartAccessibleObject : AccessibleObject
+    {
+        private readonly SplitAccessibleObject _parent;
+        private readonly EnterpriseSplitButtonControl _split;
+        private readonly int _part;
+
+        public PartAccessibleObject(SplitAccessibleObject parent, EnterpriseSplitButtonControl split, int part)
+        {
+            _parent = parent;
+            _split = split;
+            _part = part;
+        }
+
+        public override AccessibleObject? Parent => _parent;
+        public override string? Name => _part == 1 ? _split.AccessibleLabel : _split.AccessibleLabel + " menu";
+        public override AccessibleRole Role => _part == 1 ? AccessibleRole.PushButton : AccessibleRole.ButtonDropDown;
+        public override string? DefaultAction => _part == 1 ? "Press" : "Open menu";
+        public override Rectangle Bounds => _split.RectangleToScreen(_part == 1 ? _split.PrimaryRect : _split.ArrowRect);
+
+        public override AccessibleStates State
+        {
+            get
+            {
+                var state = AccessibleStates.Focusable;
+                if (!_split.Enabled) state |= AccessibleStates.Unavailable;
+                if (_part == 2) state |= _split.IsDropDownOpen ? AccessibleStates.Expanded : AccessibleStates.Collapsed;
+                return state;
+            }
+        }
+
+        public override AccessibleObject? Navigate(AccessibleNavigation direction)
+        {
+            var forward = _split.Mirrored ? AccessibleNavigation.Left : AccessibleNavigation.Right;
+            var backward = _split.Mirrored ? AccessibleNavigation.Right : AccessibleNavigation.Left;
+            if (_part == 1 && (direction == AccessibleNavigation.Next || direction == forward || direction == AccessibleNavigation.Down)) return _parent.GetChild(1);
+            if (_part == 2 && (direction == AccessibleNavigation.Previous || direction == backward || direction == AccessibleNavigation.Up)) return _parent.GetChild(0);
+            return null;
+        }
+
+        public override void DoDefaultAction()
+        {
+            if (!_split.IsHandleCreated || !_split.Enabled) return;
+            var action = _part == 1 ? new Action(_split.RunPrimaryAction) : _split.ShowMenu;
+            if (_split.InvokeRequired) _split.BeginInvoke(action);
+            else action();
+        }
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -327,7 +434,6 @@ public class EnterpriseSplitButtonControl : EnterpriseButtonBase
         var fore = ForeFor(fill, outline);
 
         var arrow = ArrowRect;
-        var contentRight = IsSplitMode ? arrow.X : face.Right - arrow.Width;
         if (IsSplitMode)
         {
             if (_arrowHover.Value > 0.01 && Enabled)
@@ -341,11 +447,13 @@ public class EnterpriseSplitButtonControl : EnterpriseButtonBase
             }
 
             using var pen = new Pen(Color.FromArgb(Enabled ? 120 : 60, fore));
-            g.DrawLine(pen, arrow.X, face.Y + S(7), arrow.X, face.Bottom - S(8));
+            var dividerX = Mirrored ? arrow.Right : arrow.X;
+            g.DrawLine(pen, dividerX, face.Y + S(7), dividerX, face.Bottom - S(8));
         }
 
-        PaintContent(g, ContentArea(face, face.Right - contentRight - S(4)), fore);
+        PaintContent(g, ContentArea(face, arrow.Width - S(4) + BadgeReserve), fore);
         Chrome.DrawChevron(g, arrow, _menuOpen ? ChevronDirection.Up : ChevronDirection.Down, fore, 1.8f);
+        PaintBadge(g, face, fill);
         PaintFocus(g);
     }
 

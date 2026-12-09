@@ -50,7 +50,9 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
     private int _hotColumn = -1;
     private int _sortColumn = -1;
     private bool _sortDescending = true;
-
+    private int _minimumCellWidth = 56;
+    private int _minimumCellHeight = 28;
+    private (double Min, double Max)? _dataRange;
     public EnterpriseHeatMapControl()
     {
         Size = new Size(640, 380);
@@ -63,8 +65,8 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
     public IReadOnlyList<string> RowLabels => _rows;
     public IReadOnlyList<string> ColumnLabels => _columns;
     public string Title { get; set; } = string.Empty;
-    public int MinimumCellWidth { get; set; } = 56;
-    public int MinimumCellHeight { get; set; } = 28;
+    public int MinimumCellWidth { get => _minimumCellWidth; set { _minimumCellWidth = Math.Max(1, value); InvalidateMetrics(labels: false); UpdateScrollBars(); } }
+    public int MinimumCellHeight { get => _minimumCellHeight; set { _minimumCellHeight = Math.Max(1, value); InvalidateMetrics(labels: false); UpdateScrollBars(); } }
 
     public HeatMapScale Scale { get => _scale; set { _scale = value; Invalidate(); } }
     public double? Minimum { get => _minimum; set { _minimum = value; Invalidate(); } }
@@ -89,6 +91,7 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
         _columns.Clear();
         _columns.AddRange(columns);
         _values = (double?[,])values.Clone();
+        _dataRange = null;
         _selectedRow = _selectedColumn = -1;
         _sortColumn = -1;
         InvalidateMetrics(labels: true);
@@ -159,17 +162,21 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
 
     private (double Min, double Max) Range()
     {
-        var min = double.MaxValue;
-        var max = double.MinValue;
-        foreach (var v in _values)
+        if (_dataRange is not { } data)
         {
-            if (v is not { } value) continue;
-            min = Math.Min(min, value);
-            max = Math.Max(max, value);
+            var min = double.MaxValue;
+            var max = double.MinValue;
+            foreach (var v in _values)
+            {
+                if (v is not { } value) continue;
+                min = Math.Min(min, value);
+                max = Math.Max(max, value);
+            }
+
+            _dataRange = data = min > max ? (0, 1) : (min, max);
         }
 
-        if (min > max) return (0, 1);
-        return (_minimum ?? min, _maximum ?? max);
+        return (_minimum ?? data.Min, _maximum ?? data.Max);
     }
 
     private Color ColorFor(double value, double min, double max)
@@ -274,16 +281,20 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
     {
         var (cw, ch, rh, hh) = Metrics();
         var view = ViewPort;
-        return new Rectangle(view.X + rh + column * cw - ScrollX, view.Y + LegendPx + hh + row * ch - ScrollY, cw, ch);
+        return MirrorInView(new Rectangle(view.X + rh + column * cw - ScrollX, view.Y + LegendPx + hh + row * ch - ScrollY, cw, ch));
     }
+
+    // Maps a control x (mirrored in RTL) back to the unmirrored layout x used by the metrics.
+    private int LtrX(int x) => IsRtl ? MirrorXInView(x) - 1 : x;
 
     private (int Row, int Column) CellAt(Point location)
     {
         var (cw, ch, rh, hh) = Metrics();
         var view = ViewPort;
-        var x = location.X - view.X - rh + ScrollX;
+        var lx = LtrX(location.X);
+        var x = lx - view.X - rh + ScrollX;
         var y = location.Y - view.Y - LegendPx - hh + ScrollY;
-        if (location.X < view.X + rh || location.Y < view.Y + LegendPx + hh) return (-1, -1);
+        if (lx < view.X + rh || location.Y < view.Y + LegendPx + hh) return (-1, -1);
         var column = x / Math.Max(1, cw);
         var row = y / Math.Max(1, ch);
         return row >= 0 && row < _rows.Count && column >= 0 && column < _columns.Count ? (row, column) : (-1, -1);
@@ -381,17 +392,17 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
                     var rect = _column < 0
                         ? new Rectangle(view.X, view.Y + _owner.LegendPx, rh, hh)
                         : new Rectangle(view.X + rh + _column * cw - _owner.ScrollX, view.Y + _owner.LegendPx, cw, hh);
-                    return _owner.RectangleToScreen(rect);
+                    return _owner.RectangleToScreen(_owner.MirrorInView(rect));
                 }
 
-                var cell = _column < 0 ? _owner.CellRect(_row, 0) : _owner.CellRect(_row, _column);
                 if (_column < 0)
                 {
-                    var (_, _, rh, _) = _owner.Metrics();
-                    cell.X = _owner.ViewPort.X;
-                    cell.Width = rh;
+                    var (_, ch, rh, _) = _owner.Metrics();
+                    var rowRect = _owner.CellRect(_row, 0);
+                    return _owner.RectangleToScreen(_owner.MirrorInView(new Rectangle(_owner.ViewPort.X, rowRect.Y, rh, ch)));
                 }
-                return _owner.RectangleToScreen(cell);
+
+                return _owner.RectangleToScreen(_owner.CellRect(_row, _column));
             }
         }
         public override AccessibleStates State
@@ -451,7 +462,8 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
 
         var (cw, ch, rh, hh) = Metrics();
         var (min, max) = Range();
-        var cellsArea = new Rectangle(view.X + rh, view.Y + LegendPx + hh, Math.Max(0, view.Width - rh), Math.Max(0, view.Height - LegendPx - hh));
+        var cellsArea = MirrorInView(new Rectangle(view.X + rh, view.Y + LegendPx + hh, Math.Max(0, view.Width - rh), Math.Max(0, view.Height - LegendPx - hh)));
+        var rtl = IsRtl;
 
         g.SetClip(cellsArea);
         var firstRow = Math.Max(0, ScrollY / ch);
@@ -463,24 +475,27 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
             for (var c = firstColumn; c <= lastColumn; c++) PaintCell(g, r, c, min, max);
         }
 
-        g.SetClip(new Rectangle(view.X, cellsArea.Y, Math.Min(rh, view.Width), cellsArea.Height));
+        var rowHeaderClip = MirrorInView(new Rectangle(view.X, cellsArea.Y, Math.Min(rh, view.Width), cellsArea.Height));
+        g.SetClip(rowHeaderClip);
         for (var r = firstRow; r <= lastRow; r++)
         {
             var rect = CellRect(r, 0);
             var back = r == _hotRow && Enabled ? Chrome.Blend(Colors.Header, Colors.Primary, 0.12) : Colors.Header;
-            using (var brush = new SolidBrush(back)) g.FillRectangle(brush, view.X, rect.Y, rh, rect.Height);
-            Chrome.DrawText(g, _rows[r], r == _selectedRow ? BoldFont : Font, new Rectangle(view.X + S(10), rect.Y, rh - S(16), rect.Height), Colors.Text);
+            using (var brush = new SolidBrush(back)) g.FillRectangle(brush, MirrorInView(new Rectangle(view.X, rect.Y, rh, rect.Height)));
+            Chrome.DrawText(g, _rows[r], r == _selectedRow ? BoldFont : Font, MirrorInView(new Rectangle(view.X + S(10), rect.Y, rh - S(16), rect.Height)), Colors.Text, rightToLeft: RightToLeft);
         }
 
-        g.SetClip(new Rectangle(cellsArea.X, view.Y + LegendPx, cellsArea.Width, hh));
+        g.SetClip(MirrorInView(new Rectangle(view.X + rh, view.Y + LegendPx, cellsArea.Width, hh)));
         PaintColumnHeaders(g, cw, hh);
-        g.SetClip(new Rectangle(view.X, view.Y + LegendPx, Math.Min(rh, view.Width), hh));
-        using (var corner = new SolidBrush(Colors.Header)) g.FillRectangle(corner, view.X, view.Y + LegendPx, rh, hh);
+        var corner = MirrorInView(new Rectangle(view.X, view.Y + LegendPx, rh, hh));
+        g.SetClip(Rectangle.Intersect(corner, view));
+        using (var cornerBrush = new SolidBrush(Colors.Header)) g.FillRectangle(cornerBrush, corner);
         g.ResetClip();
         using (var pen = new Pen(Colors.Border))
         {
             g.DrawLine(pen, view.X, view.Y + LegendPx + hh - 1, view.Right, view.Y + LegendPx + hh - 1);
-            g.DrawLine(pen, view.X + rh - 1, view.Y + LegendPx, view.X + rh - 1, view.Bottom);
+            var dividerX = rtl ? view.Right - rh : view.X + rh - 1;
+            g.DrawLine(pen, dividerX, view.Y + LegendPx, dividerX, view.Bottom);
         }
 
         if (_showLegend) PaintLegend(g, view, min, max);
@@ -532,11 +547,12 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
             }
 
             var label = _columns[c];
+            var rtl = IsRtl;
             if (!angled)
             {
                 var arrow = c == _sortColumn ? S(18) : 0;
-                Chrome.DrawText(g, label, c == _selectedColumn ? BoldFont : Font, new Rectangle(cell.X + S(4), cell.Y, cell.Width - S(8) - arrow, cell.Height), Colors.Text, ContentAlignment.MiddleCenter);
-                if (c == _sortColumn) Chrome.DrawChevron(g, new Rectangle(cell.Right - S(22), cell.Y, S(18), cell.Height), _sortDescending ? ChevronDirection.Down : ChevronDirection.Up, Colors.Primary, 1.6f);
+                Chrome.DrawText(g, label, c == _selectedColumn ? BoldFont : Font, new Rectangle(cell.X + S(4) + (rtl ? arrow : 0), cell.Y, cell.Width - S(8) - arrow, cell.Height), Colors.Text, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
+                if (c == _sortColumn) Chrome.DrawChevron(g, new Rectangle(rtl ? cell.X + S(4) : cell.Right - S(22), cell.Y, S(18), cell.Height), _sortDescending ? ChevronDirection.Down : ChevronDirection.Up, Colors.Primary, 1.6f);
             }
             else
             {
@@ -544,14 +560,17 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                 g.TranslateTransform(cell.X + cw / 2f, cell.Bottom - S(6));
-                g.RotateTransform(-45);
+                g.RotateTransform(rtl ? 45 : -45);
                 using var brush = new SolidBrush(Colors.Text);
-                g.DrawString(label, c == _selectedColumn ? BoldFont : Font, brush, 0, -Font.Height / 2f, StringFormat.GenericTypographic);
+                using var format = new StringFormat(StringFormat.GenericTypographic);
+                if (rtl) format.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+                g.DrawString(label, c == _selectedColumn ? BoldFont : Font, brush, 0, -Font.Height / 2f, format);
                 g.Restore(state);
             }
 
             using var divider = new Pen(Chrome.Blend(Colors.Header, Colors.Border, 0.9));
-            g.DrawLine(divider, cell.Right - 1, cell.Y + S(6), cell.Right - 1, cell.Bottom - S(6));
+            var dividerX = rtl ? cell.X : cell.Right - 1;
+            g.DrawLine(divider, dividerX, cell.Y + S(6), dividerX, cell.Bottom - S(6));
         }
     }
 
@@ -561,7 +580,8 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
         using (var brush = new SolidBrush(Chrome.Blend(Colors.Surface, Colors.Header, 0.4))) g.FillRectangle(brush, band);
         using (var pen = new Pen(Chrome.Blend(Colors.Surface, Colors.Border, 0.7))) g.DrawLine(pen, band.X, band.Bottom - 1, band.Right, band.Bottom - 1);
 
-        if (Title.Length > 0) Chrome.DrawText(g, Title, BoldFont, new Rectangle(band.X + S(12), band.Y, Math.Max(0, band.Width / 2), band.Height), Colors.Text);
+        var rtl = IsRtl;
+        if (Title.Length > 0) Chrome.DrawText(g, Title, BoldFont, MirrorInView(new Rectangle(band.X + S(12), band.Y, Math.Max(0, band.Width / 2), band.Height)), Colors.Text, rightToLeft: RightToLeft);
 
         var barWidth = Math.Min(S(220), Math.Max(S(60), band.Width / 3));
         var minText = min.ToString(_valueFormat, CultureInfo.CurrentCulture);
@@ -571,17 +591,19 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
         var bar = new Rectangle(band.Right - S(12) - maxWidth - barWidth, band.Y + (band.Height - S(12)) / 2, barWidth, S(12));
         if (bar.X < band.X) return;
 
+        var drawnBar = MirrorInView(bar);
         for (var x = 0; x < bar.Width; x++)
         {
             var value = min + (max - min) * x / Math.Max(1, bar.Width - 1);
             using var pen = new Pen(ColorFor(value, min, max));
-            g.DrawLine(pen, bar.X + x, bar.Y, bar.X + x, bar.Bottom - 1);
+            var px = rtl ? drawnBar.Right - 1 - x : drawnBar.X + x;
+            g.DrawLine(pen, px, drawnBar.Y, px, drawnBar.Bottom - 1);
         }
 
         using var edge = new Pen(Colors.Border);
-        g.DrawRectangle(edge, bar.X, bar.Y, bar.Width - 1, bar.Height - 1);
-        Chrome.DrawText(g, minText, Font, new Rectangle(bar.X - minWidth - S(4), band.Y, minWidth, band.Height), Colors.Muted, ContentAlignment.MiddleRight);
-        Chrome.DrawText(g, maxText, Font, new Rectangle(bar.Right + S(4), band.Y, maxWidth, band.Height), Colors.Muted);
+        g.DrawRectangle(edge, drawnBar.X, drawnBar.Y, drawnBar.Width - 1, drawnBar.Height - 1);
+        Chrome.DrawText(g, minText, Font, MirrorInView(new Rectangle(bar.X - minWidth - S(4), band.Y, minWidth, band.Height)), Colors.Muted, ContentAlignment.MiddleRight, rightToLeft: RightToLeft);
+        Chrome.DrawText(g, maxText, Font, MirrorInView(new Rectangle(bar.Right + S(4), band.Y, maxWidth, band.Height)), Colors.Muted, rightToLeft: RightToLeft);
     }
 
     // ---- input --------------------------------------------------------------------------
@@ -592,8 +614,9 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
         var (row, column) = CellAt(e.Location);
         var (cw, _, rh, hh) = Metrics();
         var view = ViewPort;
-        var overHeader = e.Y >= view.Y + LegendPx && e.Y < view.Y + LegendPx + hh && e.X >= view.X + rh;
-        var headerColumn = overHeader ? Math.Clamp((e.X - view.X - rh + ScrollX) / Math.Max(1, cw), 0, Math.Max(0, _columns.Count - 1)) : -1;
+        var lx = LtrX(e.X);
+        var overHeader = e.Y >= view.Y + LegendPx && e.Y < view.Y + LegendPx + hh && lx >= view.X + rh;
+        var headerColumn = overHeader ? Math.Clamp((lx - view.X - rh + ScrollX) / Math.Max(1, cw), 0, Math.Max(0, _columns.Count - 1)) : -1;
         var hotColumn = column >= 0 ? column : headerColumn;
         if (row != _hotRow || hotColumn != _hotColumn)
         {
@@ -636,9 +659,10 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
 
         var (cw, _, rh, hh) = Metrics();
         var view = ViewPort;
-        if (_columns.Count > 0 && e.Y >= view.Y + LegendPx && e.Y < view.Y + LegendPx + hh && e.X >= view.X + rh)
+        var lx = LtrX(e.X);
+        if (_columns.Count > 0 && e.Y >= view.Y + LegendPx && e.Y < view.Y + LegendPx + hh && lx >= view.X + rh)
         {
-            var header = Math.Clamp((e.X - view.X - rh + ScrollX) / Math.Max(1, cw), 0, _columns.Count - 1);
+            var header = Math.Clamp((lx - view.X - rh + ScrollX) / Math.Max(1, cw), 0, _columns.Count - 1);
             SortRowsByColumn(header, _sortColumn == header ? !_sortDescending : true);
         }
     }
@@ -669,7 +693,8 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
         var row = Math.Max(0, _selectedRow);
         var column = Math.Max(0, _selectedColumn);
         var page = Math.Max(1, ViewPort.Height / Math.Max(1, S(MinimumCellHeight)) - 1);
-        switch (e.KeyCode)
+        var key = !IsRtl ? e.KeyCode : e.KeyCode == Keys.Left ? Keys.Right : e.KeyCode == Keys.Right ? Keys.Left : e.KeyCode;
+        switch (key)
         {
             case Keys.Down: Select(_selectedRow < 0 ? 0 : row + 1, column); break;
             case Keys.Up: Select(row - 1, column); break;

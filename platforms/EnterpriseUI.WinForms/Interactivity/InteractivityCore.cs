@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -86,7 +86,8 @@ internal sealed class FrameClock : IDisposable
         set
         {
             if (value == _timer.Enabled) return;
-            if (value) _timer.Start(); else _timer.Stop();
+            if (value && SystemInformation.UIEffectsEnabled) _timer.Start();
+            else if (!value) _timer.Stop();
         }
     }
 
@@ -132,6 +133,103 @@ internal sealed class ValueAccessibleObject : Control.ControlAccessibleObject
     }
 
     public override AccessibleStates State => base.State | (_states?.Invoke() ?? AccessibleStates.None);
+}
+
+/// <summary>One painted sub-element (button, row, tab) exposed to assistive technology; <paramref name="Bounds"/> is in client coordinates.</summary>
+internal sealed record InteractivePart(string Name, AccessibleRole Role, Rectangle Bounds, string? DefaultAction = null, Action? Invoke = null, AccessibleStates State = AccessibleStates.None, string? Value = null);
+
+/// <summary>Accessible object of a painted control: reports a value, state and one child per <see cref="InteractivePart"/>, followed by the control's real child controls.</summary>
+internal sealed class InteractivePartsAccessibleObject : Control.ControlAccessibleObject
+{
+    private readonly Func<string?> _value;
+    private readonly Func<IReadOnlyList<InteractivePart>> _parts;
+    private readonly Func<AccessibleStates>? _states;
+    private readonly Func<string?>? _name;
+
+    public InteractivePartsAccessibleObject(Control owner, Func<string?> value, Func<IReadOnlyList<InteractivePart>> parts, Func<AccessibleStates>? states = null, Func<string?>? name = null) : base(owner)
+    {
+        _value = value;
+        _parts = parts;
+        _states = states;
+        _name = name;
+    }
+
+    public override string? Name
+    {
+        get => Owner.AccessibleName ?? _name?.Invoke() ?? base.Name;
+        set => base.Name = value;
+    }
+
+    public override string? Value
+    {
+        get => _value();
+        set { }
+    }
+
+    public override AccessibleStates State => base.State | (_states?.Invoke() ?? AccessibleStates.None);
+
+    private List<Control> ChildControls() => Owner.Controls.Cast<Control>().Where(c => c.Visible && c.IsHandleCreated).ToList();
+
+    public override int GetChildCount() => _parts().Count + ChildControls().Count;
+
+    public override AccessibleObject? GetChild(int index)
+    {
+        var parts = _parts();
+        if (index < 0) return null;
+        if (index < parts.Count) return new Part(this, Owner, index, parts[index]);
+        var controls = ChildControls();
+        return index - parts.Count < controls.Count ? controls[index - parts.Count].AccessibilityObject : null;
+    }
+
+    public override AccessibleObject? HitTest(int x, int y)
+    {
+        var local = Owner.PointToClient(new Point(x, y));
+        var parts = _parts();
+        for (var i = parts.Count - 1; i >= 0; i--)
+        {
+            if (parts[i].Bounds.Contains(local)) return GetChild(i);
+        }
+
+        return base.HitTest(x, y);
+    }
+
+    private sealed class Part : AccessibleObject
+    {
+        private readonly InteractivePartsAccessibleObject _parent;
+        private readonly Control _owner;
+        private readonly int _index;
+        private readonly InteractivePart _part;
+
+        public Part(InteractivePartsAccessibleObject parent, Control owner, int index, InteractivePart part)
+        {
+            _parent = parent;
+            _owner = owner;
+            _index = index;
+            _part = part;
+        }
+
+        public override AccessibleObject? Parent => _parent;
+        public override string? Name { get => _part.Name; set { } }
+        public override string? Value { get => _part.Value; set { } }
+        public override AccessibleRole Role => _part.Role;
+        public override string? DefaultAction => _part.Invoke == null ? null : _part.DefaultAction ?? "Press";
+        public override Rectangle Bounds => _owner.RectangleToScreen(_part.Bounds);
+        public override AccessibleStates State => AccessibleStates.Focusable | _part.State | (_owner.Enabled ? AccessibleStates.None : AccessibleStates.Unavailable);
+
+        public override AccessibleObject? Navigate(AccessibleNavigation direction) => direction switch
+        {
+            AccessibleNavigation.Next or AccessibleNavigation.Down or AccessibleNavigation.Right => _parent.GetChild(_index + 1),
+            AccessibleNavigation.Previous or AccessibleNavigation.Up or AccessibleNavigation.Left => _parent.GetChild(_index - 1),
+            _ => null
+        };
+
+        public override void DoDefaultAction()
+        {
+            if (_part.Invoke is not { } invoke || !_owner.IsHandleCreated || !_owner.Enabled) return;
+            if (_owner.InvokeRequired) _owner.BeginInvoke(invoke);
+            else invoke();
+        }
+    }
 }
 
 internal static class Shapes
@@ -249,6 +347,7 @@ internal sealed class MarkupLayout : IDisposable
 
     private readonly Dictionary<(bool, bool, bool, bool, bool), Font> _fonts = new();
     private readonly List<Piece> _pieces = new();
+    private int _width;
 
     private MarkupLayout()
     {
@@ -361,6 +460,7 @@ internal sealed class MarkupLayout : IDisposable
 
         LineCount = lines.Count;
         Truncated = truncated || cut;
+        _width = maxWidth;
         Size = new Size(Math.Min(widest, maxWidth), Math.Max(0, y - 2));
     }
 
@@ -396,26 +496,34 @@ internal sealed class MarkupLayout : IDisposable
         return width + dots;
     }
 
-    public void Draw(Graphics g, Point origin, Color? overrideColor = null)
+    private Rectangle Place(Piece piece, Point origin, bool rightToLeft) =>
+        new(rightToLeft ? origin.X + _width - piece.Bounds.Right : origin.X + piece.Bounds.X, origin.Y + piece.Bounds.Y, piece.Bounds.Width, piece.Bounds.Height);
+
+    /// <param name="rightToLeft">Mirrors the layout inside its width and uses the right-to-left reading order.</param>
+    public void Draw(Graphics g, Point origin, Color? overrideColor = null, bool rightToLeft = false)
     {
         foreach (var piece in _pieces)
         {
-            var bounds = new Rectangle(origin.X + piece.Bounds.X, origin.Y + piece.Bounds.Y, piece.Bounds.Width, piece.Bounds.Height);
+            var bounds = Place(piece, origin, rightToLeft);
             if (piece.Back is { } back) Chrome.FillRounded(g, Rectangle.Inflate(bounds, 2, 0), back, 3);
             TextRenderer.DrawText(g, piece.Text, piece.Font, bounds, overrideColor ?? piece.Color,
-                TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoClipping);
+                TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoClipping | (rightToLeft ? TextFormatFlags.RightToLeft : 0));
         }
     }
 
-    public string? LinkAt(Point point, Point origin)
+    public string? LinkAt(Point point, Point origin, bool rightToLeft = false)
     {
         foreach (var piece in _pieces)
         {
-            if (piece.Href != null && new Rectangle(origin.X + piece.Bounds.X, origin.Y + piece.Bounds.Y, piece.Bounds.Width, piece.Bounds.Height).Contains(point)) return piece.Href;
+            if (piece.Href != null && Place(piece, origin, rightToLeft).Contains(point)) return piece.Href;
         }
 
         return null;
     }
+
+    /// <summary>Rectangles of every piece of the link with this target.</summary>
+    public IEnumerable<Rectangle> LinkBounds(string href, Point origin, bool rightToLeft = false) =>
+        _pieces.Where(p => p.Href == href).Select(p => Place(p, origin, rightToLeft));
 
     public void Dispose()
     {
@@ -596,17 +704,20 @@ internal sealed class PopupDismissFilter : IMessageFilter
     private readonly Func<Rectangle> _popupBounds;
     private readonly Action? _onEscape;
     private readonly Action? _onOutside;
+    private readonly Func<Keys, bool>? _onKey;
 
-    private PopupDismissFilter(Func<Rectangle> popupBounds, Action? onEscape, Action? onOutside)
+    private PopupDismissFilter(Func<Rectangle> popupBounds, Action? onEscape, Action? onOutside, Func<Keys, bool>? onKey)
     {
         _popupBounds = popupBounds;
         _onEscape = onEscape;
         _onOutside = onOutside;
+        _onKey = onKey;
     }
 
-    public static IDisposable Attach(Func<Rectangle> popupBounds, Action? onEscape, Action? onOutside)
+    /// <param name="onKey">Optional handler for other key presses; return true to consume the key.</param>
+    public static IDisposable Attach(Func<Rectangle> popupBounds, Action? onEscape, Action? onOutside, Func<Keys, bool>? onKey = null)
     {
-        var filter = new PopupDismissFilter(popupBounds, onEscape, onOutside);
+        var filter = new PopupDismissFilter(popupBounds, onEscape, onOutside, onKey);
         Application.AddMessageFilter(filter);
         return new Detach(filter);
     }
@@ -614,6 +725,7 @@ internal sealed class PopupDismissFilter : IMessageFilter
     public bool PreFilterMessage(ref Message m)
     {
         if (m.Msg == WmKeyDown && (int)m.WParam == VkEscape) _onEscape?.Invoke();
+        else if (m.Msg == WmKeyDown && _onKey != null) return _onKey((Keys)(int)m.WParam);
         else if ((m.Msg is WmLButtonDown or WmRButtonDown or WmMButtonDown or WmNcLButtonDown) && !_popupBounds().Contains(Control.MousePosition)) _onOutside?.Invoke();
         return false;
     }

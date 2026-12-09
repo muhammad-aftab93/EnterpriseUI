@@ -22,9 +22,9 @@ See also: [architecture](ButtonArchitecture.md) and the [implementation review](
 | Behavior | `ClickMode` (release, press, hover), `Command` and `CommandParameter`, `DialogResult`, `PerformClick()`, tooltips (`ToolTipText`, `ToolTipTextNeeded`) |
 | Painting | `FacePainting` and `ContentPainting` events replace either part |
 | Theming | Colors come from the active `ITheme`; runtime theme switching; Windows high contrast uses system colors |
-| Accessibility | Role, name, keyboard shortcut, value, state and a working default action; Enter and Space; Alt+letter; focus ring |
+| Accessibility | Role, name (text, else tooltip, else SVG description), keyboard shortcut, value, description (the tooltip), state and a working default action; Enter and Space; Alt+letter; focus ring |
 | Design time | Smart tag (`ButtonActions`), categories and descriptions on every property, default event and property, `[ToolboxItem]`, designer serialization of `SvgImage` |
-| Internationalization | `Text`, `Image` and `ToolTipText` are localizable; `RightToLeft` mirrors the layout |
+| Internationalization | `Text`, `Image` and `ToolTipText` are localizable; `RightToLeft` mirrors the content, badge, split arrow and access key underline (right-to-left visual quality is not verified on screen) |
 
 ## Architecture in one page
 
@@ -74,7 +74,7 @@ Details and sequence diagrams: [ButtonArchitecture.md](ButtonArchitecture.md).
 | `TextImageRelation` | `TextImageRelation` | | The standard WinForms name of `ContentLayout` |
 | `TextAlignment` | `ContentAlignment` | `MiddleCenter` | Position of the image and text block; of the text with `Overlay` |
 | `ImageAlignment` | `ContentAlignment` | `MiddleCenter` | Position of the image with `Overlay` only |
-| `TextWrap` | `bool` | `false` | Wraps instead of trimming with an ellipsis; no access key underline when wrapped |
+| `TextWrap` | `bool` | `false` | Wraps instead of trimming with an ellipsis; the access key underline is drawn on the wrapped line that holds the key |
 | `UseMnemonic` | `bool` | `true` | `&Save` underlines S while Alt is held |
 
 ### Behavior and state
@@ -83,7 +83,8 @@ Details and sequence diagrams: [ButtonArchitecture.md](ButtonArchitecture.md).
 |---|---|
 | `ClickMode` | `Release` (default), `Press`, `Hover` |
 | `Command`, `CommandParameter` | Executed after `Click`. While a command is set the button is enabled exactly while `CanExecute` allows it; removing the command restores the previous `Enabled` |
-| `ToolTipText`, `ShowToolTips`, `ToolTipTextNeeded` | The event wins over the property; image-only buttons fall back to their text |
+| `ToolTipText`, `ShowToolTips`, `ToolTipTextNeeded` | The event wins over the property; image-only buttons fall back to their text. The tooltip shows after the system hover time and flips above the button near the bottom of the screen |
+| `Cursor` | Hand by default; a `Cursor` set by the application wins |
 | `AutoSize`, `AutoSizeMode` | `GrowOnly` (default) or `GrowAndShrink` |
 | `VisualState`, `IsPressed` | Read-only |
 | `PerformClick()` | Clicks if enabled and visible |

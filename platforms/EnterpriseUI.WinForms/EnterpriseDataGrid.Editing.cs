@@ -117,7 +117,7 @@ public partial class EnterpriseDataGrid<TItem>
             };
         }
 
-        editor.Bounds = bounds;
+        editor.Bounds = Mx(bounds);
         editor.Font = Font;
         editor.BackColor = p.Surface;
         editor.ForeColor = p.Text;
@@ -129,7 +129,7 @@ public partial class EnterpriseDataGrid<TItem>
         editor.KeyDown += OnEditorKeyDown;
         editor.Leave += (_, _) =>
         {
-            if (!_closingEditor && ReferenceEquals(_editor, editor)) TryCloseEditor(commit: true, keepOpenOnError: false);
+            if (!_closingEditor && ReferenceEquals(_editor, editor)) TryCloseEditor(commit: true, keepOpenOnError: true);
         };
 
         _editor = editor;
@@ -215,6 +215,11 @@ public partial class EnterpriseDataGrid<TItem>
                 return false;
             }
 
+            if (!result.Success)
+            {
+                AccessibilityAnnounce("Edit discarded: " + string.Join(". ", result.Errors.Select(error => error.Message)), assertive: true);
+            }
+
             if (result.Success && result.Changed)
             {
                 CellEdited?.Invoke(this, $"Edited [{column.Field}] = '{value}' (Row {row})");
@@ -288,6 +293,7 @@ public partial class EnterpriseDataGrid<TItem>
             BackColor = p.Surface,
             ForeColor = p.Text,
             AutoScaleMode = AutoScaleMode.Dpi,
+            RightToLeft = IsRtl ? RightToLeft.Yes : RightToLeft.No,
             ClientSize = new Size(S(460), S(120) + columns.Count * S(34))
         };
 

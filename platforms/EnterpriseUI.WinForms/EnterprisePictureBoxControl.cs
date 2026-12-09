@@ -30,6 +30,7 @@ public sealed class EnterprisePictureBoxControl : Control
     private Point _lastMousePoint;
     private bool _panning;
     private bool _showMiniToolbar = true;
+    private string _summary = string.Empty;
 
     public EnterprisePictureBoxControl()
     {
@@ -41,6 +42,7 @@ public sealed class EnterprisePictureBoxControl : Control
         AccessibleRole = AccessibleRole.Graphic;
         AccessibleName = "Image viewer";
         Size = new Size(480, 320);
+        UpdateAccessibleSummary();
     }
 
     [Browsable(false)]
@@ -55,6 +57,7 @@ public sealed class EnterprisePictureBoxControl : Control
             _image = value;
             ResetView();
             ImageChanged?.Invoke(this, new EnterpriseImageChangedEventArgs(_image));
+            UpdateAccessibleSummary();
             Invalidate();
         }
     }
@@ -251,7 +254,73 @@ public sealed class EnterprisePictureBoxControl : Control
         base.Dispose(disposing);
     }
 
-    private Rectangle ImageViewport => new(0, ShowMiniToolbar ? 44 : 0, ClientSize.Width, Math.Max(0, ClientSize.Height - (ShowMiniToolbar ? 44 : 0)));
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        UpdateAccessibleSummary();
+    }
+
+    protected override void OnDpiChangedAfterParent(EventArgs e)
+    {
+        base.OnDpiChangedAfterParent(e);
+        Invalidate();
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new PartsAccessibleObject(this, AccessibleToolbar, null, () => _summary);
+
+    private string DescribeView() => _image is null
+        ? "No image loaded"
+        : $"{_image.Width} x {_image.Height} pixels, zoom {GetScale():P0}";
+
+    private void UpdateAccessibleSummary()
+    {
+        var summary = DescribeView();
+        if (summary == _summary) return;
+        // Only replace a description we generated ourselves.
+        if (string.IsNullOrEmpty(AccessibleDescription) || AccessibleDescription == _summary) AccessibleDescription = summary;
+        _summary = summary;
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+    }
+
+    private (string Label, string Name, int Width, Action Action)[] ToolbarItems() => new (string, string, int, Action)[]
+    {
+        ("-", "Zoom out", 34, ZoomOut),
+        ("+", "Zoom in", 34, ZoomIn),
+        ("1:1", "Actual size", 50, ShowActualSize),
+        ("Fit", "Fit to view", 50, FitToView)
+    };
+
+    private int S(int logical) => (int)Math.Round(logical * DeviceDpi / 96.0);
+
+    private Rectangle ToolbarBounds => Rtl.Mirror(new Rectangle(S(8), S(8), S(ToolbarItems().Sum(item => item.Width)), S(28)), ClientSize.Width, RightToLeft == RightToLeft.Yes);
+
+    // Buttons run from the leading edge: left to right normally, right to left when mirrored.
+    private Rectangle ButtonRect(Rectangle toolbar, int offset, int width) =>
+        RightToLeft == RightToLeft.Yes ? new Rectangle(toolbar.Right - offset - width, toolbar.Top, width, toolbar.Height) : new Rectangle(toolbar.Left + offset, toolbar.Top, width, toolbar.Height);
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
+    }
+
+    private IReadOnlyList<AccessiblePart> AccessibleToolbar()
+    {
+        if (!ShowMiniToolbar) return Array.Empty<AccessiblePart>();
+        var toolbar = ToolbarBounds;
+        var parts = new List<AccessiblePart>();
+        var offset = 0;
+        foreach (var item in ToolbarItems())
+        {
+            var width = S(item.Width);
+            parts.Add(new AccessiblePart { Name = item.Name, Bounds = ButtonRect(toolbar, offset, width), State = AccessibleStates.None, Invoke = item.Action });
+            offset += width;
+        }
+        return parts;
+    }
+
+    private int ToolbarHeight => S(44);
+    private Rectangle ImageViewport => new(0, ShowMiniToolbar ? ToolbarHeight : 0, ClientSize.Width, Math.Max(0, ClientSize.Height - (ShowMiniToolbar ? ToolbarHeight : 0)));
     private Point ViewportCenter => new(ImageViewport.Width / 2, ImageViewport.Top + ImageViewport.Height / 2);
 
     private float GetScale()
@@ -275,32 +344,34 @@ public sealed class EnterprisePictureBoxControl : Control
 
     private void DrawToolbar(Graphics graphics)
     {
-        var toolbar = new Rectangle(8, 8, 174, 28);
+        var toolbar = ToolbarBounds;
         using var background = new SolidBrush(Color.FromArgb(225, 22, 27, 30));
         using var border = new Pen(Color.FromArgb(90, 255, 255, 255));
         graphics.FillRectangle(background, toolbar);
         graphics.DrawRectangle(border, toolbar);
-        var labels = new[] { "-", "+", "1:1", "Fit" };
-        var widths = new[] { 34, 34, 50, 50 };
-        var x = toolbar.Left;
-        for (var index = 0; index < labels.Length; index++)
+        var offset = 0;
+        foreach (var item in ToolbarItems())
         {
-            var button = new Rectangle(x, toolbar.Top, widths[index], toolbar.Height);
-            TextRenderer.DrawText(graphics, labels[index], Font, button, ForeColor,
+            var button = ButtonRect(toolbar, offset, S(item.Width));
+            TextRenderer.DrawText(graphics, item.Label, Font, button, ForeColor,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-            x += widths[index];
+            offset += button.Width;
         }
     }
 
     private bool HandleToolbarClick(Point point)
     {
-        var toolbar = new Rectangle(8, 8, 174, 28);
+        var toolbar = ToolbarBounds;
         if (!toolbar.Contains(point)) return false;
-        var x = point.X - toolbar.Left;
-        if (x < 34) ZoomOut();
-        else if (x < 68) ZoomIn();
-        else if (x < 118) ShowActualSize();
-        else FitToView();
+        var offset = 0;
+        foreach (var item in ToolbarItems())
+        {
+            var button = ButtonRect(toolbar, offset, S(item.Width));
+            offset += button.Width;
+            if (!button.Contains(point)) continue;
+            item.Action();
+            break;
+        }
         return true;
     }
 
@@ -324,6 +395,7 @@ public sealed class EnterprisePictureBoxControl : Control
         _image = image;
         ResetView();
         ImageChanged?.Invoke(this, new EnterpriseImageChangedEventArgs(_image));
+        UpdateAccessibleSummary();
         Invalidate();
     }
 
@@ -338,6 +410,7 @@ public sealed class EnterprisePictureBoxControl : Control
     private void OnZoomChanged()
     {
         ZoomChanged?.Invoke(this, EventArgs.Empty);
+        UpdateAccessibleSummary();
         Invalidate();
     }
 

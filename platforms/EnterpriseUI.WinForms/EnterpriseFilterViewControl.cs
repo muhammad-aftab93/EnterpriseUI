@@ -284,10 +284,23 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
             var w = (b.Width - pad * 2 - gap) / 2;
             var h = S(34);
             var inputs = _ranges[row.Facet.Field];
-            Place(inputs.From, new Rectangle(b.X + pad, b.Y + S(8), w, h), area);
-            Place(inputs.To, new Rectangle(b.X + pad + w + gap, b.Y + S(8), w, h), area);
+            Place(inputs.From, MirrorInView(new Rectangle(b.X + pad, b.Y + S(8), w, h)), area);
+            Place(inputs.To, MirrorInView(new Rectangle(b.X + pad + w + gap, b.Y + S(8), w, h)), area);
         }
     }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        PositionInputs();
+        Invalidate();
+    }
+
+    // Rows are laid out left to right; painting mirrors them across the view port and the mouse is mapped back.
+    private Point Logical(Point p) => IsRtl ? new Point(MirrorXInView(p.X) - 1, p.Y) : p;
+
+    private void DrawText(Graphics g, string text, Font font, Rectangle logicalBounds, Color color, ContentAlignment alignment = ContentAlignment.MiddleLeft) =>
+        Chrome.DrawText(g, text, font, MirrorInView(logicalBounds), color, alignment, rightToLeft: IsRtl ? RightToLeft.Yes : RightToLeft.No);
 
     private static void Place(Control control, Rectangle bounds, Rectangle area)
     {
@@ -345,7 +358,7 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
                 case RowKind.Header: PaintHeader(g, row, b, index); break;
                 case RowKind.Value: PaintValue(g, row, b, index); break;
                 case RowKind.More: PaintMore(g, row, b, index); break;
-                case RowKind.Range: PaintRangeCaption(g, row, b); break;
+                case RowKind.Range: PaintRangeCaption(g, row, b, index); break;
             }
         }
 
@@ -358,16 +371,16 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
         var band = new Rectangle(view.X, view.Y, view.Width, TitlePx);
         using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, band);
         using (var pen = new Pen(Colors.Border)) g.DrawLine(pen, band.X, band.Bottom - 1, band.Right, band.Bottom - 1);
-        Chrome.DrawText(g, Title, BoldFont, new Rectangle(band.X + S(14), band.Y, S(100), band.Height), Colors.Text);
+        DrawText(g, Title, BoldFont, new Rectangle(band.X + S(14), band.Y, S(100), band.Height), Colors.Text);
 
         var active = ActiveCount;
         if (active > 0)
         {
             var x = band.X + S(14) + Chrome.MeasureText(Title, BoldFont) + S(8);
-            var pill = new Rectangle(x, band.Y + (band.Height - S(20)) / 2, S(24), S(20));
+            var pill = MirrorInView(new Rectangle(x, band.Y + (band.Height - S(20)) / 2, S(24), S(20)));
             Chrome.FillRounded(g, pill, Colors.Primary, S(10));
             Chrome.DrawText(g, active.ToString(CultureInfo.CurrentCulture), Font, pill, Colors.PrimaryText, ContentAlignment.MiddleCenter);
-            var clear = ClearRect();
+            var clear = MirrorInView(ClearRect());
             if (_hotClear) Chrome.FillRounded(g, clear, Chrome.Blend(Colors.Header, Colors.Primary, 0.14), S(4));
             Chrome.DrawText(g, "Clear all", Font, clear, Colors.Primary, ContentAlignment.MiddleCenter);
         }
@@ -375,14 +388,15 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
 
     private void PaintHeader(Graphics g, Row row, Rectangle b, int index)
     {
-        using (var brush = new SolidBrush(index == _hot ? Colors.HoverBack : Chrome.Blend(Colors.Surface, Colors.Header, 0.4))) g.FillRectangle(brush, b);
+        using (var brush = new SolidBrush(index == _hot ? Colors.HoverBack : Chrome.Blend(Colors.Surface, Colors.Header, 0.4))) g.FillRectangle(brush, MirrorInView(b));
         using (var pen = new Pen(Chrome.Blend(Colors.Surface, Colors.Border, 0.7))) g.DrawLine(pen, b.X, b.Bottom - 1, b.Right, b.Bottom - 1);
-        Chrome.DrawChevron(g, new Rectangle(b.X + S(8), b.Y, S(20), b.Height), _collapsed.Contains(row.Facet.Field) ? ChevronDirection.Right : ChevronDirection.Down, Colors.Muted);
-        Chrome.DrawText(g, row.Facet.Title, BoldFont, new Rectangle(b.X + S(32), b.Y, Math.Max(0, b.Width - S(80)), b.Height), Colors.Text);
+        var collapsedDirection = IsRtl ? ChevronDirection.Left : ChevronDirection.Right;
+        Chrome.DrawChevron(g, MirrorInView(new Rectangle(b.X + S(8), b.Y, S(20), b.Height)), _collapsed.Contains(row.Facet.Field) ? collapsedDirection : ChevronDirection.Down, Colors.Muted);
+        DrawText(g, row.Facet.Title, BoldFont, new Rectangle(b.X + S(32), b.Y, Math.Max(0, b.Width - S(80)), b.Height), Colors.Text);
         var selected = row.Facet.Kind == FacetKind.List ? row.Facet.Selected.Count : row.Facet.IsActive ? 1 : 0;
         if (selected > 0)
         {
-            var pill = new Rectangle(b.Right - S(38), b.Y + (b.Height - S(18)) / 2, S(26), S(18));
+            var pill = MirrorInView(new Rectangle(b.Right - S(38), b.Y + (b.Height - S(18)) / 2, S(26), S(18)));
             Chrome.FillRounded(g, pill, Chrome.Blend(Colors.Surface, Colors.Primary, 0.2), S(9));
             Chrome.DrawText(g, selected.ToString(CultureInfo.CurrentCulture), Font, pill, Colors.Primary, ContentAlignment.MiddleCenter);
         }
@@ -396,17 +410,17 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
         var selected = row.Facet.Selected.Contains(value.Value);
         var hovered = index == _hot && Enabled;
         var cell = Rectangle.Inflate(b, -S(6), -S(1));
-        if (hovered || selected) Chrome.FillRounded(g, cell, selected ? Chrome.Blend(Colors.Surface, Colors.SelectionBack, Colors.HighContrast ? 1 : 0.5) : Colors.HoverBack, S(3));
+        if (hovered || selected) Chrome.FillRounded(g, MirrorInView(cell), selected ? Chrome.Blend(Colors.Surface, Colors.SelectionBack, Colors.HighContrast ? 1 : 0.5) : Colors.HoverBack, S(3));
 
         var box = new Rectangle(cell.X + S(8), cell.Y + (cell.Height - S(16)) / 2, S(16), S(16));
-        Chrome.DrawCheckBox(g, Colors, box, selected ? CheckState.Checked : CheckState.Unchecked, Enabled, hovered);
+        Chrome.DrawCheckBox(g, Colors, MirrorInView(box), selected ? CheckState.Checked : CheckState.Unchecked, Enabled, hovered);
 
         var count = _showCounts ? (_counts.TryGetValue((row.Facet.Field, FacetKey(value.Value)), out var c) ? c : value.Count) : -1;
         var countWidth = count >= 0 ? S(46) : 0;
         var muted = count == 0 && !selected;
         var color = muted ? Colors.Muted : selected && Colors.HighContrast ? Colors.SelectionText : Colors.Text;
-        Chrome.DrawText(g, value.Text, Font, new Rectangle(box.Right + S(10), cell.Y, Math.Max(0, cell.Width - S(40) - countWidth), cell.Height), color);
-        if (count >= 0) Chrome.DrawText(g, count.ToString(CultureInfo.CurrentCulture), Font, new Rectangle(cell.Right - countWidth - S(8), cell.Y, countWidth, cell.Height), Colors.Muted, ContentAlignment.MiddleRight);
+        DrawText(g, value.Text, Font, new Rectangle(box.Right + S(10), cell.Y, Math.Max(0, cell.Width - S(40) - countWidth), cell.Height), color);
+        if (count >= 0) DrawText(g, count.ToString(CultureInfo.CurrentCulture), Font, new Rectangle(cell.Right - countWidth - S(8), cell.Y, countWidth, cell.Height), Colors.Muted, ContentAlignment.MiddleRight);
         PaintCurrent(g, cell, index);
     }
 
@@ -414,22 +428,23 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
     {
         var all = _showAll.Contains(row.Facet.Field);
         var hidden = row.Facet.Values.Count - _collapsedLimit;
-        Chrome.DrawText(g, all ? "Show less" : $"Show {hidden} more", Font, new Rectangle(b.X + S(38), b.Y, Math.Max(0, b.Width - S(48)), b.Height), Colors.Primary);
+        DrawText(g, all ? "Show less" : $"Show {hidden} more", Font, new Rectangle(b.X + S(38), b.Y, Math.Max(0, b.Width - S(48)), b.Height), Colors.Primary);
         PaintCurrent(g, b, index);
     }
 
-    private void PaintRangeCaption(Graphics g, Row row, Rectangle b)
+    private void PaintRangeCaption(Graphics g, Row row, Rectangle b, int index)
     {
+        PaintCurrent(g, b, index);
         if (row.Facet.Minimum is null) return;
         var text = $"{Convert.ToString(row.Facet.Minimum, CultureInfo.CurrentCulture)} – {Convert.ToString(row.Facet.Maximum, CultureInfo.CurrentCulture)}";
-        Chrome.DrawText(g, text, Font, new Rectangle(b.X + S(16), b.Bottom - S(14), Math.Max(0, b.Width - S(32)), S(14)), Colors.Muted, ContentAlignment.TopLeft);
+        DrawText(g, text, Font, new Rectangle(b.X + S(16), b.Bottom - S(14), Math.Max(0, b.Width - S(32)), S(14)), Colors.Muted, ContentAlignment.TopLeft);
     }
 
     private void PaintCurrent(Graphics g, Rectangle b, int index)
     {
         if (index != _current || !Focused) return;
         using var pen = new Pen(Colors.FocusRing) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
-        g.DrawRectangle(pen, b.X + 1, b.Y + 1, b.Width - 3, b.Height - 3);
+        g.DrawRectangle(pen, MirrorInView(b).X + 1, b.Y + 1, b.Width - 3, b.Height - 3);
     }
 
     protected override AccessibleObject CreateAccessibilityInstance() => new FilterViewAccessibleObject(this);
@@ -443,10 +458,37 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
         public override AccessibleRole Role => AccessibleRole.Grouping;
         public override string? Name => _owner.Title;
         public override string? Description => $"{_owner.ActiveCount} active filters";
-        public override int GetChildCount() => _owner._rows.Count;
-        public override AccessibleObject? GetChild(int index) =>
-            index < 0 || index >= GetChildCount() ? null : new FilterRowAccessibleObject(_owner, this, index);
-        public override AccessibleObject? GetFocused() => _owner.Focused && _owner._current >= 0 ? GetChild(_owner._current) : null;
+        public override int GetChildCount() => _owner._rows.Count + (_owner.ActiveCount > 0 ? 1 : 0);
+        public override AccessibleObject? GetChild(int index)
+        {
+            if (index == _owner._rows.Count && _owner.ActiveCount > 0) return new ClearAllAccessibleObject(_owner, this);
+            return index < 0 || index >= _owner._rows.Count ? null : new FilterRowAccessibleObject(_owner, this, index);
+        }
+        public override AccessibleObject? GetFocused() => _owner.Focused && _owner._current >= 0 && _owner._current < _owner._rows.Count ? GetChild(_owner._current) : null;
+    }
+
+    private sealed class ClearAllAccessibleObject : AccessibleObject
+    {
+        private readonly EnterpriseFilterViewControl _owner;
+        private readonly AccessibleObject _parent;
+
+        public ClearAllAccessibleObject(EnterpriseFilterViewControl owner, AccessibleObject parent)
+        {
+            _owner = owner;
+            _parent = parent;
+        }
+
+        public override AccessibleObject? Parent => _parent;
+        public override AccessibleRole Role => AccessibleRole.PushButton;
+        public override string? Name => "Clear all filters";
+        public override string? DefaultAction => "Press";
+        public override AccessibleStates State => AccessibleStates.Focusable | (_owner.ActiveCount > 0 ? 0 : AccessibleStates.Unavailable);
+        public override Rectangle Bounds => _owner.IsHandleCreated ? _owner.RectangleToScreen(_owner.MirrorInView(_owner.ClearRect())) : Rectangle.Empty;
+
+        public override void DoDefaultAction()
+        {
+            if (_owner.Enabled && _owner.ActiveCount > 0) _owner.ClearAll();
+        }
     }
 
     private sealed class FilterRowAccessibleObject : AccessibleObject
@@ -481,7 +523,7 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
         public override string? Value => Row.Kind == RowKind.Value && _owner._showCounts
             ? _owner._counts.TryGetValue((Row.Facet.Field, FacetKey(Row.Value!.Value)), out var count) ? count.ToString(CultureInfo.CurrentCulture) : Row.Value.Count.ToString(CultureInfo.CurrentCulture)
             : null;
-        public override Rectangle Bounds => _owner.IsHandleCreated ? _owner.RectangleToScreen(_owner.ToControl(Row.Bounds)) : Rectangle.Empty;
+        public override Rectangle Bounds => _owner.IsHandleCreated ? _owner.RectangleToScreen(_owner.MirrorInView(_owner.ToControl(Row.Bounds))) : Rectangle.Empty;
         public override AccessibleStates State
         {
             get
@@ -506,7 +548,7 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
             RowKind.Header => _owner._collapsed.Contains(Row.Facet.Field) ? "Expand" : "Collapse",
             RowKind.Value => Row.Facet.Selected.Contains(Row.Value!.Value) ? "Deselect" : "Select",
             RowKind.More => _owner._showAll.Contains(Row.Facet.Field) ? "Show less" : "Show more",
-            _ => null
+            _ => "Edit range"
         };
 
         public override void DoDefaultAction() => _owner.Activate(_index);
@@ -553,6 +595,9 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
                 if (!_showAll.Remove(row.Facet.Field)) _showAll.Add(row.Facet.Field);
                 LayoutRows();
                 break;
+            case RowKind.Range:
+                if (_ranges.TryGetValue(row.Facet.Field, out var inputs) && inputs.From.Visible) inputs.From.Focus();
+                break;
         }
             if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.StateChange, index + 1);
     }
@@ -560,8 +605,9 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        var index = RowIndexAt(e.Location);
-        var clear = ActiveCount > 0 && ClearRect().Contains(e.Location);
+        var location = Logical(e.Location);
+        var index = RowIndexAt(location);
+        var clear = ActiveCount > 0 && ClearRect().Contains(location);
         if (index != _hot || clear != _hotClear)
         {
             _hot = index;
@@ -584,42 +630,43 @@ public class EnterpriseFilterViewControl : EnterpriseScrollableControl
         base.OnMouseDown(e);
         Focus();
         if (!Enabled || e.Button != MouseButtons.Left) return;
-        if (ActiveCount > 0 && ClearRect().Contains(e.Location))
+        var location = Logical(e.Location);
+        if (ActiveCount > 0 && ClearRect().Contains(location))
         {
             ClearAll();
             return;
         }
 
-        var index = RowIndexAt(e.Location);
+        var index = RowIndexAt(location);
         if (index < 0) return;
         _current = index;
         Activate(index);
     }
 
     protected override bool IsInputKey(Keys keyData) =>
-        (keyData & Keys.KeyCode) is Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.Home or Keys.End or Keys.Space or Keys.Enter or Keys.Delete
+        (keyData & Keys.KeyCode) is Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown or Keys.Space or Keys.Enter or Keys.Delete
         || base.IsInputKey(keyData);
+
+    private int PageRows => Math.Max(1, RowsArea.Height / RowPx - 1);
 
     private int NextFocusable(int from, int step)
     {
-        for (var i = from + step; i >= 0 && i < _rows.Count; i += step)
-        {
-            if (_rows[i].Kind != RowKind.Range) return i;
-        }
-
-        return from;
+        var next = from + step;
+        return next >= 0 && next < _rows.Count ? next : from;
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         if (_rows.Count == 0) return;
-        switch (e.KeyCode)
+        switch (Rtl.FlipArrow(e.KeyCode, IsRtl))
         {
             case Keys.Down: _current = _current < 0 ? NextFocusable(-1, 1) : NextFocusable(_current, 1); break;
             case Keys.Up: _current = _current < 0 ? NextFocusable(-1, 1) : NextFocusable(_current, -1); break;
             case Keys.Home: _current = NextFocusable(-1, 1); break;
             case Keys.End: _current = NextFocusable(_rows.Count, -1); break;
+            case Keys.PageDown: _current = Math.Min(_rows.Count - 1, Math.Max(0, _current) + PageRows); break;
+            case Keys.PageUp: _current = Math.Max(0, (_current < 0 ? 0 : _current) - PageRows); break;
             case Keys.Space or Keys.Enter when _current >= 0: Activate(_current); e.Handled = true; return;
             case Keys.Right when _current >= 0 && _rows[_current].Kind == RowKind.Header && _collapsed.Contains(_rows[_current].Facet.Field):
             case Keys.Left when _current >= 0 && _rows[_current].Kind == RowKind.Header && !_collapsed.Contains(_rows[_current].Facet.Field):

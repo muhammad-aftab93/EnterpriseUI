@@ -59,6 +59,7 @@ public class EnterpriseVirtualKeyboardControl : EnterpriseControlBase
     private KeyDef? _flashKey;
     private KeyDef? _focusKey;
     private bool _keyNav;
+    private bool _focusable;
     private bool _firstRepeat;
     private Font? _keyFont;
     private Font? _smallFont;
@@ -130,17 +131,38 @@ public class EnterpriseVirtualKeyboardControl : EnterpriseControlBase
     [DefaultValue(false)]
     public bool HideOnClose { get; set; }
 
-    /// <summary>Lets the keyboard take focus so keys can be chosen with arrows and Enter; leave off when it should never steal focus from the target.</summary>
+    /// <summary>Lets the keyboard take focus so keys can be chosen with arrows and Enter; leave off when it should never steal focus from the target. Always true while <see cref="Focusable"/> is set.</summary>
     [DefaultValue(false)]
     public bool AllowKeyboardNavigation
     {
-        get => _keyNav;
+        get => KeyNav;
         set
         {
             _keyNav = value;
-            SetStyle(ControlStyles.Selectable, value);
-            TabStop = value;
+            ApplyFocusability();
         }
+    }
+
+    /// <summary>Makes the keyboard selectable and a tab stop with keyboard navigation and a visible focus ring; pressing a key then keeps focus on the keyboard instead of moving it to <see cref="Target"/>. Off by default so the keyboard never steals focus from its target.</summary>
+    [DefaultValue(false)]
+    public bool Focusable
+    {
+        get => _focusable;
+        set
+        {
+            if (_focusable == value) return;
+            _focusable = value;
+            ApplyFocusability();
+            Invalidate();
+        }
+    }
+
+    private bool KeyNav => _keyNav || _focusable;
+
+    private void ApplyFocusability()
+    {
+        SetStyle(ControlStyles.Selectable, KeyNav);
+        TabStop = KeyNav;
     }
 
     public event EventHandler<VirtualKeyEventArgs>? KeyPressed;
@@ -240,7 +262,7 @@ public class EnterpriseVirtualKeyboardControl : EnterpriseControlBase
     {
         if (Target is not { IsDisposed: false } target) return;
         if (target is TextBoxBase { ReadOnly: true }) return;
-        if (!target.Focused && target.CanFocus) target.Focus();
+        if (!_focusable && !target.Focused && target.CanFocus) target.Focus();
         if (target is TextBoxBase box)
         {
             switch (result.Action)
@@ -315,7 +337,7 @@ public class EnterpriseVirtualKeyboardControl : EnterpriseControlBase
     {
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left || !Enabled) return;
-        if (_keyNav) Focus();
+        if (KeyNav) Focus();
         var key = KeyAt(e.Location);
         if (key == null) return;
         _down = key;
@@ -354,12 +376,12 @@ public class EnterpriseVirtualKeyboardControl : EnterpriseControlBase
         Invalidate();
     }
 
-    protected override bool IsInputKey(Keys keyData) => _keyNav && (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Enter or Keys.Space || base.IsInputKey(keyData);
+    protected override bool IsInputKey(Keys keyData) => KeyNav && (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Enter or Keys.Space || base.IsInputKey(keyData);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (!_keyNav || _keys.Count == 0) return;
+        if (!KeyNav || _keys.Count == 0) return;
         _focusKey ??= _keys[0].Key;
         var index = _keys.FindIndex(k => k.Key == _focusKey);
         if (index < 0) index = 0;
@@ -386,11 +408,40 @@ public class EnterpriseVirtualKeyboardControl : EnterpriseControlBase
         Invalidate();
     }
 
+    protected override void OnGotFocus(EventArgs e)
+    {
+        base.OnGotFocus(e);
+        if (KeyNav && _focusKey is null && _keys.Count > 0) _focusKey = _keys[0].Key;
+        Invalidate();
+    }
+
     protected override void OnLostFocus(EventArgs e)
     {
         base.OnLostFocus(e);
         _repeat.Stop();
+        Invalidate();
     }
+
+    private static string KeyName(KeyDef key, string label) => key.Kind switch
+    {
+        KeyKind.Space => "Space",
+        KeyKind.Backspace => "Backspace",
+        KeyKind.Enter => "Enter",
+        KeyKind.Tab => "Tab",
+        KeyKind.Shift => "Shift",
+        KeyKind.CapsLock => "Caps Lock",
+        KeyKind.Close => "Hide keyboard",
+        KeyKind.Clear => "Clear",
+        _ => label
+    };
+
+    private IReadOnlyList<InteractivePart> KeyParts() => _keys.Select(k =>
+    {
+        var active = k.Key.Kind switch { KeyKind.Shift => _state.Shift, KeyKind.CapsLock => _state.CapsLock, _ => false };
+        return new InteractivePart(KeyName(k.Key, _state.LabelOf(k.Key)), AccessibleRole.PushButton, k.Bounds, Invoke: () => Press(k.Key), State: active ? AccessibleStates.Pressed : AccessibleStates.None);
+    }).ToList();
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new InteractivePartsAccessibleObject(this, () => _state.ActiveLayerName, KeyParts);
 
     // ---- painting ----
 
@@ -438,13 +489,15 @@ public class EnterpriseVirtualKeyboardControl : EnterpriseControlBase
                 g.FillEllipse(dot, rect.X + S(7), rect.Y + S(7), S(5), S(5));
             }
 
-            if (_keyNav && Focused && _focusKey == key)
+            if (KeyNav && Focused && _focusKey == key)
             {
                 using var ring = new Pen(c.FocusRing, 2f);
                 using var path = Chrome.RoundedRect(Rectangle.Inflate(rect, 1, 1), radius);
                 g.DrawPath(ring, path);
             }
         }
+
+        if (_focusable && Focused) Chrome.DrawRoundedBorder(g, new Rectangle(0, 0, Width, Height), c.FocusRing, Chrome.Radius, Chrome.FocusWidthFor(g));
     }
 
     protected override void Dispose(bool disposing)

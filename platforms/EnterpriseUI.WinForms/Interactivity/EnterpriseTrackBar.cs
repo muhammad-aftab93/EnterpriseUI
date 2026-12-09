@@ -265,6 +265,13 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
     }
 
     private bool Horizontal => _orientation == Orientation.Horizontal;
+    private bool Mirrored => Horizontal && RightToLeft == RightToLeft.Yes;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
+    }
     private int ThumbSize => S(18);
     private int EdgeMargin => ThumbSize / 2 + S(4);
     private bool TicksAbove => _ticks is TrackTickStyle.TopLeft or TrackTickStyle.Both;
@@ -287,7 +294,7 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
     private PointF ThumbCenter(double value)
     {
         var fraction = _scale.ToFraction(value);
-        var main = Horizontal ? LineStart + fraction * LineLength : LineStart + (1 - fraction) * LineLength;
+        var main = Horizontal ? LineStart + (Mirrored ? 1 - fraction : fraction) * LineLength : LineStart + (1 - fraction) * LineLength;
         return Horizontal ? new PointF((float)main, CrossCenter) : new PointF(CrossCenter, (float)main);
     }
 
@@ -295,7 +302,7 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
     {
         var main = Horizontal ? p.X - grabOffset : p.Y - grabOffset;
         var fraction = (main - LineStart) / (double)LineLength;
-        return _scale.FromFraction(Horizontal ? fraction : 1 - fraction);
+        return _scale.FromFraction(Horizontal ? (Mirrored ? 1 - fraction : fraction) : 1 - fraction);
     }
 
     private double ThumbValue(int index) => index == 0 ? _low : _high;
@@ -307,7 +314,7 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
         var ph = ThumbCenter(_high);
         var dl = Horizontal ? Math.Abs(p.X - pl.X) : Math.Abs(p.Y - pl.Y);
         var dh = Horizontal ? Math.Abs(p.X - ph.X) : Math.Abs(p.Y - ph.Y);
-        if (Math.Abs(dl - dh) < 0.5) return Horizontal ? (p.X > pl.X ? 1 : 0) : (p.Y < pl.Y ? 1 : 0);
+        if (Math.Abs(dl - dh) < 0.5) return Horizontal ? ((p.X > pl.X) != Mirrored ? 1 : 0) : (p.Y < pl.Y ? 1 : 0);
         return dl < dh ? 0 : 1;
     }
 
@@ -432,8 +439,10 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
         var index = _mode == TrackSelectionMode.Single ? 1 : _activeThumb;
         switch (e.KeyCode)
         {
-            case Keys.Left or Keys.Down: Nudge(-1, false); break;
-            case Keys.Right or Keys.Up: Nudge(1, false); break;
+            case Keys.Left: Nudge(Mirrored ? 1 : -1, false); break;
+            case Keys.Down: Nudge(-1, false); break;
+            case Keys.Right: Nudge(Mirrored ? -1 : 1, false); break;
+            case Keys.Up: Nudge(1, false); break;
             case Keys.PageDown: Nudge(-1, true); break;
             case Keys.PageUp: Nudge(1, true); break;
             case Keys.Home: SetThumb(index, _scale.Minimum); ValueCommitted?.Invoke(this, EventArgs.Empty); break;
@@ -461,7 +470,16 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
         null,
         text =>
         {
-            if (double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var parsed)) Value = parsed;
+            var styles = NumberStyles.Float;
+            var parts = text.Split(new[] { " to " }, 2, StringSplitOptions.None);
+            if (_mode == TrackSelectionMode.Range && parts.Length == 2)
+            {
+                if (!double.TryParse(parts[0], styles, CultureInfo.CurrentCulture, out var low) || !double.TryParse(parts[1], styles, CultureInfo.CurrentCulture, out var high)) return;
+                // Widen first so the minimum gap never blocks the other thumb.
+                if (low > _high) { ValueHigh = high; ValueLow = low; }
+                else { ValueLow = low; ValueHigh = high; }
+            }
+            else if (double.TryParse(text, styles, CultureInfo.CurrentCulture, out var parsed)) Value = parsed;
         });
 
     protected override void OnPaint(PaintEventArgs e)

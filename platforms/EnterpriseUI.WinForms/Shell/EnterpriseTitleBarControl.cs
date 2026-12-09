@@ -133,6 +133,7 @@ public sealed class EnterpriseTitleBarButtonCollection : Collection<EnterpriseTi
 public class EnterpriseTitleBarControl : EnterpriseControlBase
 {
     private readonly ToolTip _tip = new();
+    private const int WmLButtonDown = 0x201;
     private readonly List<(TitleBarPart Part, EnterpriseTitleBarButton? Button, Rectangle Bounds)> _parts = new();
     private Rectangle _iconRect, _textRect, _contentRect;
     private Form? _form;
@@ -150,11 +151,10 @@ public class EnterpriseTitleBarControl : EnterpriseControlBase
     private TitleBarPart _downPart;
     private EnterpriseTitleBarButton? _downButton;
     private bool _layingOut;
+    private int _focusIndex = -1;
 
     public EnterpriseTitleBarControl()
     {
-        TabStop = false;
-        SetStyle(ControlStyles.Selectable, false);
         Buttons = new EnterpriseTitleBarButtonCollection(this);
         Dock = DockStyle.Top;
         Height = 36;
@@ -258,6 +258,14 @@ public class EnterpriseTitleBarControl : EnterpriseControlBase
 
     private Icon? EffectiveIcon => _icon ?? (_form is { ShowIcon: true } ? _form.Icon : null);
 
+    private bool IsRtl => ShellNative.IsRtl(this);
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        RefreshLayout();
+    }
+
     private void ComputeLayout()
     {
         if (_layingOut) return;
@@ -298,11 +306,19 @@ public class EnterpriseTitleBarControl : EnterpriseControlBase
             }
 
             _contentRect = Rectangle.Empty;
-            if (_content != null)
+            if (_content != null) _contentRect = new Rectangle(left, 0, Math.Max(0, x - left - S(4)), Height);
+
+            if (IsRtl)
             {
-                _contentRect = new Rectangle(left, 0, Math.Max(0, x - left - S(4)), Height);
-                _content.Bounds = _contentRect;
+                for (var i = 0; i < _parts.Count; i++) _parts[i] = (_parts[i].Part, _parts[i].Button, Rtl.Mirror(_parts[i].Bounds, Width));
+                if (!_iconRect.IsEmpty) _iconRect = Rtl.Mirror(_iconRect, Width);
+                if (!_textRect.IsEmpty) _textRect = Rtl.Mirror(_textRect, Width);
+                if (!_contentRect.IsEmpty) _contentRect = Rtl.Mirror(_contentRect, Width);
             }
+
+            if (_content != null) _content.Bounds = _contentRect;
+
+            if (_focusIndex >= _parts.Count) _focusIndex = _parts.Count - 1;
         }
         finally
         {
@@ -476,7 +492,100 @@ public class EnterpriseTitleBarControl : EnterpriseControlBase
             return;
         }
 
+        if (m.Msg == WmLButtonDown && ShellNative.FocusedControl() is { } previous && previous != this)
+        {
+            var onCaption = HitTest(ShellNative.PointFromLParam(m.LParam), out _) is TitleBarPart.Caption or TitleBarPart.Icon;
+            base.WndProc(ref m);
+            if (onCaption && !IsDisposed && previous.CanFocus) previous.Focus();
+            return;
+        }
+
         base.WndProc(ref m);
+    }
+
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right or Keys.Home or Keys.End || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (_parts.Count == 0) return;
+        switch (Rtl.FlipArrow(e.KeyData, IsRtl))
+        {
+            case Keys.Left: MoveFocus(Math.Min(_parts.Count - 1, _focusIndex + 1)); break;
+            case Keys.Right: MoveFocus(Math.Max(0, _focusIndex - 1)); break;
+            case Keys.Home: MoveFocus(_parts.Count - 1); break;
+            case Keys.End: MoveFocus(0); break;
+            case Keys.Enter:
+            case Keys.Space:
+                if (_focusIndex >= 0) ActivatePart(_parts[_focusIndex].Part, _parts[_focusIndex].Button);
+                break;
+            case Keys.Apps:
+            case Keys.Shift | Keys.F10:
+                ShowCaptionMenu(PointToScreen(new Point(_iconRect.IsEmpty ? (IsRtl ? Width : 0) : IsRtl ? _iconRect.Right : _iconRect.Left, Height)));
+                break;
+            default: return;
+        }
+
+        e.Handled = true;
+    }
+
+    private void MoveFocus(int index)
+    {
+        if (index == _focusIndex) return;
+        _focusIndex = index;
+        Invalidate();
+        if (IsHandleCreated && index >= 0) AccessibilityNotifyClients(AccessibleEvents.Focus, index + 1);
+    }
+
+    protected override void OnGotFocus(EventArgs e)
+    {
+        if (_focusIndex < 0 && _parts.Count > 0) _focusIndex = _parts.Count - 1;
+        base.OnGotFocus(e);
+        if (IsHandleCreated && _focusIndex >= 0) AccessibilityNotifyClients(AccessibleEvents.Focus, _focusIndex + 1);
+    }
+
+    private void ShowCaptionMenu(Point screen)
+    {
+        if (_form is { IsHandleCreated: true }) ShellNative.ShowSystemMenu(_form.Handle, screen, IsRtl);
+    }
+
+    private void ActivatePart(TitleBarPart part, EnterpriseTitleBarButton? button)
+    {
+        switch (part)
+        {
+            case TitleBarPart.Minimize:
+            case TitleBarPart.Maximize:
+            case TitleBarPart.Close:
+                PerformSystemButton(part);
+                break;
+            case TitleBarPart.Button when button is { Enabled: true }:
+                ButtonClick?.Invoke(this, new EnterpriseTitleBarButtonEventArgs(button));
+                break;
+            case TitleBarPart.Icon:
+                ShowCaptionMenu(PointToScreen(new Point(IsRtl ? _iconRect.Right : _iconRect.Left, Height)));
+                break;
+        }
+    }
+
+    private string? PartName(TitleBarPart part, EnterpriseTitleBarButton? button) => part switch
+    {
+        TitleBarPart.Minimize => "Minimize",
+        TitleBarPart.Maximize => _form?.WindowState == FormWindowState.Maximized ? "Restore" : "Maximize",
+        TitleBarPart.Close => "Close",
+        TitleBarPart.Button => button?.ToolTip ?? button?.Id,
+        _ => null
+    };
+
+    protected override AccessibleObject CreateAccessibilityInstance() =>
+        new ShellContainerAccessibleObject(this, AccessibleRole.TitleBar, () => _parts.Count + (_content != null ? 1 : 0), PartAccessible, () => _focusIndex);
+
+    private AccessibleObject? PartAccessible(int index)
+    {
+        if (index == _parts.Count) return _content?.AccessibilityObject;
+        var (part, button, _) = _parts[index];
+        return new ShellItemAccessibleObject(this, AccessibilityObject, AccessibleRole.PushButton, () => PartName(part, button), () => GetPartBounds(part, button),
+            () => AccessibleStates.Focusable | (Focused && index == _focusIndex ? AccessibleStates.Focused : 0) | (button is { Enabled: false } ? AccessibleStates.Unavailable : 0),
+            "Press", () => ActivatePart(part, button), () => MoveFocus(index));
     }
 
     private void SetHot(TitleBarPart part, EnterpriseTitleBarButton? button)
@@ -527,23 +636,18 @@ public class EnterpriseTitleBarControl : EnterpriseControlBase
         _downPart = TitleBarPart.None;
         _downButton = null;
         Invalidate();
+        if (e.Button == MouseButtons.Right)
+        {
+            if (HitTest(e.Location, out _) is TitleBarPart.Caption or TitleBarPart.Icon) ShowCaptionMenu(PointToScreen(e.Location));
+            return;
+        }
+
         if (e.Button != MouseButtons.Left) return;
         var part = HitTest(e.Location, out var button);
         if (part != downPart || button != downButton) return;
-        switch (part)
-        {
-            case TitleBarPart.Minimize:
-            case TitleBarPart.Maximize:
-            case TitleBarPart.Close:
-                PerformSystemButton(part);
-                break;
-            case TitleBarPart.Button when button is { Enabled: true }:
-                ButtonClick?.Invoke(this, new EnterpriseTitleBarButtonEventArgs(button));
-                break;
-            case TitleBarPart.Icon when _form is { IsHandleCreated: true }:
-                ShellNative.ShowSystemMenu(_form.Handle, PointToScreen(new Point(_iconRect.Left, Height)));
-                break;
-        }
+        var index = _parts.FindIndex(p => p.Part == part && p.Button == button);
+        if (index >= 0) _focusIndex = index;
+        ActivatePart(part, button);
     }
 
     protected override void OnMouseDoubleClick(MouseEventArgs e)
@@ -572,10 +676,11 @@ public class EnterpriseTitleBarControl : EnterpriseControlBase
 
         var icon = EffectiveIcon;
         if (_showIcon && icon != null && !_iconRect.IsEmpty) g.DrawIcon(icon, _iconRect);
-        if (!_textRect.IsEmpty) Chrome.DrawText(g, Text, Font, _textRect, _active ? c.Text : c.Muted);
+        if (!_textRect.IsEmpty) Chrome.DrawText(g, Text, Font, _textRect, _active ? c.Text : c.Muted, rightToLeft: ShellNative.Direction(this));
 
-        foreach (var (part, button, bounds) in _parts)
+        for (var i = 0; i < _parts.Count; i++)
         {
+            var (part, button, bounds) = _parts[i];
             var hot = _hotPart == part && _hotButton == button;
             var down = hot && _downPart == part && _downButton == button;
             var enabled = button?.Enabled ?? true;
@@ -590,6 +695,7 @@ public class EnterpriseTitleBarControl : EnterpriseControlBase
             var fore = !enabled ? c.Disabled : hot && isClose ? Color.White : _active ? c.Text : c.Muted;
             if (button != null) PaintCustomButton(g, button, bounds, fore);
             else PaintSystemGlyph(g, part, bounds, fore);
+            if (Focused && i == _focusIndex) Chrome.DrawFocusRing(g, new Rectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height - 1), c, 0);
         }
     }
 

@@ -1,9 +1,42 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace EnterpriseUI.WinForms;
+
+/// <summary>Accumulates typed characters for type-ahead search; the prefix restarts after a short pause.</summary>
+internal sealed class TypeAheadBuffer
+{
+    private string _text = string.Empty;
+    private long _at;
+
+    /// <summary>True while a typed prefix is still being built, so a space belongs to the search.</summary>
+    public bool Active => _text.Length > 0 && (Stopwatch.GetTimestamp() - _at) * 1000d / Stopwatch.Frequency <= 800;
+
+    /// <summary>Returns the prefix to search for, or null when the character is not searchable.</summary>
+    public string? Append(char ch)
+    {
+        if (char.IsControl(ch) || (ch == ' ' && _text.Length == 0)) return null;
+        var now = Stopwatch.GetTimestamp();
+        if (_text.Length > 0 && (now - _at) * 1000d / Stopwatch.Frequency > 800) _text = string.Empty;
+        _at = now;
+        return _text += ch;
+    }
+}
+
+/// <summary>Shared right-to-left geometry helpers for painted data controls.</summary>
+internal static class DataRtl
+{
+    public static bool IsRtl(Control control) => control.RightToLeft == RightToLeft.Yes;
+
+    /// <summary>Mirrors a rectangle inside the horizontal span [left, right).</summary>
+    public static Rectangle Mirror(Rectangle r, int left, int right) => new(left + right - r.Right, r.Y, r.Width, r.Height);
+
+    /// <summary>Mirrors an x coordinate inside the horizontal span [left, right); applying it twice returns the input.</summary>
+    public static int MirrorX(int x, int left, int right) => left + right - x;
+}
 
 /// <summary>Thin themed scroll bar: tinted track and a rounded thumb that darkens on hover and while dragged.</summary>
 public sealed class EnterpriseScrollBar : Control
@@ -75,8 +108,8 @@ public sealed class EnterpriseScrollBar : Control
             Keys.PageDown => _largeChange,
             Keys.Up when Vertical => -_smallChange,
             Keys.Down when Vertical => _smallChange,
-            Keys.Left when !Vertical => -_smallChange,
-            Keys.Right when !Vertical => _smallChange,
+            Keys.Left when !Vertical => IsRtl ? _smallChange : -_smallChange,
+            Keys.Right when !Vertical => IsRtl ? -_smallChange : _smallChange,
             _ => 0
         };
         if (delta == 0) return;
@@ -113,14 +146,36 @@ public sealed class EnterpriseScrollBar : Control
     }
 
     private bool Vertical => Orientation == Orientation.Vertical;
+
+    // Only the horizontal bar mirrors: value 0 sits at the right edge in RTL.
+    private bool IsRtl => !Vertical && DataRtl.IsRtl(this);
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
+    }
+
     private int TrackLength => Math.Max(1, Vertical ? Height : Width);
 
+    private int Scaled(int logical) => (int)Math.Round(logical * DeviceDpi / 96d);
+
+    /// <summary>Thumb rectangle as painted and hit-tested (mirrored for a right-to-left horizontal bar).</summary>
     private Rectangle ThumbRect()
     {
+        var thumb = ThumbRectLtr();
+        return IsRtl ? DataRtl.Mirror(thumb, 0, Width) : thumb;
+    }
+
+    private int LtrX(int x) => IsRtl ? DataRtl.MirrorX(x, 0, Width) : x;
+
+    private Rectangle ThumbRectLtr()
+    {
         var range = Math.Max(1, _maximum - _minimum + 1);
-        var margin = 2;
+        var margin = Scaled(2);
+        var minThumb = Scaled(24);
         var track = TrackLength - margin * 2;
-        var length = Math.Clamp((int)Math.Round(track * Math.Min(1d, _largeChange / (double)range)), Math.Min(24, track), Math.Max(24, track));
+        var length = Math.Clamp((int)Math.Round(track * Math.Min(1d, _largeChange / (double)range)), Math.Min(minThumb, track), Math.Max(minThumb, track));
         var scrollable = Math.Max(1, MaxValue - _minimum);
         var offset = (int)Math.Round((track - length) * ((_value - _minimum) / (double)scrollable));
         var thickness = Math.Max(3, (Vertical ? Width : Height) - margin * 2);
@@ -144,9 +199,10 @@ public sealed class EnterpriseScrollBar : Control
         base.OnMouseMove(e);
         if (_dragging)
         {
-            var thumb = ThumbRect();
-            var track = TrackLength - 4 - (Vertical ? thumb.Height : thumb.Width);
-            var position = (Vertical ? e.Y : e.X) - _dragOffset - 2;
+            var thumb = ThumbRectLtr();
+            var margin = Scaled(2);
+            var track = TrackLength - margin * 2 - (Vertical ? thumb.Height : thumb.Width);
+            var position = (Vertical ? e.Y : LtrX(e.X)) - _dragOffset - margin;
             if (track > 0) Value = _minimum + (int)Math.Round(Math.Clamp(position / (double)track, 0, 1) * (MaxValue - _minimum));
             return;
         }
@@ -165,17 +221,18 @@ public sealed class EnterpriseScrollBar : Control
         if (e.Button != MouseButtons.Left || MaxValue <= _minimum) return;
         Focus();
 
-        var thumb = ThumbRect();
-        if (thumb.Contains(e.Location))
+        var thumb = ThumbRectLtr();
+        var ltr = new Point(LtrX(e.X), e.Y);
+        if (thumb.Contains(ltr))
         {
             _dragging = true;
-            _dragOffset = Vertical ? e.Y - thumb.Y : e.X - thumb.X;
+            _dragOffset = Vertical ? e.Y - thumb.Y : ltr.X - thumb.X;
             Capture = true;
             Invalidate();
             return;
         }
 
-        var before = Vertical ? e.Y < thumb.Y : e.X < thumb.X;
+        var before = Vertical ? e.Y < thumb.Y : ltr.X < thumb.X;
         Value += before ? -_largeChange : _largeChange;
     }
 
@@ -210,6 +267,7 @@ public abstract class EnterpriseScrollableControl : EnterpriseControlBase
     private readonly EnterpriseScrollBar _vertical = new(Orientation.Vertical) { Visible = false, TabStop = false };
     private readonly EnterpriseScrollBar _horizontal = new(Orientation.Horizontal) { Visible = false, TabStop = false };
     private bool _updating;
+    private int _wheelRemainder;
 
     protected EnterpriseScrollableControl()
     {
@@ -229,14 +287,40 @@ public abstract class EnterpriseScrollableControl : EnterpriseControlBase
     public int ScrollY => _vertical.Visible ? _vertical.Value : 0;
     public int ScrollX => _horizontal.Visible ? _horizontal.Value : 0;
 
-    /// <summary>Area of the content view: inside the frame and left of / above the visible scroll bars.</summary>
+    /// <summary>Area of the content view: inside the frame and clear of the visible scroll bars (the vertical bar is on the left in RTL).</summary>
     protected Rectangle ViewPort
     {
         get
         {
             var inner = InnerBounds;
-            return new Rectangle(inner.X, inner.Y, Math.Max(0, inner.Width - (_vertical.Visible ? ScrollBarSize : 0)), Math.Max(0, inner.Height - (_horizontal.Visible ? ScrollBarSize : 0)));
+            var barX = _vertical.Visible && IsRtl ? ScrollBarSize : 0;
+            return new Rectangle(inner.X + barX, inner.Y, Math.Max(0, inner.Width - (_vertical.Visible ? ScrollBarSize : 0)), Math.Max(0, inner.Height - (_horizontal.Visible ? ScrollBarSize : 0)));
         }
+    }
+
+    /// <summary>True when the control (resolved through its parents) lays out right to left.</summary>
+    protected bool IsRtl => DataRtl.IsRtl(this);
+
+    /// <summary>Mirrors a rectangle across the view port in RTL; unchanged in LTR. Applying it twice returns the input.</summary>
+    protected Rectangle MirrorInView(Rectangle r)
+    {
+        if (!IsRtl) return r;
+        var view = ViewPort;
+        return DataRtl.Mirror(r, view.X, view.Right);
+    }
+
+    /// <summary>Mirrors an x coordinate across the view port in RTL; unchanged in LTR.</summary>
+    protected int MirrorXInView(int x)
+    {
+        if (!IsRtl) return x;
+        var view = ViewPort;
+        return DataRtl.MirrorX(x, view.X, view.Right);
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        UpdateScrollBars();
     }
 
     protected override void OnThemeApplied()
@@ -270,7 +354,7 @@ public abstract class EnterpriseScrollableControl : EnterpriseControlBase
 
             if (needV)
             {
-                _vertical.SetBounds(inner.Right - ScrollBarSize, inner.Y, ScrollBarSize, view.Height);
+                _vertical.SetBounds(IsRtl ? inner.X : inner.Right - ScrollBarSize, inner.Y, ScrollBarSize, view.Height);
                 _vertical.Minimum = 0;
                 _vertical.Maximum = Math.Max(0, content.Height - 1);
                 _vertical.LargeChange = Math.Max(1, view.Height);
@@ -283,7 +367,7 @@ public abstract class EnterpriseScrollableControl : EnterpriseControlBase
 
             if (needH)
             {
-                _horizontal.SetBounds(inner.X, inner.Bottom - ScrollBarSize, view.Width, ScrollBarSize);
+                _horizontal.SetBounds(view.X, inner.Bottom - ScrollBarSize, view.Width, ScrollBarSize);
                 _horizontal.Minimum = 0;
                 _horizontal.Maximum = Math.Max(0, content.Width - 1);
                 _horizontal.LargeChange = Math.Max(1, view.Width);
@@ -329,7 +413,11 @@ public abstract class EnterpriseScrollableControl : EnterpriseControlBase
     {
         base.OnMouseWheel(e);
         var lines = Math.Max(1, SystemInformation.MouseWheelScrollLines);
-        var delta = -e.Delta / 120 * lines * LineHeight;
+        _wheelRemainder += e.Delta;
+        var notches = _wheelRemainder / 120;
+        if (notches == 0) return;
+        _wheelRemainder -= notches * 120;
+        var delta = -notches * lines * LineHeight;
         if ((ModifierKeys & Keys.Shift) == Keys.Shift && _horizontal.Visible) _horizontal.Value += delta;
         else if (_vertical.Visible) _vertical.Value += delta;
     }

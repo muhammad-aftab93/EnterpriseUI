@@ -53,6 +53,7 @@ public class EnterpriseSmartPasteButton : EnterpriseButtonBase
     private readonly FrameClock _spinner = new();
     private string? _feedback;
     private bool _busy;
+    private int _adjusted;
 
     public EnterpriseSmartPasteButton()
     {
@@ -99,12 +100,12 @@ public class EnterpriseSmartPasteButton : EnterpriseButtonBase
         _ = PasteAsync();
     }
 
-    private static string ReadClipboard()
+    private static async Task<string> ReadClipboardAsync()
     {
         for (var attempt = 0; attempt < 5; attempt++)
         {
             try { return Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty; }
-            catch (ExternalException) { Thread.Sleep(20); }
+            catch (ExternalException) { await Task.Delay(20).ConfigureAwait(true); }
         }
 
         return string.Empty;
@@ -122,7 +123,7 @@ public class EnterpriseSmartPasteButton : EnterpriseButtonBase
     public async Task<SmartPasteResult?> PasteAsync(string? text = null)
     {
         if (_busy || _bindings.Count == 0) return null;
-        var raw = text ?? ReadClipboard();
+        var raw = text ?? await ReadClipboardAsync().ConfigureAwait(true);
         if (string.IsNullOrWhiteSpace(raw))
         {
             Feedback("Clipboard is empty");
@@ -163,6 +164,7 @@ public class EnterpriseSmartPasteButton : EnterpriseButtonBase
         if (args.Cancel) return null;
 
         _undo.Clear();
+        _adjusted = 0;
         var filled = new List<string>();
         foreach (var assignment in result.Assignments)
         {
@@ -171,7 +173,7 @@ public class EnterpriseSmartPasteButton : EnterpriseButtonBase
             filled.Add(assignment.FieldName);
         }
 
-        Feedback(filled.Count == 0 ? "Nothing recognized" : $"✓ {filled.Count} field{(filled.Count == 1 ? string.Empty : "s")} filled");
+        Feedback(filled.Count == 0 ? "Nothing recognized" : $"✓ {filled.Count} field{(filled.Count == 1 ? string.Empty : "s")} filled{(_adjusted > 0 ? $" ({_adjusted} adjusted to range)" : string.Empty)}");
         Pasted?.Invoke(this, new SmartPastedEventArgs(result, filled));
         return filled.Count == 0 ? null : result;
     }
@@ -209,9 +211,11 @@ public class EnterpriseSmartPasteButton : EnterpriseButtonBase
             case NumericUpDown number:
             {
                 var clean = new string(value.Where(ch => char.IsDigit(ch) || ch is '.' or '-' or ',').ToArray());
-                if (!decimal.TryParse(clean, NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed) && !decimal.TryParse(clean, NumberStyles.Any, CultureInfo.CurrentCulture, out parsed)) return false;
+                if (!decimal.TryParse(clean, NumberStyles.Any, CultureInfo.CurrentCulture, out var parsed) && !decimal.TryParse(clean, NumberStyles.Any, CultureInfo.InvariantCulture, out parsed)) return false;
                 var before = number.Value;
-                number.Value = Math.Clamp(parsed, number.Minimum, number.Maximum);
+                var clamped = Math.Clamp(parsed, number.Minimum, number.Maximum);
+                if (clamped != parsed) _adjusted++;
+                number.Value = clamped;
                 _undo.Add(() => number.Value = before);
                 return true;
             }
@@ -219,7 +223,9 @@ public class EnterpriseSmartPasteButton : EnterpriseButtonBase
             {
                 if (!DateTime.TryParse(value, CultureInfo.CurrentCulture, DateTimeStyles.None, out var parsed) && !DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed)) return false;
                 var before = date.Value;
-                date.Value = parsed < date.MinDate ? date.MinDate : parsed > date.MaxDate ? date.MaxDate : parsed;
+                var bounded = parsed < date.MinDate ? date.MinDate : parsed > date.MaxDate ? date.MaxDate : parsed;
+                if (bounded != parsed) _adjusted++;
+                date.Value = bounded;
                 _undo.Add(() => date.Value = before);
                 return true;
             }
@@ -240,6 +246,7 @@ public class EnterpriseSmartPasteButton : EnterpriseButtonBase
         if (!_busy) return;
         var g = e.Graphics;
         var r = new Rectangle(FaceBounds.X + S(10), FaceBounds.Y + (FaceBounds.Height - S(16)) / 2, S(16), S(16));
+        if (RightToLeft == RightToLeft.Yes) r = Rtl.Mirror(r, FaceBounds);
         using var back = new SolidBrush(Colors.Surface);
         g.FillRectangle(back, Rectangle.Inflate(r, 3, 3));
         using var arc = new Pen(Colors.Primary, S(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
@@ -367,7 +374,7 @@ public class EnterpriseSpeechToTextButton : EnterpriseButtonBase
             _input = AudioInputFactory?.Invoke() ?? new WaveInAudioInput();
             _session = new SpeechDictationSession(_input, Provider, new SpeechRecognitionOptions(Language));
             _session.LevelChanged += (_, level) => { _level = (float)level; _head = (_head + 1) % _levels.Length; _levels[_head] = _level; };
-            _session.PartialTextChanged += (_, text) => { _partial = text; PartialTranscript?.Invoke(this, text); Invalidate(); };
+            _session.PartialTextChanged += (_, text) => { _partial = text; PartialTranscript?.Invoke(this, text); AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1); Invalidate(); };
             _session.FinalTextAvailable += (_, text) =>
             {
                 if (_discard) return;
@@ -460,6 +467,13 @@ public class EnterpriseSpeechToTextButton : EnterpriseButtonBase
                 default: box.SelectedText = spaced; break;
             }
         }
+        else if (Target is ComboBox combo && InsertMode == SpeechInsertMode.AtCaret)
+        {
+            var start = Math.Min(combo.SelectionStart, combo.Text.Length);
+            var spaced = NeedsSpace(combo.Text, start) ? " " + text : text;
+            combo.Text = combo.Text.Remove(start, Math.Min(combo.SelectionLength, combo.Text.Length - start)).Insert(start, spaced);
+            combo.SelectionStart = start + spaced.Length;
+        }
         else Target.Text = InsertMode == SpeechInsertMode.Replace ? text : (Target.Text + (NeedsSpace(Target.Text, Target.Text.Length) ? " " : string.Empty) + text);
     }
 
@@ -515,7 +529,10 @@ public class EnterpriseSpeechToTextButton : EnterpriseButtonBase
             g.FillPath(tint, path);
         }
 
-        var icon = new Rectangle(face.X + S(6), face.Y + (face.Height - S(28)) / 2, S(28), S(28));
+        var rtl = RightToLeft == RightToLeft.Yes;
+        Rectangle M(Rectangle r) => rtl ? Rtl.Mirror(r, face) : r;
+        var iconLtr = new Rectangle(face.X + S(6), face.Y + (face.Height - S(28)) / 2, S(28), S(28));
+        var icon = M(iconLtr);
         var pulse = listening ? 0.5 + 0.5 * Math.Sin(_clock.Seconds * 5) : 0;
         if (listening)
         {
@@ -534,20 +551,20 @@ public class EnterpriseSpeechToTextButton : EnterpriseButtonBase
         else if (failed) Chrome.DrawText(g, "!", BoldFont, icon, iconColor, ContentAlignment.MiddleCenter);
         else DrawMicrophone(g, icon, iconColor);
 
-        var contentLeft = icon.Right + S(8);
+        var contentLeft = iconLtr.Right + S(8);
         var contentRight = face.Right - S(10);
         var textColor = !Enabled ? c.Disabled : failed ? c.Danger : c.Text;
         if (listening && ShowWaveform)
         {
-            var wave = new Rectangle(contentLeft, face.Y + S(6), Math.Max(S(20), (contentRight - contentLeft) / 2), face.Height - S(12));
-            PaintWave(g, wave, c.Danger);
-            Chrome.DrawText(g, DisplayText, Font, new Rectangle(wave.Right + S(6), face.Y, Math.Max(0, contentRight - wave.Right - S(6)), face.Height), textColor);
+            var waveLtr = new Rectangle(contentLeft, face.Y + S(6), Math.Max(S(20), (contentRight - contentLeft) / 2), face.Height - S(12));
+            PaintWave(g, M(waveLtr), c.Danger, rtl);
+            Chrome.DrawText(g, DisplayText, Font, M(new Rectangle(waveLtr.Right + S(6), face.Y, Math.Max(0, contentRight - waveLtr.Right - S(6)), face.Height)), textColor, rightToLeft: RightToLeft);
         }
-        else Chrome.DrawText(g, DisplayText, BoldFont, new Rectangle(contentLeft, face.Y, Math.Max(0, contentRight - contentLeft), face.Height), textColor);
+        else Chrome.DrawText(g, DisplayText, BoldFont, M(new Rectangle(contentLeft, face.Y, Math.Max(0, contentRight - contentLeft), face.Height)), textColor, rightToLeft: RightToLeft);
         PaintFocus(g);
     }
 
-    private void PaintWave(Graphics g, Rectangle area, Color color)
+    private void PaintWave(Graphics g, Rectangle area, Color color, bool rtl)
     {
         var barWidth = Math.Max(2, S(3));
         var gap = Math.Max(1, S(2));
@@ -557,7 +574,7 @@ public class EnterpriseSpeechToTextButton : EnterpriseButtonBase
         {
             var level = _levels[((_head - (count - 1 - i)) % _levels.Length + _levels.Length) % _levels.Length];
             var h = Math.Max(S(2), (int)(area.Height * Math.Min(1, level * 1.4)));
-            var r = new Rectangle(area.Right - (count - i) * (barWidth + gap), area.Y + (area.Height - h) / 2, barWidth, h);
+            var r = new Rectangle(rtl ? area.Left + (count - i - 1) * (barWidth + gap) + gap : area.Right - (count - i) * (barWidth + gap), area.Y + (area.Height - h) / 2, barWidth, h);
             Chrome.FillRounded(g, r, Color.FromArgb(110 + (int)(145.0 * i / count), color), Math.Max(1, barWidth / 2));
         }
     }
@@ -577,7 +594,7 @@ public class EnterpriseSpeechToTextButton : EnterpriseButtonBase
         g.DrawLine(pen, cx - w * 0.5f, cup.Bottom + r.Height * 0.12f, cx + w * 0.5f, cup.Bottom + r.Height * 0.12f);
     }
 
-    protected override AccessibleObject CreateAccessibilityInstance() => new ValueAccessibleObject(this, () => _error ?? _state.ToString(), StateFlags, null, "Toggle dictation");
+    protected override AccessibleObject CreateAccessibilityInstance() => new ValueAccessibleObject(this, () => _error ?? (IsListening && _partial.Length > 0 ? _partial : _state.ToString()), StateFlags, null, "Toggle dictation");
 
     protected override void Dispose(bool disposing)
     {

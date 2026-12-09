@@ -244,9 +244,26 @@ public static class Chrome
             : new[] { new PointF(cx - s / 2f, cy - s), new PointF(cx + s, cy), new PointF(cx - s / 2f, cy + s) });
     }
 
-    public static TextFormatFlags TextFlags(ContentAlignment alignment = ContentAlignment.MiddleLeft, bool wrap = false)
+    /// <summary>Flags for painted text. Pass <paramref name="rightToLeft"/> to mirror the alignment and set the RTL reading order; pass <paramref name="mnemonic"/> to honor '&amp;' (default off, '&amp;' is literal).</summary>
+    public static TextFormatFlags TextFlags(ContentAlignment alignment = ContentAlignment.MiddleLeft, bool wrap = false, RightToLeft rightToLeft = RightToLeft.No, bool mnemonic = false)
     {
-        var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+        var flags = TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+        if (!mnemonic) flags |= TextFormatFlags.NoPrefix;
+        if (rightToLeft == RightToLeft.Yes)
+        {
+            flags |= TextFormatFlags.RightToLeft;
+            alignment = alignment switch
+            {
+                ContentAlignment.TopLeft => ContentAlignment.TopRight,
+                ContentAlignment.TopRight => ContentAlignment.TopLeft,
+                ContentAlignment.MiddleLeft => ContentAlignment.MiddleRight,
+                ContentAlignment.MiddleRight => ContentAlignment.MiddleLeft,
+                ContentAlignment.BottomLeft => ContentAlignment.BottomRight,
+                ContentAlignment.BottomRight => ContentAlignment.BottomLeft,
+                _ => alignment
+            };
+        }
+
         flags |= alignment switch
         {
             ContentAlignment.TopLeft => TextFormatFlags.Top | TextFormatFlags.Left,
@@ -262,11 +279,146 @@ public static class Chrome
         return wrap ? flags | TextFormatFlags.WordBreak : flags | TextFormatFlags.SingleLine;
     }
 
-    public static void DrawText(Graphics g, string text, Font font, Rectangle bounds, Color color, ContentAlignment alignment = ContentAlignment.MiddleLeft, bool wrap = false) =>
-        TextRenderer.DrawText(g, text, font, bounds, color, TextFlags(alignment, wrap));
+    public static void DrawText(Graphics g, string text, Font font, Rectangle bounds, Color color, ContentAlignment alignment = ContentAlignment.MiddleLeft, bool wrap = false, RightToLeft rightToLeft = RightToLeft.No, bool mnemonic = false) =>
+        TextRenderer.DrawText(g, text, font, bounds, color, TextFlags(alignment, wrap, rightToLeft, mnemonic));
 
     public static int MeasureText(string text, Font font) =>
         TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+}
+
+/// <summary>Accessible object for a custom control that has one default action, an optional value and extra states.</summary>
+internal sealed class ActionAccessibleObject : Control.ControlAccessibleObject
+{
+    private readonly Action _invoke;
+    private readonly Func<string?> _defaultAction;
+    private readonly Func<string?>? _value;
+    private readonly Func<AccessibleStates>? _states;
+
+    public ActionAccessibleObject(Control owner, Action invoke, Func<string?> defaultAction, Func<string?>? value = null, Func<AccessibleStates>? states = null) : base(owner)
+    {
+        _invoke = invoke;
+        _defaultAction = defaultAction;
+        _value = value;
+        _states = states;
+    }
+
+    public override string? DefaultAction => _defaultAction();
+
+    public override string? Value
+    {
+        get => _value is null ? base.Value : _value();
+        set { }
+    }
+
+    public override AccessibleStates State => base.State | (_states?.Invoke() ?? AccessibleStates.None);
+
+    public override void DoDefaultAction()
+    {
+        if (!Owner.IsHandleCreated || !Owner.Enabled) return;
+        if (Owner.InvokeRequired) Owner.BeginInvoke(_invoke);
+        else _invoke();
+    }
+}
+
+/// <summary>One painted sub-element (button, key, thumb, step) as accessibility sees it; <see cref="Bounds"/> are in the owner's client coordinates.</summary>
+internal sealed class AccessiblePart
+{
+    public string Name = string.Empty;
+    public Rectangle Bounds;
+    public AccessibleRole Role = AccessibleRole.PushButton;
+    public AccessibleStates State = AccessibleStates.Focusable;
+    public string? Value;
+    public string? DefaultAction = "Press";
+    public Action? Invoke;
+}
+
+/// <summary>Accessible object whose children are the hosted inner controls (if any) followed by painted <see cref="AccessiblePart"/>s.</summary>
+internal sealed class PartsAccessibleObject : Control.ControlAccessibleObject
+{
+    private readonly Func<IReadOnlyList<AccessiblePart>> _parts;
+    private readonly Func<IReadOnlyList<Control>>? _inners;
+    private readonly Func<string?>? _value;
+
+    public PartsAccessibleObject(Control owner, Func<IReadOnlyList<AccessiblePart>> parts, Func<IReadOnlyList<Control>>? inners = null, Func<string?>? value = null) : base(owner)
+    {
+        _parts = parts;
+        _inners = inners;
+        _value = value;
+    }
+
+    private int InnerCount => _inners?.Invoke().Count ?? 0;
+
+    public override string? Value
+    {
+        get => _value is null ? base.Value : _value();
+        set => base.Value = value;
+    }
+
+    public override int GetChildCount() => InnerCount + _parts().Count;
+
+    public override AccessibleObject? GetChild(int index)
+    {
+        var inners = _inners?.Invoke();
+        var innerCount = inners?.Count ?? 0;
+        if (index >= 0 && index < innerCount) return inners![index].AccessibilityObject;
+        var part = index - innerCount;
+        return part < 0 || part >= _parts().Count ? null : new PartObject(this, part);
+    }
+
+    public override AccessibleObject? HitTest(int x, int y)
+    {
+        var point = Owner.PointToClient(new Point(x, y));
+        var parts = _parts();
+        var offset = InnerCount;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            if (parts[i].Bounds.Contains(point)) return GetChild(i + offset);
+        }
+
+        return base.HitTest(x, y);
+    }
+
+    private sealed class PartObject : AccessibleObject
+    {
+        private readonly PartsAccessibleObject _parent;
+        private readonly int _index;
+
+        public PartObject(PartsAccessibleObject parent, int index)
+        {
+            _parent = parent;
+            _index = index;
+        }
+
+        private AccessiblePart? Part
+        {
+            get
+            {
+                var parts = _parent._parts();
+                return _index < parts.Count ? parts[_index] : null;
+            }
+        }
+
+        public override AccessibleObject? Parent => _parent;
+        public override string? Name => Part?.Name;
+        public override string? Value { get => Part?.Value; set { } }
+        public override AccessibleRole Role => Part?.Role ?? AccessibleRole.None;
+        public override string? DefaultAction => Part is { Invoke: not null } part ? part.DefaultAction : null;
+        public override Rectangle Bounds => Part is { } part ? _parent.Owner.RectangleToScreen(part.Bounds) : Rectangle.Empty;
+
+        public override AccessibleStates State
+        {
+            get
+            {
+                var state = Part?.State ?? AccessibleStates.Invisible;
+                return _parent.Owner.Enabled ? state : state | AccessibleStates.Unavailable;
+            }
+        }
+
+        public override void DoDefaultAction()
+        {
+            if (_parent.Owner.Enabled) Part?.Invoke?.Invoke();
+        }
+    }
 }
 
 /// <summary>Base of the data controls: theme-aware colors, DPI scaling, hover tracking, a shared frame and focus handling.</summary>

@@ -14,6 +14,7 @@ public class EnterpriseStepProgressBarControl : EnterpriseControlBase
     private bool _showDescriptions = true;
     private int _focusIndex;
     private int _hotIndex = -1;
+    private int _scroll;
 
     public EnterpriseStepProgressBarControl()
     {
@@ -23,6 +24,7 @@ public class EnterpriseStepProgressBarControl : EnterpriseControlBase
         {
             _progress.AnimateTo(_flow.Progress, 350, EasingKind.EaseInOut);
             _focusIndex = Math.Clamp(_focusIndex, 0, Math.Max(0, _flow.Steps.Count - 1));
+            EnsureVisible(_flow.Current);
             AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
             Invalidate();
             StepChanged?.Invoke(this, EventArgs.Empty);
@@ -43,6 +45,7 @@ public class EnterpriseStepProgressBarControl : EnterpriseControlBase
         {
             if (_orientation == value) return;
             _orientation = value;
+            _scroll = 0;
             Size = new Size(Height, Width);
             Invalidate();
         }
@@ -104,8 +107,36 @@ public class EnterpriseStepProgressBarControl : EnterpriseControlBase
             return new Rectangle((int)(i * slot), 0, (int)slot, Height);
         }
 
-        var row = Math.Max(Marker + S(8), Height / n);
-        return new Rectangle(0, i * row, Width, row);
+        var row = VerticalRow;
+        return new Rectangle(0, i * row - _scroll, Width, row);
+    }
+
+    private int VerticalRow => Math.Max(Marker + S(8), Height / Math.Max(1, _flow.Steps.Count));
+
+    private int MaxScroll => Horizontal ? 0 : Math.Max(0, VerticalRow * _flow.Steps.Count - Height);
+
+    // Vertical steps that do not fit scroll so the given step stays visible.
+    private void EnsureVisible(int index)
+    {
+        if (Horizontal) { _scroll = 0; return; }
+        var row = VerticalRow;
+        if (index * row < _scroll) _scroll = index * row;
+        else if ((index + 1) * row > _scroll + Height) _scroll = (index + 1) * row - Height;
+        _scroll = Math.Clamp(_scroll, 0, MaxScroll);
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        _scroll = Math.Clamp(_scroll, 0, MaxScroll);
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if (MaxScroll == 0) return;
+        _scroll = Math.Clamp(_scroll - Math.Sign(e.Delta) * VerticalRow / 2, 0, MaxScroll);
+        Invalidate();
     }
 
     private Point MarkerCenter(int i)
@@ -176,16 +207,25 @@ public class EnterpriseStepProgressBarControl : EnterpriseControlBase
             default: return;
         }
 
+        EnsureVisible(_focusIndex);
         Invalidate();
         e.Handled = true;
     }
 
-    protected override AccessibleObject CreateAccessibilityInstance() => new ValueAccessibleObject(this, () =>
+    protected override AccessibleObject CreateAccessibilityInstance() => new InteractivePartsAccessibleObject(this, () =>
     {
         if (_flow.Steps.Count == 0) return string.Empty;
         var step = _flow.Steps[_flow.Current];
         return _flow.IsFinished ? "All steps completed" : $"Step {_flow.Current + 1} of {_flow.Steps.Count}: {step.Title} ({step.Status})";
-    });
+    }, StepParts);
+
+    private IReadOnlyList<InteractivePart> StepParts() => _flow.Steps.Select((step, i) => new InteractivePart(
+        step.IsOptional ? step.Title + " (optional)" : step.Title,
+        AccessibleRole.ListItem,
+        StepBounds(i),
+        Invoke: _clickable && _flow.CanNavigateTo(i) ? () => Activate(i) : null,
+        State: (i == _flow.Current ? AccessibleStates.Selected : AccessibleStates.None) | (step.Status == StepStatus.Completed ? AccessibleStates.Checked : AccessibleStates.None),
+        Value: step.Message == null ? step.Status.ToString() : $"{step.Status}: {step.Message}")).ToList();
 
     private Color StatusColor(StepStatus status)
     {
@@ -382,7 +422,7 @@ public class EnterpriseWaitingBarControl : EnterpriseControlBase
     public double AnimationSpeed
     {
         get => _speed;
-        set { _speed = Math.Clamp(value, 0.1, 10); Invalidate(); }
+        set { _speed = Math.Clamp(value, 0, 10); UpdateClock(); Invalidate(); }
     }
 
     [DefaultValue(32)]
@@ -405,7 +445,7 @@ public class EnterpriseWaitingBarControl : EnterpriseControlBase
     public void StartWaiting() => IsWaiting = true;
     public void StopWaiting() => IsWaiting = false;
 
-    private void UpdateClock() => _clock.Enabled = IsHandleCreated && !DesignMode && Visible && _isWaiting;
+    private void UpdateClock() => _clock.Enabled = IsHandleCreated && !DesignMode && Visible && _isWaiting && _speed > 0;
 
     protected override void OnHandleCreated(EventArgs e)
     {

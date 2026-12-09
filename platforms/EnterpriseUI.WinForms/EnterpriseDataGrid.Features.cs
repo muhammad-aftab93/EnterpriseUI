@@ -157,13 +157,16 @@ public partial class EnterpriseDataGrid<TItem>
         var pad = S(6);
         var item = Math.Max(S(22), h - pad * 2);
         var x = _searchPanel.Width - pad;
+        var rtl = IsRtl;
+        void Place(Control control, int left, int top, int width, int height) =>
+            control.Bounds = Rtl.Mirror(new Rectangle(left, top, width, height), _searchPanel.Width, rtl);
 
-        x -= item; _searchClose.SetBounds(x, pad, item, item);
-        x -= item + S(2); _searchNext.SetBounds(x, pad, item, item);
-        x -= item + S(2); _searchPrev.SetBounds(x, pad, item, item);
-        x -= S(96) + S(6); _searchCount.SetBounds(x, pad, S(96), item);
-        x -= S(100) + S(6); _searchFilter.SetBounds(x, pad, S(100), item);
-        _searchBox.SetBounds(pad, pad + 1, Math.Max(S(80), x - pad * 2), item);
+        x -= item; Place(_searchClose, x, pad, item, item);
+        x -= item + S(2); Place(_searchNext, x, pad, item, item);
+        x -= item + S(2); Place(_searchPrev, x, pad, item, item);
+        x -= S(96) + S(6); Place(_searchCount, x, pad, S(96), item);
+        x -= S(100) + S(6); Place(_searchFilter, x, pad, S(100), item);
+        Place(_searchBox, pad, pad + 1, Math.Max(S(80), x - pad * 2), item);
     }
 
     private void UpdateSearchCount()
@@ -228,15 +231,15 @@ public partial class EnterpriseDataGrid<TItem>
             return items;
         }
 
-        Add("\u00AB", PagerAction.First, 0, _engine.HasPreviousPage);
-        Add("\u2039", PagerAction.Previous, 0, _engine.HasPreviousPage);
+        Add(IsRtl ? "\u00BB" : "\u00AB", PagerAction.First, 0, _engine.HasPreviousPage);
+        Add(IsRtl ? "\u203A" : "\u2039", PagerAction.Previous, 0, _engine.HasPreviousPage);
         foreach (var page in GridPagingHelper.GetPageButtons(_engine.PageIndex, _engine.PageCount, 7))
         {
             if (page < 0) Add("\u2026", PagerAction.None, -1, false);
             else Add((page + 1).ToString(CultureInfo.CurrentCulture), PagerAction.Page, page, true, page == _engine.PageIndex);
         }
-        Add("\u203A", PagerAction.Next, 0, _engine.HasNextPage);
-        Add("\u00BB", PagerAction.Last, 0, _engine.HasNextPage);
+        Add(IsRtl ? "\u2039" : "\u203A", PagerAction.Next, 0, _engine.HasNextPage);
+        Add(IsRtl ? "\u00AB" : "\u00BB", PagerAction.Last, 0, _engine.HasNextPage);
         x += S(8);
         Add($"Rows per page: {_engine.PageSize} \u25BE", PagerAction.PageSize, 0, true);
         return items;
@@ -257,14 +260,15 @@ public partial class EnterpriseDataGrid<TItem>
             var item = items[i];
             var hover = i == _hoveredPager && item.Enabled && !item.Current;
             using var back = new SolidBrush(item.Current ? p.Primary : hover ? Blend(p.Header, p.Primary, 0.12) : p.Surface);
-            g.FillRectangle(back, item.Bounds);
-            if (item.Action != PagerAction.None) g.DrawRectangle(line, item.Bounds);
+            var bounds = Mx(item.Bounds);
+            g.FillRectangle(back, bounds);
+            if (item.Action != PagerAction.None) g.DrawRectangle(line, bounds);
             var color = item.Current ? p.PrimaryText : item.Enabled ? p.Text : p.Muted;
-            TextRenderer.DrawText(g, item.Text, item.Current ? HeaderFont : Font, item.Bounds, color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, item.Text, item.Current ? HeaderFont : Font, bounds, color, Reading(TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix));
         }
 
         var textLeft = items.Count == 0 ? S(8) : items[^1].Bounds.Right + S(12);
-        TextRenderer.DrawText(g, _engine.PagerText, Font, new Rectangle(textLeft, f.PagerTop, Math.Max(0, Width - textLeft - S(10)), f.PagerH), p.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, _engine.PagerText, Font, Mx(new Rectangle(textLeft, f.PagerTop, Math.Max(0, Width - textLeft - S(10)), f.PagerH)), p.Text, FlagsFor(ColumnTextAlignment.Right));
     }
 
     private void HandlePagerClick(Frame f, Point location)
@@ -291,14 +295,15 @@ public partial class EnterpriseDataGrid<TItem>
 
     private void ShowPageSizeMenu(Rectangle anchor)
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { RightToLeft = IsRtl ? RightToLeft.Yes : RightToLeft.No };
         foreach (var size in _engine.PageSizeOptions)
         {
             var captured = size;
             menu.Items.Add(new ToolStripMenuItem($"{size} rows", null, (_, _) => _engine.SetPageSize(captured)) { Checked = size == _engine.PageSize });
         }
         menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
-        menu.Show(this, new Point(anchor.X, anchor.Y - menu.PreferredSize.Height));
+        var anchorBounds = Mx(anchor);
+        menu.Show(this, new Point(anchorBounds.X, anchor.Y - menu.PreferredSize.Height));
     }
 
     private void MaybeLoadMoreOnScroll()
@@ -352,8 +357,14 @@ public partial class EnterpriseDataGrid<TItem>
     private int DropRowAt(Point clientPoint)
     {
         var f = ComputeFrame();
-        var raw = _firstRow + (int)Math.Round((clientPoint.Y - f.BodyTop) / (double)f.RowH);
-        return Math.Clamp(raw, 0, _engine.TotalItemsCount);
+        var insertion = _firstRow;
+        foreach (var slot in EnumerateRows(f))
+        {
+            if (clientPoint.Y < slot.Bounds.Y + slot.Bounds.Height / 2) return slot.Index;
+            insertion = slot.Index + 1;
+        }
+
+        return Math.Clamp(insertion, 0, _engine.TotalItemsCount);
     }
 
     protected override void OnDragEnter(DragEventArgs drgevent)
@@ -434,12 +445,19 @@ public partial class EnterpriseDataGrid<TItem>
     {
         if (_dropRow < 0) return;
 
-        var y = f.BodyTop + (_dropRow - _firstRow) * f.RowH;
+        var y = int.MinValue;
+        foreach (var slot in EnumerateRows(f))
+        {
+            if (slot.Index == _dropRow) { y = slot.Bounds.Y; break; }
+            if (slot.Index == _dropRow - 1) y = slot.Bounds.Bottom;
+        }
+
         if (y < f.BodyTop || y > f.BodyBottom) return;
         using var pen = new Pen(p.FocusRing, Math.Max(2, S(2)));
-        g.DrawLine(pen, 0, y, f.BodyWidth, y);
+        var span = Mx(new Rectangle(0, y, f.BodyWidth, 0));
+        g.DrawLine(pen, span.X, y, span.Right, y);
         using var brush = new SolidBrush(p.FocusRing);
-        g.FillPolygon(brush, new[] { new Point(0, y - S(4)), new Point(S(6), y), new Point(0, y + S(4)) });
+        g.FillPolygon(brush, new[] { new Point(MxX(0), y - S(4)), new Point(MxX(S(6)), y), new Point(MxX(0), y + S(4)) });
     }
 
     // ------------------------------------------------------------------
@@ -919,21 +937,19 @@ public partial class EnterpriseDataGrid<TItem>
     private void NotifyFocusChanged()
     {
         if (!IsHandleCreated || IsDisposed) return;
-        var row = _engine.Selection.FocusedRow - _firstRow;
+        var row = _engine.Selection.FocusedRow;
         if (row >= 0) AccessibilityNotifyClients(AccessibleEvents.Focus, row + 1);
     }
 
     protected override AccessibleObject CreateAccessibilityInstance() => new GridAccessibleObject(this);
 
-    private int VisibleRowCount() => EnumerateRows(ComputeFrame()).Count();
-
     private Rectangle RowScreenBounds(int displayRow)
     {
         var f = ComputeFrame();
-        if (displayRow < 0) return RectangleToScreen(new Rectangle(0, f.HeaderTop, f.BodyWidth, f.HeaderH));
+        if (displayRow < 0) return RectangleToScreen(Mx(new Rectangle(0, f.HeaderTop, f.BodyWidth, f.HeaderH)));
         foreach (var slot in EnumerateRows(f))
         {
-            if (slot.Index == displayRow) return RectangleToScreen(slot.Bounds);
+            if (slot.Index == displayRow) return RectangleToScreen(Mx(slot.Bounds));
         }
         return Rectangle.Empty;
     }
@@ -947,10 +963,10 @@ public partial class EnterpriseDataGrid<TItem>
         var x = (int)slot.Left + f.Gutter;
         var w = (int)slot.Width;
 
-        if (displayRow < 0) return RectangleToScreen(new Rectangle(x, f.HeaderTop, w, f.HeaderH));
+        if (displayRow < 0) return RectangleToScreen(Mx(new Rectangle(x, f.HeaderTop, w, f.HeaderH)));
         foreach (var row in EnumerateRows(f))
         {
-            if (row.Index == displayRow) return RectangleToScreen(new Rectangle(x, row.Bounds.Y, w, row.Bounds.Height));
+            if (row.Index == displayRow) return RectangleToScreen(Mx(new Rectangle(x, row.Bounds.Y, w, row.Bounds.Height)));
         }
         return Rectangle.Empty;
     }
@@ -972,12 +988,12 @@ public partial class EnterpriseDataGrid<TItem>
 
         public override AccessibleRole Role => AccessibleRole.Table;
 
-        public override int GetChildCount() => 1 + _grid.VisibleRowCount();
+        public override int GetChildCount() => 1 + _grid._engine.TotalItemsCount;
 
         public override AccessibleObject? GetChild(int index)
         {
             if (index < 0 || index >= GetChildCount()) return null;
-            return new RowAccessibleObject(_grid, this, index == 0 ? -1 : _grid._firstRow + index - 1);
+            return new RowAccessibleObject(_grid, this, index - 1);
         }
 
         public override AccessibleObject? GetFocused()
@@ -990,7 +1006,7 @@ public partial class EnterpriseDataGrid<TItem>
 
         public override AccessibleObject? HitTest(int x, int y)
         {
-            var point = _grid.PointToClient(new Point(x, y));
+            var point = _grid.Lp(_grid.PointToClient(new Point(x, y)));
             var f = _grid.ComputeFrame();
             if (_grid.HitBody(f, point, out var slot, out var column))
             {
@@ -1070,8 +1086,8 @@ public partial class EnterpriseDataGrid<TItem>
         {
             AccessibleNavigation.FirstChild => GetChild(0),
             AccessibleNavigation.LastChild => GetChild(GetChildCount() - 1),
-            AccessibleNavigation.Next => _parent.GetChild(Math.Max(0, _row - _grid._firstRow + 2)),
-            AccessibleNavigation.Previous => _parent.GetChild(Math.Max(0, _row - _grid._firstRow)),
+            AccessibleNavigation.Next => _parent.GetChild(_row + 2),
+            AccessibleNavigation.Previous => _parent.GetChild(_row),
             _ => base.Navigate(navdir)
         };
     }

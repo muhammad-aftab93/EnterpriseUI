@@ -232,11 +232,17 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
         DisposeCards();
     }
 
-    private void UpdateAutoTimer() => _autoTimer.Enabled = _autoPlay && !DesignMode && IsHandleCreated && _items.Count > 1;
+    private void UpdateAutoTimer() => _autoTimer.Enabled = _autoPlay && !DesignMode && IsHandleCreated && Visible && _items.Count > 1;
 
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        UpdateAutoTimer();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
         UpdateAutoTimer();
     }
 
@@ -651,12 +657,32 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
         if (!IsHovered) _chrome.AnimateTo(0, 200);
     }
 
-    protected override AccessibleObject CreateAccessibilityInstance() => new ValueAccessibleObject(this, () =>
+    protected override AccessibleObject CreateAccessibilityInstance() => new InteractivePartsAccessibleObject(this, () =>
     {
         if (_items.Count == 0) return "Empty";
         var item = _items[SelectedIndex];
         return $"Item {SelectedIndex + 1} of {_items.Count}: {item}";
-    });
+    }, ItemParts);
+
+    private IReadOnlyList<InteractivePart> ItemParts()
+    {
+        var selected = SelectedIndex;
+        var parts = new List<InteractivePart>(_items.Count);
+        for (var i = 0; i < _items.Count; i++)
+        {
+            var index = i;
+            var item = _items[i];
+            var bounds = _hit.FirstOrDefault(p => p.Index == index)?.Bounds ?? Rectangle.Empty;
+            var state = AccessibleStates.Selectable | (i == selected ? AccessibleStates.Selected : AccessibleStates.None);
+            parts.Add(new InteractivePart(item.ToString() ?? $"Item {i + 1}", AccessibleRole.ListItem, bounds, index == selected ? "Activate" : "Select", () =>
+            {
+                if (index == SelectedIndex) ItemActivated?.Invoke(this, index);
+                else SelectedIndex = index;
+            }, state, (item as CarouselItem)?.Subtitle));
+        }
+
+        return parts;
+    }
 
     protected override void Dispose(bool disposing)
     {

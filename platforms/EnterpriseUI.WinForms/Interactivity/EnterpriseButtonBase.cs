@@ -44,20 +44,24 @@ internal static class Mnemonic
         if (text.Length == 0) return;
         var flags = Chrome.TextFlags(alignment, wrap);
         if (rightToLeft) flags |= TextFormatFlags.RightToLeft;
-        TextRenderer.DrawText(g, text, font, bounds, color, flags);
-        if (index < 0 || !showUnderline || wrap || rightToLeft) return;
+        if (index < 0)
+        {
+            TextRenderer.DrawText(g, text, font, bounds, color, flags);
+            return;
+        }
 
-        var width = Chrome.MeasureText(text, font);
-        var left = alignment is ContentAlignment.MiddleCenter or ContentAlignment.TopCenter or ContentAlignment.BottomCenter ? bounds.X + Math.Max(0, (bounds.Width - width) / 2)
-            : alignment is ContentAlignment.MiddleRight or ContentAlignment.TopRight or ContentAlignment.BottomRight ? bounds.Right - Math.Min(width, bounds.Width) : bounds.X;
-        var before = index == 0 ? 0 : Chrome.MeasureText(text[..index], font);
-        var charWidth = Math.Max(4, Chrome.MeasureText(text.Substring(index, 1), font));
-        if (before + charWidth > bounds.Width) return;
-        var top = alignment is ContentAlignment.TopLeft or ContentAlignment.TopCenter or ContentAlignment.TopRight ? bounds.Y
-            : alignment is ContentAlignment.BottomLeft or ContentAlignment.BottomCenter or ContentAlignment.BottomRight ? bounds.Bottom - font.Height : bounds.Y + (bounds.Height - font.Height) / 2;
-        using var pen = new Pen(color);
-        var y = top + font.Height - 2;
-        g.DrawLine(pen, left + before, y, left + before + charWidth - 2, y);
+        // GDI draws the underline under the right glyph of every wrapped line and in bidirectional text, so hand it the prefix instead of measuring.
+        var marked = new System.Text.StringBuilder(text.Length + 2);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (i == index) marked.Append('&');
+            marked.Append(text[i]);
+            if (text[i] == '&') marked.Append('&');
+        }
+
+        flags &= ~TextFormatFlags.NoPrefix;
+        if (!showUnderline) flags |= TextFormatFlags.HidePrefix;
+        TextRenderer.DrawText(g, marked.ToString(), font, bounds, color, flags);
     }
 }
 
@@ -73,8 +77,8 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     private const int BaseImageSize = 18;
     private static ImageAttributes? s_disabledImage;
 
-    private readonly ValueAnimator _hover = new();
-    private readonly ValueAnimator _press = new();
+    private readonly ButtonAnimator _hover = new();
+    private readonly ButtonAnimator _press = new();
     private readonly Func<int, Size> _measureText;
     private readonly EventHandler _canExecuteChanged;
     private EnterpriseButtonVariant _variant = EnterpriseButtonVariant.Primary;
@@ -109,6 +113,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     private bool _showToolTips = true;
     private bool _pressed;
     private bool _keyboardFocus;
+    private bool _spaceDown;
     private bool _autoRepeat;
     private bool _adjusting;
     private ButtonVisualState _lastState;
@@ -120,6 +125,10 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     private Font? _parsedFont;
     private string? _glyphSizeKey;
     private Size _glyphSize;
+    private string? _badgeMeasuredText;
+    private Font? _badgeMeasuredFont;
+    private int _badgeMeasuredDpi;
+    private Size _badgeMeasuredSize;
     private ThemedToolTip? _tip;
     private System.Windows.Forms.Timer? _tipTimer;
 
@@ -127,13 +136,15 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     {
         SetStyle(ControlStyles.StandardClick, false);
         Size = new Size(150, 34);
-        Cursor = Cursors.Hand;
         AccessibleRole = AccessibleRole.PushButton;
         _measureText = MeasureText;
         _canExecuteChanged = OnCommandCanExecuteChanged;
         _hover.Updated += (_, _) => Invalidate();
         _press.Updated += (_, _) => Invalidate();
     }
+
+    // The hand cursor is only the default, so a Cursor the application sets always wins.
+    protected override Cursor DefaultCursor => Enabled ? Cursors.Hand : Cursors.Default;
 
     // ---- appearance ----
 
@@ -221,8 +232,8 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         }
     }
 
-    /// <summary>The box the image, SVG or glyph is fitted into, in logical pixels; empty means 18 x 18.</summary>
-    [Category("Appearance"), Description("The size of the image in logical pixels; empty means 18 x 18.")]
+    /// <summary>The box the image or SVG is fitted into, in logical pixels; empty means 18 x 18. A <see cref="Glyph"/> is a character and is sized by the font (1.25 times its size), not by this box.</summary>
+    [Category("Appearance"), Description("The size of the image or SVG in logical pixels; empty means 18 x 18. A glyph follows the font size.")]
     public Size ImageSize
     {
         get => _imageSize;
@@ -291,7 +302,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         set { _imageAlignment = value; ContentChanged(); }
     }
 
-    /// <summary>Breaks long text into several lines instead of trimming it with an ellipsis. The access key underline is not drawn for wrapped text.</summary>
+    /// <summary>Breaks long text into several lines instead of trimming it with an ellipsis.</summary>
     [Category("Appearance"), Description("Breaks long text into several lines.")]
     [DefaultValue(false)]
     public bool TextWrap
@@ -625,9 +636,37 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         if (e.KeyCode is not (Keys.Enter or Keys.Space) || e.Alt || !Enabled) return;
         e.Handled = true;
         if (_autoRepeat) return;
+        if (e.KeyCode == Keys.Space)
+        {
+            _spaceDown = true;
+            Animate(_press, 1, 70);
+            return;
+        }
+
         _press.Jump(1);
         Animate(_press, 0, 200);
         PerformClick();
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (e.KeyCode != Keys.Space || !_spaceDown) return;
+        _spaceDown = false;
+        e.Handled = true;
+        Animate(_press, 0, 160);
+        PerformClick();
+    }
+
+    protected override void OnLostFocus(EventArgs e)
+    {
+        if (_spaceDown)
+        {
+            _spaceDown = false;
+            Animate(_press, 0, 120);
+        }
+
+        base.OnLostFocus(e);
     }
 
     protected override void OnGotFocus(EventArgs e)
@@ -639,7 +678,6 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     protected override void OnEnabledChanged(EventArgs e)
     {
         base.OnEnabledChanged(e);
-        Cursor = Enabled ? Cursors.Hand : Cursors.Default;
         if (!Enabled) HideToolTip();
         UpdateVisualState();
     }
@@ -737,7 +775,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
 
     /// <summary>Where the content may be drawn: the face without the horizontal margin, the <see cref="Control.Padding"/> and <paramref name="reserveRight"/>.</summary>
     protected Rectangle ContentArea(Rectangle face, int reserveRight = 0) =>
-        new(face.X + S(8) + Padding.Left, face.Y + Padding.Top, Math.Max(0, face.Width - S(16) - Padding.Horizontal - reserveRight), Math.Max(0, face.Height - Padding.Vertical));
+        new(face.X + S(8) + Padding.Left + (RightToLeft == RightToLeft.Yes ? reserveRight : 0), face.Y + Padding.Top, Math.Max(0, face.Width - S(16) - Padding.Horizontal - reserveRight), Math.Max(0, face.Height - Padding.Vertical));
 
     /// <summary>Rounded face with hover and pressed tints blended by the animators.</summary>
     protected void PaintFace(Graphics g, Rectangle face, Color fill, bool outline, Color? outlineBorder = null)
@@ -764,7 +802,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         }
         else
         {
-            back = Chrome.Blend(fill, Color.White, 0.14 * HoverAmount);
+            back = Chrome.Blend(fill, c.HighContrast ? c.Header : c.HoverBack, 0.22 * HoverAmount);
             back = Chrome.Blend(back, Color.Black, 0.18 * PressAmount);
         }
 
@@ -795,16 +833,33 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     /// <summary>The text color: <paramref name="themed"/> unless the button is disabled or <see cref="TextColor"/> is set.</summary>
     protected Color Fore(Color themed) => !Enabled ? Colors.Disabled : CustomColor(_textColor) ?? themed;
 
-    protected int BadgeReserve => EffectiveBadge == null || _layout == ButtonContentLayout.ImageAboveText ? 0 : BadgeSize(EffectiveBadge).Width + S(6);
+    protected int BadgeReserve => EffectiveBadge == null ? 0 : BadgeSize(EffectiveBadge).Width + S(6);
 
-    private Size BadgeSize(string text) => new(Math.Max(S(18), Chrome.MeasureText(text, Font) + S(10)), S(16));
+    /// <summary>Space between the badge and the edge of the face for parts that sit at that edge, such as the arrow of a split button.</summary>
+    protected virtual int BadgeEdgeInset => 0;
+
+    private Size BadgeSize(string text)
+    {
+        var font = Font;
+        if (!ReferenceEquals(_badgeMeasuredFont, font) || _badgeMeasuredDpi != DeviceDpi || !string.Equals(_badgeMeasuredText, text, StringComparison.Ordinal))
+        {
+            _badgeMeasuredFont = font;
+            _badgeMeasuredDpi = DeviceDpi;
+            _badgeMeasuredText = text;
+            _badgeMeasuredSize = new Size(Math.Max(S(18), Chrome.MeasureText(text, font) + S(10)), S(16));
+        }
+
+        return _badgeMeasuredSize;
+    }
 
     protected void PaintBadge(Graphics g, Rectangle face, Color fill)
     {
         var text = EffectiveBadge;
         if (text == null) return;
         var size = BadgeSize(text);
-        var rect = new Rectangle(face.Right - size.Width - S(6), face.Y + (_layout == ButtonContentLayout.ImageAboveText ? S(3) : (face.Height - size.Height) / 2), size.Width, size.Height);
+        var x = RightToLeft == RightToLeft.Yes ? face.X + S(6) + Padding.Left + BadgeEdgeInset : face.Right - size.Width - S(6) - Padding.Right - BadgeEdgeInset;
+        var y = _layout == ButtonContentLayout.ImageAboveText ? face.Y + Padding.Top + S(3) : face.Y + Padding.Top + (face.Height - Padding.Vertical - size.Height) / 2;
+        var rect = new Rectangle(x, y, size.Width, size.Height);
         var back = Colors.Danger == fill ? Colors.Warning : Colors.Danger;
         if (!Enabled) back = Colors.Disabled;
         Chrome.FillRounded(g, rect, back, rect.Height / 2);
@@ -944,7 +999,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         _listImage = null;
     }
 
-    private void Animate(ValueAnimator animator, double target, int milliseconds)
+    private void Animate(ButtonAnimator animator, double target, int milliseconds)
     {
         if (_animateStates) animator.AnimateTo(target, milliseconds);
         else animator.Jump(target);
@@ -994,7 +1049,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         if (!_showToolTips || !Enabled) return;
         if (_tipTimer is null)
         {
-            _tipTimer = new System.Windows.Forms.Timer { Interval = 500 };
+            _tipTimer = new System.Windows.Forms.Timer();
             _tipTimer.Tick += (_, _) =>
             {
                 _tipTimer.Stop();
@@ -1003,6 +1058,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         }
 
         _tipTimer.Stop();
+        _tipTimer.Interval = Math.Max(1, SystemInformation.MouseHoverTime);
         _tipTimer.Start();
     }
 
@@ -1012,7 +1068,13 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         var text = ResolveToolTipText();
         if (text is null || text.Length == 0) return;
         _tip ??= new ThemedToolTip(() => Colors, () => Font);
-        _tip.Show(this, text, new Point(0, Height + S(2)));
+        var tipHeight = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Height + 10;
+        var y = Height + S(2);
+        var workArea = Screen.FromControl(this).WorkingArea;
+        var flipped = -(tipHeight + S(2));
+        // Show above the button when the tooltip would leave the bottom of the screen and there is room above.
+        if (PointToScreen(new Point(0, y)).Y + tipHeight > workArea.Bottom && PointToScreen(new Point(0, flipped)).Y >= workArea.Top) y = flipped;
+        _tip.Show(this, text, new Point(0, y));
     }
 
     private void HideToolTip()
@@ -1044,11 +1106,21 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         get
         {
             var (text, _) = _useMnemonic ? Mnemonic.Parse(Text) : (Text, -1);
-            return text.Length > 0 ? text : _toolTipText;
+            return text.Length > 0 ? text : _toolTipText ?? _svg?.Description;
         }
     }
 
     internal string? AccessibleBadge => EffectiveBadge;
+
+    /// <summary>The tooltip as accessible description; null when it only repeats the accessible name.</summary>
+    internal string? AccessibleTipDescription
+    {
+        get
+        {
+            var tip = ResolveToolTipText();
+            return string.IsNullOrEmpty(tip) || string.Equals(tip, AccessibleName ?? AccessibleLabel, StringComparison.Ordinal) ? null : tip;
+        }
+    }
 
     internal string AccessibleDefaultAction => DefaultActionName;
 

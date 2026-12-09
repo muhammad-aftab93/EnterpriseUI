@@ -37,7 +37,7 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
     private TreeMapItem? _current;
     private TreeMapItem? _selected;
     private TreeMapItem? _hot;
-    private TreeMapColorMode _colorMode = TreeMapColorMode.Category;
+    private int _crumbFocus = -1;    private TreeMapColorMode _colorMode = TreeMapColorMode.Category;
     private int _levels = 2;
     private bool _dirty = true;
     private string _valueFormat = "N0";
@@ -154,6 +154,7 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
     public void Relayout()
     {
         _dirty = true;
+        _crumbFocus = -1;
         Invalidate();
     }
 
@@ -162,6 +163,17 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
     private int CrumbPx => ShowBreadcrumb ? S(34) : 0;
 
     private Rectangle MapArea => new(1, 1 + CrumbPx, Math.Max(0, Width - 2), Math.Max(0, Height - 2 - CrumbPx));
+
+    private bool IsRtl => DataRtl.IsRtl(this);
+
+    // Tiles and crumbs are mirrored when laid out, so paint, hit-testing and accessibility share one geometry.
+    private Rectangle MirrorIn(Rectangle r, int left, int right) => IsRtl ? DataRtl.Mirror(r, left, right) : r;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Relayout();
+    }
 
     private void EnsureLayout()
     {
@@ -181,6 +193,7 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
             var top = r.Item;
             while (top.Parent is not null && !topLevel.Contains(top)) top = top.Parent;
             var bounds = Rectangle.FromLTRB((int)Math.Round(r.X), (int)Math.Round(r.Y), (int)Math.Round(r.X + r.Width), (int)Math.Round(r.Y + r.Height));
+            bounds = MirrorIn(bounds, area.X, area.Right);
             _tiles.Add(new Tile { Item = r.Item, Bounds = bounds, IsHeader = r.IsHeader, Depth = r.Depth, Group = Math.Max(0, topLevel.IndexOf(top)) });
         }
 
@@ -197,7 +210,7 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
         {
             var text = chain[i]?.Name ?? RootCaption;
             var w = Chrome.MeasureText(text, Font) + S(14);
-            _crumbs.Add((new Rectangle(x, 1 + S(4), w, CrumbPx - S(8)), chain[i], text));
+            _crumbs.Add((MirrorIn(new Rectangle(x, 1 + S(4), w, CrumbPx - S(8)), 1, Width - 1), chain[i], text));
             x += w + S(18);
         }
     }
@@ -215,9 +228,116 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
         public override AccessibleRole Role => AccessibleRole.Graphic;
         public override string? Name => string.IsNullOrWhiteSpace(_owner.RootCaption) ? "Treemap" : _owner.RootCaption;
         public override string? Description => $"{CurrentItems.Count} items; total {_owner.CurrentTotal().ToString(_owner._valueFormat, CultureInfo.CurrentCulture)}.";
-        public override int GetChildCount() => CurrentItems.Count;
-        public override AccessibleObject? GetChild(int index) =>
-            index < 0 || index >= GetChildCount() ? null : new TreeMapItemAccessibleObject(_owner, this, CurrentItems[index]);
+        public override int GetChildCount() => CrumbCount + CurrentItems.Count;
+        public override AccessibleObject? GetChild(int index)
+        {
+            var items = CurrentItems.Count;
+            if (index < 0 || index >= items + CrumbCount) return null;
+            return index < items
+                ? new TreeMapItemAccessibleObject(_owner, this, CurrentItems[index])
+                : new TreeMapCrumbAccessibleObject(_owner, this, index - items);
+        }
+
+        private int CrumbCount
+        {
+            get
+            {
+                if (!_owner.ShowBreadcrumb) return 0;
+                _owner.EnsureLayout();
+                return _owner._crumbs.Count;
+            }
+        }
+
+        public override AccessibleObject? GetFocused()
+        {
+            if (!_owner.Focused) return null;
+            if (_owner._crumbFocus >= 0 && _owner._crumbFocus < CrumbCount) return GetChild(CurrentItems.Count + _owner._crumbFocus);
+            return _owner._selected is { } item ? ForItem(item) : null;
+        }
+
+        private AccessibleObject? ForItem(TreeMapItem item)
+        {
+            var path = new Stack<TreeMapItem>();
+            var found = false;
+            for (var p = item; p is not null; p = p.Parent)
+            {
+                path.Push(p);
+                if (ReferenceEquals(p.Parent, _owner._current)) { found = true; break; }
+            }
+
+            if (!found) return null;
+            AccessibleObject? current = this;
+            IReadOnlyList<TreeMapItem> siblings = CurrentItems;
+            var top = true;
+            while (path.Count > 0 && current is not null)
+            {
+                var next = path.Pop();
+                var index = -1;
+                for (var i = 0; i < siblings.Count; i++)
+                {
+                    if (ReferenceEquals(siblings[i], next)) { index = i; break; }
+                }
+
+                if (index < 0) return null;
+                current = top ? GetChild(index) : current.GetChild(index);
+                siblings = next.Children;
+                top = false;
+            }
+
+            return current;
+        }
+    }
+
+    private sealed class TreeMapCrumbAccessibleObject : AccessibleObject
+    {
+        private readonly EnterpriseTreeMapControl _owner;
+        private readonly AccessibleObject _parent;
+        private readonly int _index;
+
+        public TreeMapCrumbAccessibleObject(EnterpriseTreeMapControl owner, AccessibleObject parent, int index)
+        {
+            _owner = owner;
+            _parent = parent;
+            _index = index;
+        }
+
+        private (Rectangle Bounds, TreeMapItem? Item, string Text)? Crumb
+        {
+            get
+            {
+                _owner.EnsureLayout();
+                return _index < _owner._crumbs.Count ? _owner._crumbs[_index] : null;
+            }
+        }
+
+        public override AccessibleObject? Parent => _parent;
+        public override AccessibleRole Role => AccessibleRole.PushButton;
+        public override string? Name => Crumb?.Text;
+        public override string? DefaultAction => "Navigate";
+        public override Rectangle Bounds => Crumb is { } crumb && _owner.IsHandleCreated ? _owner.RectangleToScreen(crumb.Bounds) : Rectangle.Empty;
+        public override AccessibleStates State
+        {
+            get
+            {
+                var state = AccessibleStates.Focusable;
+                if (!_owner.Enabled) state |= AccessibleStates.Unavailable;
+                if (_owner.Focused && _owner._crumbFocus == _index) state |= AccessibleStates.Focused;
+                return state;
+            }
+        }
+
+        public override void DoDefaultAction()
+        {
+            if (_owner.Enabled && Crumb is { } crumb) _owner.NavigateTo(crumb.Item);
+        }
+
+        public override void Select(AccessibleSelection flags)
+        {
+            if (!flags.HasFlag(AccessibleSelection.TakeFocus)) return;
+            _owner.Focus();
+            _owner._crumbFocus = _index;
+            _owner.Invalidate();
+        }
     }
 
     private double CurrentTotal() => (_current?.Children ?? _roots).Sum(item => item.TotalValue);
@@ -259,6 +379,7 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
             {
                 var state = AccessibleStates.Focusable | AccessibleStates.Selectable;
                 if (ReferenceEquals(_owner.SelectedItem, _item)) state |= AccessibleStates.Selected;
+                if (_owner.Focused && _owner._crumbFocus < 0 && ReferenceEquals(_owner.SelectedItem, _item)) state |= AccessibleStates.Focused;
                 if (_item.Children.Count > 0) state |= ReferenceEquals(_owner.CurrentItem, _item) ? AccessibleStates.Expanded : AccessibleStates.Collapsed;
                 if (Bounds.IsEmpty) state |= AccessibleStates.Offscreen;
                 return state;
@@ -349,13 +470,13 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
 
             if (tile.IsHeader)
             {
-                Chrome.DrawText(g, tile.Item.Name, BoldFont, new Rectangle(b.X + S(6), b.Y, Math.Max(0, b.Width - S(12)), S(22)), Colors.HighContrast ? Colors.Text : TextOn(fill));
+                Chrome.DrawText(g, tile.Item.Name, BoldFont, new Rectangle(b.X + S(6), b.Y, Math.Max(0, b.Width - S(12)), S(22)), Colors.HighContrast ? Colors.Text : TextOn(fill), rightToLeft: RightToLeft);
             }
             else if (b.Width > S(44) && b.Height > S(26))
             {
                 var title = new Rectangle(b.X + S(6), b.Y + S(4), b.Width - S(12), S(18));
-                Chrome.DrawText(g, tile.Item.Name, BoldFont, title, textColor, ContentAlignment.TopLeft);
-                if (b.Height > S(44)) Chrome.DrawText(g, tile.Item.TotalValue.ToString(_valueFormat, CultureInfo.CurrentCulture), Font, new Rectangle(b.X + S(6), title.Bottom, b.Width - S(12), S(18)), Color.FromArgb(220, textColor), ContentAlignment.TopLeft);
+                Chrome.DrawText(g, tile.Item.Name, BoldFont, title, textColor, ContentAlignment.TopLeft, rightToLeft: RightToLeft);
+                if (b.Height > S(44)) Chrome.DrawText(g, tile.Item.TotalValue.ToString(_valueFormat, CultureInfo.CurrentCulture), Font, new Rectangle(b.X + S(6), title.Bottom, b.Width - S(12), S(18)), Color.FromArgb(220, textColor), ContentAlignment.TopLeft, rightToLeft: RightToLeft);
             }
 
             if (hovered || selected)
@@ -380,8 +501,17 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
         {
             var (bounds, _, text) = _crumbs[i];
             var last = i == _crumbs.Count - 1;
-            Chrome.DrawText(g, text, last ? BoldFont : Font, bounds, last ? Colors.Text : Colors.Primary, ContentAlignment.MiddleCenter);
-            if (!last) Chrome.DrawChevron(g, new Rectangle(bounds.Right, bounds.Y, S(18), bounds.Height), ChevronDirection.Right, Colors.Muted, 1.4f);
+            if (Focused && i == _crumbFocus)
+            {
+                using var focusPen = new Pen(Colors.FocusRing) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
+                g.DrawRectangle(focusPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+            }
+            Chrome.DrawText(g, text, last ? BoldFont : Font, bounds, last ? Colors.Text : Colors.Primary, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
+            if (!last)
+            {
+                var rtl = IsRtl;
+                Chrome.DrawChevron(g, new Rectangle(rtl ? bounds.X - S(18) : bounds.Right, bounds.Y, S(18), bounds.Height), rtl ? ChevronDirection.Left : ChevronDirection.Right, Colors.Muted, 1.4f);
+            }
         }
     }
 
@@ -463,10 +593,16 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
 
     private void Select(TreeMapItem? item)
     {
+        _crumbFocus = -1;
         if (ReferenceEquals(item, _selected)) return;
         _selected = item;
         Invalidate();
-        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Selection, -1);
+        if (IsHandleCreated)
+        {
+            AccessibilityNotifyClients(AccessibleEvents.Selection, -1);
+            AccessibilityNotifyClients(AccessibleEvents.Focus, -1);
+        }
+
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -474,12 +610,46 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
 
     protected override bool IsInputKey(Keys keyData) =>
         (keyData & Keys.KeyCode) is Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.Home or Keys.Enter or Keys.Back
+        || ((keyData & Keys.KeyCode) == Keys.Space && _crumbFocus >= 0)
         || base.IsInputKey(keyData);
+
+    protected override void OnLostFocus(EventArgs e)
+    {
+        _crumbFocus = -1;
+        base.OnLostFocus(e);
+    }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         EnsureLayout();
+        if (ShowBreadcrumb && _crumbs.Count > 0)
+        {
+            if (e.Control && e.KeyCode is Keys.Left or Keys.Right)
+            {
+                var next = _crumbFocus < 0 ? _crumbs.Count - 2 : _crumbFocus + ((e.KeyCode == Keys.Left) != IsRtl ? -1 : 1);
+                _crumbFocus = Math.Clamp(next, 0, _crumbs.Count - 1);
+                Invalidate();
+                if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Focus, _crumbFocus + 1);
+                e.Handled = true;
+                return;
+            }
+
+            if (_crumbFocus >= 0)
+            {
+                if (e.KeyCode is Keys.Enter or Keys.Space)
+                {
+                    var target = _crumbs[Math.Min(_crumbFocus, _crumbs.Count - 1)].Item;
+                    _crumbFocus = -1;
+                    NavigateTo(target);
+                    e.Handled = true;
+                    return;
+                }
+
+                _crumbFocus = -1;
+                Invalidate();
+            }
+        }
         var leaves = _tiles.Where(t => !t.IsHeader).ToList();
         if (e.KeyCode == Keys.Back)
         {

@@ -85,7 +85,7 @@ public class EnterpriseToastNotification : Component
     {
         var notification = new AppNotification { Title = title, Message = message, Severity = severity, Timeout = timeout ?? _timeout };
         notification.Actions.AddRange(actions);
-        _ui.Send(_ => _host.Center.Add(notification), null);
+        _ui.Post(_ => _host.Center.Add(notification), null);
         return notification;
     }
 

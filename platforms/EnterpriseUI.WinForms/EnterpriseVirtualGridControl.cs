@@ -3,10 +3,35 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Windows.Forms;
 using EnterpriseUI.Grids;
 
 namespace EnterpriseUI.WinForms;
+
+/// <summary>Single active cell, or a rectangular range that Shift+click/arrows and Ctrl+A extend.</summary>
+public enum VirtualGridSelectionMode { Cell, Range }
+
+/// <summary>Inclusive rectangular range of cells; an empty grid yields a range with zero rows and columns.</summary>
+public readonly struct VirtualGridRange
+{
+    public VirtualGridRange(int firstRow, int firstColumn, int lastRow, int lastColumn)
+    {
+        FirstRow = firstRow;
+        FirstColumn = firstColumn;
+        LastRow = lastRow;
+        LastColumn = lastColumn;
+    }
+
+    public int FirstRow { get; }
+    public int FirstColumn { get; }
+    public int LastRow { get; }
+    public int LastColumn { get; }
+    public int RowCount => Math.Max(0, LastRow - FirstRow + 1);
+    public int ColumnCount => Math.Max(0, LastColumn - FirstColumn + 1);
+    public long CellCount => (long)RowCount * ColumnCount;
+    public bool Contains(int row, int column) => row >= FirstRow && row <= LastRow && column >= FirstColumn && column <= LastColumn;
+}
 
 /// <summary>
 /// Grid for very large or computed data: it asks for the visible cells only, through <see cref="CellValueNeeded"/>, and reports edits through
@@ -20,8 +45,14 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
     private readonly TextBox _editor = new() { BorderStyle = BorderStyle.None, Visible = false };
     private readonly List<string> _titles = new();
     private int _columnWidth = 125;
+    private int _rowHeight = 28;
     private int _selectedRow;
     private int _selectedColumn;
+    private int _anchorRow;
+    private int _anchorColumn;
+    private int _rangeEndRow;
+    private int _rangeEndColumn;
+    private VirtualGridSelectionMode _selectionMode;
     private int _hotRow = -1;
     private bool _editing;
     private bool _committing;
@@ -50,6 +81,9 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
     }
 
     public event Action<int, int, object?>? CellSelected;
+
+    /// <summary>Raised when <see cref="SelectedRange"/> changes.</summary>
+    public event EventHandler? SelectedRangeChanged;
     public event EventHandler<VirtualCellValueNeededEventArgs>? CellValueNeeded { add => _grid.CellValueNeeded += value; remove => _grid.CellValueNeeded -= value; }
     public event EventHandler<VirtualCellValuePushedEventArgs>? CellValuePushed { add => _grid.CellValuePushed += value; remove => _grid.CellValuePushed -= value; }
 
@@ -59,6 +93,107 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
     public bool AllowEdit { get; set; } = true;
     public int SelectedRow => _selectedRow;
     public int SelectedCol => _selectedColumn;
+
+    /// <summary><see cref="VirtualGridSelectionMode.Cell"/> (default) keeps a single active cell; <see cref="VirtualGridSelectionMode.Range"/> enables Ctrl+A, Shift+click and Shift+arrows range selection.</summary>
+    public VirtualGridSelectionMode SelectionMode
+    {
+        get => _selectionMode;
+        set
+        {
+            if (_selectionMode == value) return;
+            _selectionMode = value;
+            if (value == VirtualGridSelectionMode.Cell) CollapseRange();
+        }
+    }
+
+    /// <summary>Maximum number of cells <see cref="GetSelectedText"/> and Ctrl+C put on the clipboard; larger ranges are cut off after the last complete row that fits.</summary>
+    public int MaxCopyCells { get; set; } = 1_000_000;
+
+    /// <summary>The selected cells; just the active cell unless a range was selected.</summary>
+    public VirtualGridRange SelectedRange
+    {
+        get
+        {
+            if (_grid.RowCount == 0 || _grid.ColumnCount == 0) return new VirtualGridRange(0, 0, -1, -1);
+            var lastRow = _grid.RowCount - 1;
+            var lastColumn = _grid.ColumnCount - 1;
+            return new VirtualGridRange(
+                Math.Min(Math.Min(_anchorRow, _rangeEndRow), lastRow),
+                Math.Min(Math.Min(_anchorColumn, _rangeEndColumn), lastColumn),
+                Math.Min(Math.Max(_anchorRow, _rangeEndRow), lastRow),
+                Math.Min(Math.Max(_anchorColumn, _rangeEndColumn), lastColumn));
+        }
+    }
+
+    /// <summary>Selects every cell; requires <see cref="VirtualGridSelectionMode.Range"/>. The active cell is kept.</summary>
+    public void SelectAll()
+    {
+        if (_selectionMode != VirtualGridSelectionMode.Range || _grid.RowCount == 0 || _grid.ColumnCount == 0) return;
+        SetRange(0, 0, _grid.RowCount - 1, _grid.ColumnCount - 1);
+    }
+
+    /// <summary>Selects a rectangular range and makes its first cell active; requires <see cref="VirtualGridSelectionMode.Range"/>, otherwise only the first cell is selected.</summary>
+    public void SelectRange(int firstRow, int firstColumn, int lastRow, int lastColumn)
+    {
+        if (_grid.RowCount == 0 || _grid.ColumnCount == 0) return;
+        SelectCell(firstRow, firstColumn);
+        if (_selectionMode != VirtualGridSelectionMode.Range) return;
+        SetRange(_anchorRow, _anchorColumn, Math.Clamp(lastRow, 0, _grid.RowCount - 1), Math.Clamp(lastColumn, 0, _grid.ColumnCount - 1));
+    }
+
+    /// <summary>The selected range as tab-separated text (rows end with CR LF); cells with tabs, line breaks or quotes are quoted when the range has several cells.</summary>
+    public string GetSelectedText()
+    {
+        var range = SelectedRange;
+        if (range.CellCount == 0) return string.Empty;
+        string Text(int row, int column) => Convert.ToString(_grid.GetCellValue(row, column), CultureInfo.CurrentCulture) ?? string.Empty;
+        if (range.CellCount == 1) return Text(range.FirstRow, range.FirstColumn);
+
+        var rows = (int)Math.Min(range.RowCount, Math.Max(1L, MaxCopyCells / (long)range.ColumnCount));
+        var builder = new StringBuilder();
+        for (var r = 0; r < rows; r++)
+        {
+            if (r > 0) builder.Append("\r\n");
+            for (var c = range.FirstColumn; c <= range.LastColumn; c++)
+            {
+                if (c > range.FirstColumn) builder.Append('\t');
+                var text = Text(range.FirstRow + r, c);
+                if (text.IndexOfAny(new[] { '\t', '\r', '\n', '"' }) >= 0) builder.Append('"').Append(text.Replace("\"", "\"\"")).Append('"');
+                else builder.Append(text);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private void SetRange(int anchorRow, int anchorColumn, int endRow, int endColumn)
+    {
+        var before = SelectedRange;
+        _anchorRow = anchorRow;
+        _anchorColumn = anchorColumn;
+        _rangeEndRow = endRow;
+        _rangeEndColumn = endColumn;
+        Invalidate();
+        NotifyRangeChanged(before);
+    }
+
+    private void CollapseRange()
+    {
+        if (_grid.RowCount == 0 || _grid.ColumnCount == 0) return;
+        SetRange(_selectedRow, _selectedColumn, _selectedRow, _selectedColumn);
+    }
+
+    private void NotifyRangeChanged(VirtualGridRange before)
+    {
+        var after = SelectedRange;
+        if (before.FirstRow == after.FirstRow && before.FirstColumn == after.FirstColumn && before.LastRow == after.LastRow && before.LastColumn == after.LastColumn) return;
+        SelectedRangeChanged?.Invoke(this, EventArgs.Empty);
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.SelectionWithin, -1);
+    }
+
+    private bool InRange(int row, int column) => SelectedRange.Contains(row, column);
+    private bool RowInRange(int row) { var range = SelectedRange; return row >= range.FirstRow && row <= range.LastRow; }
+    private bool ColumnInRange(int column) { var range = SelectedRange; return column >= range.FirstColumn && column <= range.LastColumn; }
 
     public int RowCount
     {
@@ -78,7 +213,19 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
         set { _columnWidth = Math.Max(40, value); UpdateScrollBars(); }
     }
 
-    public int RowHeight { get; set; } = 28;
+    public int RowHeight
+    {
+        get => _rowHeight;
+        set
+        {
+            value = Math.Max(1, value);
+            if (value == _rowHeight) return;
+            _rowHeight = value;
+            UpdateScrollBars();
+            PositionEditor();
+            Invalidate();
+        }
+    }
 
     /// <summary>Column captions; missing ones show "Column n".</summary>
     public List<string> ColumnTitles => _titles;
@@ -91,15 +238,30 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
         Invalidate();
     }
 
-    public void SelectCell(int row, int column)
+    public void SelectCell(int row, int column) => MoveTo(row, column, false);
+
+    private void MoveTo(int row, int column, bool extend)
     {
         if (_grid.RowCount == 0 || _grid.ColumnCount == 0) return;
         EndEdit(false);
+        var before = SelectedRange;
         _selectedRow = Math.Clamp(row, 0, _grid.RowCount - 1);
         _selectedColumn = Math.Clamp(column, 0, _grid.ColumnCount - 1);
+        if (extend && _selectionMode == VirtualGridSelectionMode.Range)
+        {
+            _rangeEndRow = _selectedRow;
+            _rangeEndColumn = _selectedColumn;
+        }
+        else
+        {
+            _anchorRow = _rangeEndRow = _selectedRow;
+            _anchorColumn = _rangeEndColumn = _selectedColumn;
+        }
+
         EnsureVisible(new Rectangle(RowHeaderPx + _selectedColumn * ColPx, (int)Math.Min(int.MaxValue / 2L, (long)_selectedRow * RowPx), ColPx, RowPx + HeaderPx));
         Invalidate();
         CellSelected?.Invoke(_selectedRow, _selectedColumn, _grid.GetCellValue(_selectedRow, _selectedColumn));
+        NotifyRangeChanged(before);
     }
 
     // ---- geometry -----------------------------------------------------------------------
@@ -135,15 +297,6 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
         return new Rectangle(view.X + RowHeaderPx + column * ColPx - ScrollX, view.Y + HeaderPx + (int)((long)row * RowPx - ScrollY), ColPx, RowPx);
     }
 
-    private (int First, int Last) VisibleRows
-    {
-        get
-        {
-            if (_grid.RowCount == 0 || CellsArea.Height <= 0) return (0, -1);
-            return (Math.Max(0, ScrollY / RowPx), (int)Math.Min(_grid.RowCount - 1L, ((long)ScrollY + CellsArea.Height) / RowPx));
-        }
-    }
-
     private (int Row, int Column) CellAt(Point location)
     {
         var area = CellsArea;
@@ -166,6 +319,20 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
         PositionEditor();
         base.OnScrolled();
     }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        PositionEditor();
+    }
+
+    // Geometry is laid out left to right; painting mirrors across the view port and the mouse is mapped back.
+    private Point Logical(Point p) => IsRtl ? new Point(MirrorXInView(p.X) - 1, p.Y) : p;
+
+    private int LineX(int x) => IsRtl ? MirrorXInView(x) - 1 : x;
+
+    private void DrawText(Graphics g, string text, Font font, Rectangle logicalBounds, Color color, ContentAlignment alignment = ContentAlignment.MiddleLeft) =>
+        Chrome.DrawText(g, text, font, MirrorInView(logicalBounds), color, alignment, rightToLeft: IsRtl ? RightToLeft.Yes : RightToLeft.No);
 
     // ---- painting -----------------------------------------------------------------------
 
@@ -190,7 +357,10 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
         var firstColumn = Math.Max(0, ScrollX / ColPx);
         var lastColumn = Math.Min(_grid.ColumnCount - 1, (ScrollX + area.Width) / ColPx);
 
-        g.SetClip(area);
+        g.SetClip(MirrorInView(area));
+        var range = SelectedRange;
+        var multi = range.CellCount > 1;
+        var drawArea = MirrorInView(area);
         using (var line = new Pen(Chrome.Blend(Colors.Surface, Colors.Border, 0.6)))
         {
             for (var r = firstRow; r <= lastRow; r++)
@@ -198,36 +368,49 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
                 var rowRect = CellRect(r, 0);
                 var hovered = r == _hotRow && Enabled;
                 var back = hovered ? Colors.HoverBack : r % 2 == 1 && !Colors.HighContrast ? Chrome.Blend(Colors.Surface, Colors.Alt, 0.5) : Colors.Surface;
-                using (var brush = new SolidBrush(back)) g.FillRectangle(brush, area.X, rowRect.Y, area.Width, rowRect.Height);
-                g.DrawLine(line, area.X, rowRect.Bottom - 1, area.Right, rowRect.Bottom - 1);
+                using (var brush = new SolidBrush(back)) g.FillRectangle(brush, drawArea.X, rowRect.Y, drawArea.Width, rowRect.Height);
+                g.DrawLine(line, drawArea.X, rowRect.Bottom - 1, drawArea.Right, rowRect.Bottom - 1);
 
                 for (var c = firstColumn; c <= lastColumn; c++)
                 {
                     var cell = CellRect(r, c);
+                    var drawCell = MirrorInView(cell);
                     var selected = r == _selectedRow && c == _selectedColumn;
+                    var inRange = multi && range.Contains(r, c);
+                    if (inRange && !selected)
+                    {
+                        using var rangeTint = new SolidBrush(Chrome.Blend(Colors.Surface, Colors.SelectionBack, Colors.HighContrast ? 1 : 0.4));
+                        g.FillRectangle(rangeTint, drawCell);
+                    }
+
                     if (selected)
                     {
                         using var tint = new SolidBrush(Chrome.Blend(Colors.Surface, Colors.SelectionBack, Colors.HighContrast ? 1 : 0.75));
-                        g.FillRectangle(tint, cell);
-                        using var pen = new Pen(Colors.Primary, 2f);
-                        g.DrawRectangle(pen, cell.X + 1, cell.Y + 1, cell.Width - 3, cell.Height - 3);
+                        g.FillRectangle(tint, drawCell);
+                        if (!multi)
+                        {
+                            using var pen = new Pen(Colors.Primary, 2f);
+                            g.DrawRectangle(pen, drawCell.X + 1, drawCell.Y + 1, drawCell.Width - 3, drawCell.Height - 3);
+                        }
                     }
 
                     if (selected && _editing) continue;
                     var value = _grid.GetCellValue(r, c);
                     var numeric = value is IConvertible and not string and not bool and not DateTime;
-                    Chrome.DrawText(g, Convert.ToString(value, CultureInfo.CurrentCulture) ?? string.Empty, Font, new Rectangle(cell.X + S(8), cell.Y, Math.Max(0, cell.Width - S(16)), cell.Height), selected && Colors.HighContrast ? Colors.SelectionText : Colors.Text, numeric ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft);
+                    DrawText(g, Convert.ToString(value, CultureInfo.CurrentCulture) ?? string.Empty, Font, new Rectangle(cell.X + S(8), cell.Y, Math.Max(0, cell.Width - S(16)), cell.Height), (selected || inRange) && Colors.HighContrast ? Colors.SelectionText : Colors.Text, numeric ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft);
                 }
             }
 
             for (var c = firstColumn; c <= lastColumn + 1; c++)
             {
-                var x = CellRect(0, c).X - 1;
+                var x = LineX(CellRect(0, c).X - 1);
                 g.DrawLine(line, x, area.Y, x, area.Bottom);
             }
         }
 
-        g.SetClip(new Rectangle(view.X + RowHeaderPx, view.Y, Math.Max(0, view.Width - RowHeaderPx), HeaderPx));
+        if (multi) PaintRangeOutline(g, range);
+
+        g.SetClip(MirrorInView(new Rectangle(view.X + RowHeaderPx, view.Y, Math.Max(0, view.Width - RowHeaderPx), HeaderPx)));
         using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, view.X, view.Y, view.Width, HeaderPx);
         using (var divider = new Pen(Chrome.Blend(Colors.Header, Colors.Border, 0.9)))
         {
@@ -235,41 +418,56 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
             {
                 var cell = CellRect(0, c);
                 var header = new Rectangle(cell.X, view.Y, cell.Width, HeaderPx);
-                var current = c == _selectedColumn;
+                var current = ColumnInRange(c);
                 if (current)
                 {
                     using var tint = new SolidBrush(Chrome.Blend(Colors.Header, Colors.Primary, 0.14));
-                    g.FillRectangle(tint, header);
+                    g.FillRectangle(tint, MirrorInView(header));
                 }
 
-                Chrome.DrawText(g, Title(c), BoldFont, new Rectangle(header.X + S(8), header.Y, Math.Max(0, header.Width - S(16)), header.Height), Colors.Text);
-                g.DrawLine(divider, header.Right - 1, header.Y + S(8), header.Right - 1, header.Bottom - S(8));
+                DrawText(g, Title(c), BoldFont, new Rectangle(header.X + S(8), header.Y, Math.Max(0, header.Width - S(16)), header.Height), Colors.Text);
+                var edge = LineX(header.Right - 1);
+                g.DrawLine(divider, edge, header.Y + S(8), edge, header.Bottom - S(8));
             }
         }
 
-        g.SetClip(new Rectangle(view.X, view.Y + HeaderPx, RowHeaderPx, Math.Max(0, view.Height - HeaderPx)));
-        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, view.X, view.Y + HeaderPx, RowHeaderPx, Math.Max(0, view.Height - HeaderPx));
+        var rowHeaderArea = new Rectangle(view.X, view.Y + HeaderPx, RowHeaderPx, Math.Max(0, view.Height - HeaderPx));
+        g.SetClip(MirrorInView(rowHeaderArea));
+        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, MirrorInView(rowHeaderArea));
         for (var r = firstRow; r <= lastRow; r++)
         {
             var rowRect = CellRect(r, 0);
-            if (r == _selectedRow)
+            if (RowInRange(r))
             {
                 using var tint = new SolidBrush(Chrome.Blend(Colors.Header, Colors.Primary, 0.14));
-                g.FillRectangle(tint, view.X, rowRect.Y, RowHeaderPx, rowRect.Height);
+                g.FillRectangle(tint, MirrorInView(new Rectangle(view.X, rowRect.Y, RowHeaderPx, rowRect.Height)));
             }
 
-            Chrome.DrawText(g, (r + 1).ToString("N0", CultureInfo.CurrentCulture), Font, new Rectangle(view.X + S(6), rowRect.Y, RowHeaderPx - S(14), rowRect.Height), r == _selectedRow ? Colors.Text : Colors.Muted, ContentAlignment.MiddleRight);
+            DrawText(g, (r + 1).ToString("N0", CultureInfo.CurrentCulture), Font, new Rectangle(view.X + S(6), rowRect.Y, RowHeaderPx - S(14), rowRect.Height), RowInRange(r) ? Colors.Text : Colors.Muted, ContentAlignment.MiddleRight);
         }
 
         g.ResetClip();
-        using (var cornerBrush = new SolidBrush(Colors.Header)) g.FillRectangle(cornerBrush, view.X, view.Y, RowHeaderPx, HeaderPx);
-        Chrome.DrawText(g, "#", BoldFont, new Rectangle(view.X + S(6), view.Y, RowHeaderPx - S(14), HeaderPx), Colors.Muted, ContentAlignment.MiddleRight);
+        using (var cornerBrush = new SolidBrush(Colors.Header)) g.FillRectangle(cornerBrush, MirrorInView(new Rectangle(view.X, view.Y, RowHeaderPx, HeaderPx)));
+        DrawText(g, "#", BoldFont, new Rectangle(view.X + S(6), view.Y, RowHeaderPx - S(14), HeaderPx), Colors.Muted, ContentAlignment.MiddleRight);
         using var border = new Pen(Colors.Border);
         g.DrawLine(border, view.X, view.Y + HeaderPx - 1, view.Right, view.Y + HeaderPx - 1);
-        g.DrawLine(border, view.X + RowHeaderPx - 1, view.Y, view.X + RowHeaderPx - 1, view.Bottom);
+        g.DrawLine(border, LineX(view.X + RowHeaderPx - 1), view.Y, LineX(view.X + RowHeaderPx - 1), view.Bottom);
     }
 
     // ---- editing ------------------------------------------------------------------------
+
+    private void PaintRangeOutline(Graphics g, VirtualGridRange range)
+    {
+        var view = ViewPort;
+        long Clamp(long value) => Math.Max(-100_000L, Math.Min(100_000L, value));
+        var left = view.X + RowHeaderPx + (long)range.FirstColumn * ColPx - ScrollX;
+        var right = view.X + RowHeaderPx + (long)(range.LastColumn + 1) * ColPx - ScrollX;
+        var top = view.Y + HeaderPx + (long)range.FirstRow * RowPx - ScrollY;
+        var bottom = view.Y + HeaderPx + (long)(range.LastRow + 1) * RowPx - ScrollY;
+        var rect = MirrorInView(new Rectangle((int)Clamp(left), (int)Clamp(top), (int)(Clamp(right) - Clamp(left)), (int)(Clamp(bottom) - Clamp(top))));
+        using var pen = new Pen(Colors.Primary, 2f);
+        g.DrawRectangle(pen, rect.X + 1, rect.Y + 1, rect.Width - 3, rect.Height - 3);
+    }
 
     private void PositionEditor()
     {
@@ -279,7 +477,7 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
         _editor.Visible = visible;
         if (!visible) return;
         var h = Math.Min(_editor.PreferredHeight, cell.Height - S(4));
-        _editor.SetBounds(cell.X + S(8), cell.Y + (cell.Height - h) / 2, Math.Max(10, cell.Width - S(16)), h);
+        _editor.Bounds = MirrorInView(new Rectangle(cell.X + S(8), cell.Y + (cell.Height - h) / 2, Math.Max(10, cell.Width - S(16)), h));
     }
 
     private void BeginEdit(string? initialText = null)
@@ -342,7 +540,7 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        var (row, _) = CellAt(e.Location);
+        var (row, _) = CellAt(Logical(e.Location));
         if (row != _hotRow)
         {
             _hotRow = row;
@@ -361,35 +559,67 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
     {
         base.OnMouseDown(e);
         Focus();
-        var (row, column) = CellAt(e.Location);
-        if (row >= 0) SelectCell(row, column);
+        if (e.Button != MouseButtons.Left) return;
+        var (row, column) = CellAt(Logical(e.Location));
+        if (row >= 0) MoveTo(row, column, (ModifierKeys & Keys.Shift) == Keys.Shift);
     }
 
     protected override void OnMouseDoubleClick(MouseEventArgs e)
     {
         base.OnMouseDoubleClick(e);
-        if (e.Button == MouseButtons.Left && CellAt(e.Location).Row >= 0) BeginEdit();
+        if (e.Button == MouseButtons.Left && CellAt(Logical(e.Location)).Row >= 0) BeginEdit();
     }
 
     protected override bool IsInputKey(Keys keyData) =>
         (keyData & Keys.KeyCode) is Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End or Keys.Enter or Keys.F2
+        || ((keyData & Keys.KeyCode) == Keys.Tab && (keyData & Keys.Control) == 0 && CanTab((keyData & Keys.Shift) != 0))
         || base.IsInputKey(keyData);
+
+    private bool CanTab(bool backwards) =>
+        _grid.RowCount > 0 && _grid.ColumnCount > 0 && (backwards ? _selectedRow > 0 || _selectedColumn > 0 : _selectedRow < _grid.RowCount - 1 || _selectedColumn < _grid.ColumnCount - 1);
+
+    private void CopyCell()
+    {
+        var text = GetSelectedText();
+        if (string.IsNullOrEmpty(text)) return;
+        try
+        {
+            Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, text), true, 8, 60);
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+        }
+    }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         if (_grid.RowCount == 0 || _grid.ColumnCount == 0) return;
         var page = Math.Max(1, CellsArea.Height / RowPx - 1);
-        switch (e.KeyCode)
+        if (e.Control && e.KeyCode == Keys.C)
         {
-            case Keys.Down: SelectCell(_selectedRow + 1, _selectedColumn); break;
-            case Keys.Up: SelectCell(_selectedRow - 1, _selectedColumn); break;
-            case Keys.Right: SelectCell(_selectedRow, _selectedColumn + 1); break;
-            case Keys.Left: SelectCell(_selectedRow, _selectedColumn - 1); break;
-            case Keys.PageDown: SelectCell(_selectedRow + page, _selectedColumn); break;
-            case Keys.PageUp: SelectCell(_selectedRow - page, _selectedColumn); break;
-            case Keys.Home: SelectCell(e.Control ? 0 : _selectedRow, 0); break;
-            case Keys.End: SelectCell(e.Control ? _grid.RowCount - 1 : _selectedRow, _grid.ColumnCount - 1); break;
+            CopyCell();
+            e.Handled = true;
+            return;
+        }
+
+        switch (Rtl.FlipArrow(e.KeyCode, IsRtl))
+        {
+            case Keys.Tab when !e.Control && CanTab(e.Shift):
+                var next = _selectedColumn + (e.Shift ? -1 : 1);
+                if (next < 0) SelectCell(_selectedRow - 1, _grid.ColumnCount - 1);
+                else if (next >= _grid.ColumnCount) SelectCell(_selectedRow + 1, 0);
+                else SelectCell(_selectedRow, next);
+                break;
+            case Keys.Down: MoveTo(_selectedRow + 1, _selectedColumn, e.Shift); break;
+            case Keys.Up: MoveTo(_selectedRow - 1, _selectedColumn, e.Shift); break;
+            case Keys.Right: MoveTo(_selectedRow, _selectedColumn + 1, e.Shift); break;
+            case Keys.Left: MoveTo(_selectedRow, _selectedColumn - 1, e.Shift); break;
+            case Keys.PageDown: MoveTo(_selectedRow + page, _selectedColumn, e.Shift); break;
+            case Keys.PageUp: MoveTo(_selectedRow - page, _selectedColumn, e.Shift); break;
+            case Keys.Home: MoveTo(e.Control ? 0 : _selectedRow, 0, e.Shift); break;
+            case Keys.End: MoveTo(e.Control ? _grid.RowCount - 1 : _selectedRow, _grid.ColumnCount - 1, e.Shift); break;
+            case Keys.A when e.Control && _selectionMode == VirtualGridSelectionMode.Range: SelectAll(); break;
             case Keys.F2 or Keys.Enter: BeginEdit(); break;
             default: return;
         }
@@ -414,25 +644,29 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
         public VirtualGridAccessibleObject(EnterpriseVirtualGridControl owner) : base(owner) => _owner = owner;
 
         public override AccessibleRole Role => AccessibleRole.Table;
-        public override string? Description => "Use arrow keys to move between cells, Enter or F2 to edit.";
-        public override int GetChildCount()
+        public override AccessibleStates State => base.State | (_owner._selectionMode == VirtualGridSelectionMode.Range ? AccessibleStates.MultiSelectable | AccessibleStates.ExtSelectable : 0);
+        public override string? Description
         {
-            if (_owner._grid.RowCount == 0 || _owner._grid.ColumnCount == 0) return 0;
-            var visible = _owner.VisibleRows;
-            return 1 + Math.Max(0, visible.Last - visible.First + 1);
+            get
+            {
+                var count = _owner.SelectedRange.CellCount;
+                var hint = "Use arrow keys to move between cells, Enter or F2 to edit.";
+                if (_owner._selectionMode == VirtualGridSelectionMode.Range) hint += " Shift with arrow keys extends the selection, Control+A selects all cells, Control+C copies.";
+                return count > 1 ? $"{hint} {count:N0} cells selected." : hint;
+            }
         }
+        public override int GetChildCount() => _owner._grid.RowCount == 0 || _owner._grid.ColumnCount == 0 ? 0 : 1 + _owner._grid.RowCount;
+
         public override AccessibleObject? GetChild(int index)
         {
             if (index < 0 || index >= GetChildCount()) return null;
-            var visible = _owner.VisibleRows;
-            return new VirtualRowAccessibleObject(_owner, this, index == 0 ? -1 : visible.First + index - 1);
+            return new VirtualRowAccessibleObject(_owner, this, index - 1);
         }
+
         public override AccessibleObject? GetFocused()
         {
             if (!_owner.Focused || _owner._grid.RowCount == 0 || _owner._grid.ColumnCount == 0) return null;
-            var visible = _owner.VisibleRows;
-            if (_owner._selectedRow < visible.First || _owner._selectedRow > visible.Last) return null;
-            return new VirtualCellAccessibleObject(_owner, GetChild(_owner._selectedRow - visible.First + 1)!, _owner._selectedRow, _owner._selectedColumn);
+            return new VirtualCellAccessibleObject(_owner, GetChild(_owner._selectedRow + 1)!, _owner._selectedRow, _owner._selectedColumn);
         }
     }
 
@@ -460,10 +694,10 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
                 var bounds = _row < 0
                     ? new Rectangle(view.X + _owner.RowHeaderPx, view.Y, Math.Max(0, view.Width - _owner.RowHeaderPx), _owner.HeaderPx)
                     : new Rectangle(view.X, _owner.CellRect(_row, 0).Y, view.Width, _owner.RowPx);
-                return _owner.IsHandleCreated ? _owner.RectangleToScreen(bounds) : Rectangle.Empty;
+                return _owner.IsHandleCreated ? _owner.RectangleToScreen(_owner.MirrorInView(bounds)) : Rectangle.Empty;
             }
         }
-        public override AccessibleStates State => AccessibleStates.Focusable | (_row >= 0 && _owner._selectedRow == _row ? AccessibleStates.Selected : 0);
+        public override AccessibleStates State => AccessibleStates.Focusable | (_row >= 0 && _owner.RowInRange(_row) ? AccessibleStates.Selected : 0);
         public override int GetChildCount() => _owner._grid.ColumnCount;
         public override AccessibleObject? GetChild(int index) =>
             index < 0 || index >= GetChildCount() ? null : new VirtualCellAccessibleObject(_owner, this, _row, index);
@@ -501,7 +735,7 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
             {
                 var cell = _owner.CellRect(Math.Max(0, _row), _column);
                 if (_row < 0) cell.Y = _owner.ViewPort.Y;
-                return _owner.IsHandleCreated ? _owner.RectangleToScreen(cell) : Rectangle.Empty;
+                return _owner.IsHandleCreated ? _owner.RectangleToScreen(_owner.MirrorInView(cell)) : Rectangle.Empty;
             }
         }
         public override AccessibleStates State
@@ -511,7 +745,7 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
                 if (_row < 0) return AccessibleStates.Focusable;
                 var state = AccessibleStates.Focusable | AccessibleStates.Selectable;
                 if (!_owner.AllowEdit) state |= AccessibleStates.ReadOnly;
-                if (_row == _owner._selectedRow && _column == _owner._selectedColumn) state |= AccessibleStates.Selected;
+                if (_owner.InRange(_row, _column)) state |= AccessibleStates.Selected;
                 if (_owner.Focused && _row == _owner._selectedRow && _column == _owner._selectedColumn) state |= AccessibleStates.Focused;
                 return state;
             }
@@ -529,7 +763,8 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
         {
             if (_row < 0) return;
             if (flags.HasFlag(AccessibleSelection.TakeFocus)) _owner.Focus();
-            if (flags.HasFlag(AccessibleSelection.TakeSelection) || flags.HasFlag(AccessibleSelection.AddSelection)) _owner.SelectCell(_row, _column);
+            if (flags.HasFlag(AccessibleSelection.ExtendSelection) && _owner._selectionMode == VirtualGridSelectionMode.Range) _owner.MoveTo(_row, _column, true);
+            else if (flags.HasFlag(AccessibleSelection.TakeSelection) || flags.HasFlag(AccessibleSelection.AddSelection)) _owner.SelectCell(_row, _column);
         }
     }
 }

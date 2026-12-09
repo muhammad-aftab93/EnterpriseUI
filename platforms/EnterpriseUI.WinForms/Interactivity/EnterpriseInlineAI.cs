@@ -31,6 +31,7 @@ public class EnterpriseInlineAIAssistant : Component
     private SparkButton? _spark;
     private int _start, _length;
     private string _original = string.Empty;
+    private bool _hideSelection = true;
     private InlineAIState _state;
 
     public EnterpriseInlineAIAssistant()
@@ -146,7 +147,8 @@ public class EnterpriseInlineAIAssistant : Component
         if (_target == null || !_target.IsHandleCreated) return;
         var index = Math.Min(_target.TextLength, _target.SelectionStart + _target.SelectionLength);
         var p = _target.GetPositionFromCharIndex(index);
-        p = new Point(Math.Clamp(p.X + 6, 0, Math.Max(0, _target.ClientSize.Width - 30)), Math.Clamp(p.Y - 4, 0, Math.Max(0, _target.ClientSize.Height - 30)));
+        var dx = _target.RightToLeft == RightToLeft.Yes ? -36 : 6;
+        p = new Point(Math.Clamp(p.X + dx, 0, Math.Max(0, _target.ClientSize.Width - 30)), Math.Clamp(p.Y - 4, 0, Math.Max(0, _target.ClientSize.Height - 30)));
         _spark ??= new SparkButton(this);
         _spark.Place(_target.PointToScreen(p));
     }
@@ -165,6 +167,7 @@ public class EnterpriseInlineAIAssistant : Component
         _start = _target.SelectionLength > 0 ? _target.SelectionStart : 0;
         _length = _target.SelectionLength > 0 ? _target.SelectionLength : _target.TextLength;
         _original = _target.Text.Substring(_start, Math.Min(_length, _target.TextLength - _start));
+        _hideSelection = _target.HideSelection;
         _target.HideSelection = false;
         _window = new InlineAIWindow(this, _target);
         SetState(InlineAIState.Menu);
@@ -180,7 +183,7 @@ public class EnterpriseInlineAIAssistant : Component
     internal void WindowClosed()
     {
         _window = null;
-        if (_target is { IsDisposed: false }) _target.HideSelection = true;
+        if (_target is { IsDisposed: false }) _target.HideSelection = _hideSelection;
         SetState(InlineAIState.Closed);
     }
 
@@ -320,6 +323,7 @@ internal sealed class InlineAIWindow : Form
         _owner = owner;
         _target = target;
         _scale = DeviceDpi / 96f;
+        RightToLeft = target.RightToLeft == RightToLeft.Yes ? RightToLeft.Yes : RightToLeft.No;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -344,6 +348,12 @@ internal sealed class InlineAIWindow : Form
     private int S(double v) => (int)Math.Round(v * _scale);
     private int Pad => S(12);
     private int WidthPx => S(400);
+    private bool IsRtl => RightToLeft == RightToLeft.Yes;
+
+    // Paint layout is computed left-to-right and mirrored across the window when RTL.
+    private Rectangle M(Rectangle r) => Rtl.Mirror(r, Width, IsRtl);
+
+    private Rectangle Inside(Rectangle r, Rectangle bounds) => IsRtl ? Rtl.Mirror(r, bounds) : r;
 
     private void RefreshRows()
     {
@@ -374,11 +384,12 @@ internal sealed class InlineAIWindow : Form
             _ => S(70) + ResultHeight() + S(56)
         };
         _prompt.Visible = state == InlineAIState.Menu;
-        _prompt.SetBounds(Pad + S(26), S(14), WidthPx - Pad * 2 - S(26), _prompt.PreferredHeight);
+        _prompt.SetBounds(IsRtl ? Pad : Pad + S(26), S(14), WidthPx - Pad * 2 - S(26), _prompt.PreferredHeight);
 
         var anchor = CaretScreen();
         var screen = Screen.FromPoint(anchor).WorkingArea;
-        var x = Math.Clamp(anchor.X, screen.Left + S(4), Math.Max(screen.Left + S(4), screen.Right - WidthPx - S(4)));
+        var wanted = IsRtl ? anchor.X - WidthPx : anchor.X;
+        var x = Math.Clamp(wanted, screen.Left + S(4), Math.Max(screen.Left + S(4), screen.Right - WidthPx - S(4)));
         var y = anchor.Y + S(22);
         if (y + height > screen.Bottom) y = Math.Max(screen.Top + S(4), anchor.Y - height - S(6));
         SetBounds(x, y, WidthPx, height);
@@ -399,6 +410,34 @@ internal sealed class InlineAIWindow : Form
         if (_closing) return;
         if (_owner.State == InlineAIState.Result) _result = _owner.Session.Output;
         Relayout();
+        AccessibilityNotifyClients(AccessibleEvents.Reorder, -1);
+        AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new InteractivePartsAccessibleObject(this, StatusText, Parts, name: () => "Inline AI assistant");
+
+    private string StatusText() => _owner.State switch
+    {
+        InlineAIState.Working => "Working on your text",
+        InlineAIState.Result => "Suggestion: " + _result,
+        InlineAIState.Error => "The request failed: " + (_owner.Session.Current?.Error ?? "Unknown error"),
+        _ => "Choose an action"
+    };
+
+    private IReadOnlyList<InteractivePart> Parts() => _hits.Select(PartFor).ToList();
+
+    private InteractivePart PartFor(Hit hit)
+    {
+        switch (hit.Kind)
+        {
+            case HitKind.Row:
+                var row = hit.Index >= 0 && hit.Index < _rows.Count ? _rows[hit.Index] : default;
+                return new InteractivePart(row.Title ?? "Action", AccessibleRole.ListItem, hit.Bounds, "Run", () => Run(hit.Index), AccessibleStates.Selectable | (hit.Index == _selected ? AccessibleStates.Selected : AccessibleStates.None), row.Description);
+            case HitKind.Accept: return new InteractivePart("Accept", AccessibleRole.PushButton, hit.Bounds, Invoke: Accept);
+            case HitKind.Retry: return new InteractivePart("Retry", AccessibleRole.PushButton, hit.Bounds, Invoke: () => _ = RunLast());
+            case HitKind.Cancel: return new InteractivePart("Cancel", AccessibleRole.PushButton, hit.Bounds, Invoke: _owner.Session.Cancel);
+            default: return new InteractivePart(hit.Kind == HitKind.Close ? "Close" : "Discard", AccessibleRole.PushButton, hit.Bounds, Invoke: CloseWindow);
+        }
     }
 
     private void OnPromptKeyDown(object? sender, KeyEventArgs e)
@@ -418,6 +457,7 @@ internal sealed class InlineAIWindow : Form
             e.Handled = true;
         }
         else if (e.KeyCode == Keys.Enter && _owner.State == InlineAIState.Result) { Accept(); e.Handled = true; }
+        else if (_owner.State is InlineAIState.Result or InlineAIState.Error && (e.KeyCode == Keys.Enter || e is { Control: true, KeyCode: Keys.R })) { _ = RunLast(); e.Handled = true; }
     }
 
     private async void Run(int row)
@@ -484,16 +524,16 @@ internal sealed class InlineAIWindow : Form
 
     private void PaintMenu(Graphics g, ControlColors c)
     {
-        TextRenderer.DrawText(g, "✦", GlyphFonts.Get(Font.SizeInPoints + 2), new Rectangle(Pad, S(10), S(26), S(26)), c.Primary, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+        TextRenderer.DrawText(g, "✦", GlyphFonts.Get(Font.SizeInPoints + 2), M(new Rectangle(Pad, S(10), S(26), S(26))), c.Primary, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
         using (var pen = new Pen(c.Border)) g.DrawLine(pen, 0, S(44), Width, S(44));
         for (var i = 0; i < _rows.Count; i++)
         {
             var row = _rows[i];
             var r = new Rectangle(S(6), S(50) + i * S(36), Width - S(12), S(34));
             if (i == _selected || i == _hot) Chrome.FillRounded(g, r, i == _selected ? c.SelectionBack : c.HoverBack, 4);
-            TextRenderer.DrawText(g, row.Glyph ?? "✦", GlyphFonts.Get(Font.SizeInPoints + 1), new Rectangle(r.X + S(6), r.Y, S(26), r.Height), c.Primary, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
-            Chrome.DrawText(g, row.Title, Font, new Rectangle(r.X + S(38), r.Y, S(140), r.Height), c.Text);
-            if (row.Description != null) Chrome.DrawText(g, row.Description, Font, new Rectangle(r.X + S(180), r.Y, r.Width - S(190), r.Height), c.Muted);
+            TextRenderer.DrawText(g, row.Glyph ?? "✦", GlyphFonts.Get(Font.SizeInPoints + 1), Inside(new Rectangle(r.X + S(6), r.Y, S(26), r.Height), r), c.Primary, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+            Chrome.DrawText(g, row.Title, Font, Inside(new Rectangle(r.X + S(38), r.Y, S(140), r.Height), r), c.Text, rightToLeft: RightToLeft);
+            if (row.Description != null) Chrome.DrawText(g, row.Description, Font, Inside(new Rectangle(r.X + S(180), r.Y, r.Width - S(190), r.Height), r), c.Muted, rightToLeft: RightToLeft);
             _hits.Add(new Hit(r, HitKind.Row, i));
         }
     }
@@ -501,12 +541,12 @@ internal sealed class InlineAIWindow : Form
     private void PaintWorking(Graphics g, ControlColors c)
     {
         var angle = (float)(_clock.Seconds * 360 % 360);
-        var spinner = new Rectangle(Pad, S(20), S(26), S(26));
+        var spinner = M(new Rectangle(Pad, S(20), S(26), S(26)));
         using (var back = new Pen(Chrome.Blend(c.Surface, c.Border, 0.8), S(3))) g.DrawEllipse(back, spinner);
         using (var arc = new Pen(c.Primary, S(3)) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(arc, spinner, angle, 100);
-        Chrome.DrawText(g, "Working on your text…", BoldFont, new Rectangle(Pad + S(38), S(18), Width - Pad * 2 - S(38), S(20)), c.Text);
+        Chrome.DrawText(g, "Working on your text…", BoldFont, M(new Rectangle(Pad + S(38), S(18), Width - Pad * 2 - S(38), S(20))), c.Text, rightToLeft: RightToLeft);
         var partial = _owner.Session.Output;
-        Chrome.DrawText(g, partial.Length == 0 ? "Waiting for the model" : partial.ReplaceLineEndings(" "), Font, new Rectangle(Pad + S(38), S(40), Width - Pad * 2 - S(38), S(20)), c.Muted);
+        Chrome.DrawText(g, partial.Length == 0 ? "Waiting for the model" : partial.ReplaceLineEndings(" "), Font, M(new Rectangle(Pad + S(38), S(40), Width - Pad * 2 - S(38), S(20))), c.Muted, rightToLeft: RightToLeft);
         Button(g, c, new Rectangle(Width - Pad - S(80), Height - S(38), S(80), S(28)), "Cancel", false, HitKind.Cancel);
     }
 
@@ -515,6 +555,7 @@ internal sealed class InlineAIWindow : Form
 
     private void Button(Graphics g, ControlColors c, Rectangle r, string text, bool primary, HitKind kind)
     {
+        r = M(r);
         Chrome.FillRounded(g, r, primary ? c.Primary : c.Surface, 4);
         if (!primary) Chrome.DrawRoundedBorder(g, r, c.Border, 4);
         Chrome.DrawText(g, text, BoldFont, r, primary ? c.PrimaryText : c.Text, ContentAlignment.MiddleCenter);
@@ -523,14 +564,14 @@ internal sealed class InlineAIWindow : Form
 
     private void PaintResult(Graphics g, ControlColors c)
     {
-        Chrome.DrawText(g, "Suggestion", BoldFont, new Rectangle(Pad, S(10), S(200), S(20)), c.Primary);
+        Chrome.DrawText(g, "Suggestion", BoldFont, M(new Rectangle(Pad, S(10), S(200), S(20))), c.Primary, rightToLeft: RightToLeft);
         var before = WordCount(_owner.Original);
         var after = WordCount(_result);
-        Chrome.DrawText(g, $"{before} → {after} words", Font, new Rectangle(Width - Pad - S(160), S(10), S(160), S(20)), c.Muted, ContentAlignment.MiddleRight);
+        Chrome.DrawText(g, $"{before} {(IsRtl ? "←" : "→")} {after} words", Font, M(new Rectangle(Width - Pad - S(160), S(10), S(160), S(20))), c.Muted, ContentAlignment.MiddleRight, rightToLeft: RightToLeft);
         var box = new Rectangle(Pad, S(36), Width - Pad * 2, ResultHeight());
         Chrome.FillRounded(g, box, Chrome.Blend(c.Surface, c.Primary, 0.06), 6);
         Chrome.DrawRoundedBorder(g, box, c.Border, 6);
-        Chrome.DrawText(g, _result, Font, Rectangle.Inflate(box, -S(8), -S(5)), c.Text, ContentAlignment.TopLeft, true);
+        Chrome.DrawText(g, _result, Font, Rectangle.Inflate(box, -S(8), -S(5)), c.Text, ContentAlignment.TopLeft, true, RightToLeft);
         var y = box.Bottom + S(12);
         Button(g, c, new Rectangle(Width - Pad - S(84), y, S(84), S(30)), "Accept", true, HitKind.Accept);
         Button(g, c, new Rectangle(Width - Pad - S(84) - S(90), y, S(84), S(30)), "Retry ↻", false, HitKind.Retry);
@@ -539,9 +580,9 @@ internal sealed class InlineAIWindow : Form
 
     private void PaintError(Graphics g, ControlColors c)
     {
-        Chrome.DrawText(g, "✖ The request failed", BoldFont, new Rectangle(Pad, S(12), Width - Pad * 2, S(20)), c.Danger);
+        Chrome.DrawText(g, "✖ The request failed", BoldFont, M(new Rectangle(Pad, S(12), Width - Pad * 2, S(20))), c.Danger, rightToLeft: RightToLeft);
         var entry = _owner.Session.Current;
-        Chrome.DrawText(g, entry?.Error ?? "Unknown error", Font, new Rectangle(Pad, S(38), Width - Pad * 2, S(40)), c.Text, ContentAlignment.TopLeft, true);
+        Chrome.DrawText(g, entry?.Error ?? "Unknown error", Font, M(new Rectangle(Pad, S(38), Width - Pad * 2, S(40))), c.Text, ContentAlignment.TopLeft, true, RightToLeft);
         Button(g, c, new Rectangle(Width - Pad - S(84), Height - S(40), S(84), S(28)), "Retry ↻", true, HitKind.Retry);
         Button(g, c, new Rectangle(Width - Pad - S(84) - S(90), Height - S(40), S(84), S(28)), "Close", false, HitKind.Close);
     }

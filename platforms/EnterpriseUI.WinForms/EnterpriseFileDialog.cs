@@ -66,7 +66,7 @@ public sealed class EnterpriseFileDialog : Component
             AddExtension = AddExtension,
             RestoreDirectory = true
         };
-        if (ShowDialog(dialog, owner) != DialogResult.OK) return DialogResult.Cancel;
+        if (ShowDialog(dialog, owner) != DialogResult.OK) return Cancel(clearFileName: true);
         FileName = dialog.FileName;
         _selectedFiles = dialog.FileNames;
         SelectionChanged?.Invoke(this, new EnterpriseFileDialogSelectionEventArgs(_selectedFiles));
@@ -86,7 +86,7 @@ public sealed class EnterpriseFileDialog : Component
             OverwritePrompt = OverwritePrompt,
             RestoreDirectory = true
         };
-        if (ShowDialog(dialog, owner) != DialogResult.OK) return DialogResult.Cancel;
+        if (ShowDialog(dialog, owner) != DialogResult.OK) return Cancel(clearFileName: true);
         FileName = dialog.FileName;
         _selectedFiles = new[] { FileName };
         SelectionChanged?.Invoke(this, new EnterpriseFileDialogSelectionEventArgs(_selectedFiles));
@@ -104,11 +104,22 @@ public sealed class EnterpriseFileDialog : Component
             UseDescriptionForTitle = true
 #endif
         };
-        if (ShowDialog(dialog, owner) != DialogResult.OK) return DialogResult.Cancel;
+        if (ShowDialog(dialog, owner) != DialogResult.OK) return Cancel(clearFileName: false);
         FolderPath = dialog.SelectedPath;
         _selectedFiles = new[] { FolderPath };
         SelectionChanged?.Invoke(this, new EnterpriseFileDialogSelectionEventArgs(_selectedFiles));
         return DialogResult.OK;
+    }
+
+    // A cancelled dialog must not leave the previous result looking current.
+    private DialogResult Cancel(bool clearFileName)
+    {
+        var hadSelection = _selectedFiles.Count > 0;
+        _selectedFiles = Array.Empty<string>();
+        FolderPath = string.Empty;
+        if (clearFileName) FileName = string.Empty;
+        if (hadSelection) SelectionChanged?.Invoke(this, new EnterpriseFileDialogSelectionEventArgs(_selectedFiles));
+        return DialogResult.Cancel;
     }
 
     private static DialogResult ShowDialog(CommonDialog dialog, IWin32Window? owner) =>

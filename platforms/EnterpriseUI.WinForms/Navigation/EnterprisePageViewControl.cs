@@ -52,6 +52,9 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
     private EnterprisePageViewPage? _hot;
     private EnterpriseNavigationPane? _nav;
     private bool _syncingNav;
+    private Rectangle _overflowBounds;
+    private bool _hotOverflow;
+    private int _stripFirst;
 
     public EnterprisePageViewControl() : this(new EnterprisePageView())
     {
@@ -100,6 +103,12 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
             Model.SelectedPage = Model.Pages.FirstOrDefault(p => p.Content == value);
             SyncNavigation();
             Relayout();
+            if (IsHandleCreated && _mode != PageViewMode.NavigationView)
+            {
+                AccessibilityNotifyClients(AccessibleEvents.Selection, SelectedIndex + 1);
+                AccessibilityNotifyClients(AccessibleEvents.Focus, SelectedIndex + 1);
+            }
+
             SelectedPageChanged?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -168,7 +177,7 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
         {
             if (_nav is null)
             {
-                _nav = new EnterpriseNavigationPane { Dock = DockStyle.Left, DisplayMode = EnterpriseNavigationDisplayMode.Auto, AutoCompactBreakpoint = 520, Title = "Menu" };
+                _nav = new EnterpriseNavigationPane { Dock = Rtl ? DockStyle.Right : DockStyle.Left, DisplayMode = EnterpriseNavigationDisplayMode.Auto, AutoCompactBreakpoint = 520, Title = "Menu" };
                 _nav.SelectedItemChanged += (_, _) =>
                 {
                     if (_syncingNav) return;
@@ -206,6 +215,21 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
 
     // ---- layout ----
 
+    // Headers, bands and content are laid out left-to-right and mirrored on assignment under RTL.
+    private bool Rtl => RightToLeft == RightToLeft.Yes;
+
+    private Rectangle Mirror(Rectangle r) => Rtl ? new Rectangle(Width - r.Right, r.Y, r.Width, r.Height) : r;
+
+    // Mirrors a part inside its header: glyph, text and chevrons swap sides under RTL.
+    private Rectangle Within(Rectangle r, Rectangle outer) => Rtl ? new Rectangle(outer.Left + outer.Right - r.Right, r.Y, r.Width, r.Height) : r;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        if (_nav is not null) _nav.Dock = Rtl ? DockStyle.Right : DockStyle.Left;
+        Relayout();
+    }
+
     private int HeaderThickness => _mode switch
     {
         PageViewMode.Strip => S(38),
@@ -219,20 +243,37 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
     {
         if (Width <= 0 || Height <= 0 || IsDisposed) return;
         _headers.Clear();
+        _overflowBounds = Rectangle.Empty;
         var selected = SelectedPage;
         var content = new Rectangle(0, 0, Width, Height);
         switch (_mode)
         {
             case PageViewMode.Strip:
             {
-                var x = S(6);
-                foreach (var page in _pages)
+                var widths = _pages.Select(p => Chrome.MeasureText(p.Title, Font) + S(32) + (string.IsNullOrEmpty(p.Glyph) ? 0 : S(22))).ToList();
+                var chevron = S(28);
+                var overflow = S(6) + widths.Sum(w => w + S(2)) > Width;
+                var limit = overflow ? Width - chevron : Width;
+                var selectedIndex = Math.Max(0, selected is null ? 0 : _pages.IndexOf(selected));
+                _stripFirst = overflow ? Math.Clamp(_stripFirst, 0, Math.Max(0, _pages.Count - 1)) : 0;
+                if (selectedIndex < _stripFirst) _stripFirst = selectedIndex;
+                int SelectedEnd(int first)
                 {
-                    var w = Chrome.MeasureText(page.Title, Font) + S(32) + (string.IsNullOrEmpty(page.Glyph) ? 0 : S(22));
-                    _headers.Add((page, new Rectangle(x, S(4), w, HeaderThickness - S(4))));
-                    x += w + S(2);
+                    var end = S(6);
+                    for (var i = first; i <= selectedIndex && i < widths.Count; i++) end += widths[i] + S(2);
+                    return end - S(2);
                 }
 
+                while (overflow && _stripFirst < selectedIndex && SelectedEnd(_stripFirst) > limit) _stripFirst++;
+                var x = S(6);
+                for (var i = _stripFirst; i < _pages.Count; i++)
+                {
+                    if (overflow && x + widths[i] > limit) break;
+                    _headers.Add((_pages[i], Mirror(new Rectangle(x, S(4), widths[i], HeaderThickness - S(4)))));
+                    x += widths[i] + S(2);
+                }
+
+                if (overflow) _overflowBounds = Mirror(new Rectangle(Width - chevron, S(4), chevron - S(4), HeaderThickness - S(4)));
                 content = new Rectangle(0, HeaderThickness, Width, Math.Max(0, Height - HeaderThickness));
                 break;
             }
@@ -243,11 +284,11 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
                 var row = S(_mode == PageViewMode.Backstage ? 44 : 40);
                 foreach (var page in _pages)
                 {
-                    _headers.Add((page, new Rectangle(S(4), y, HeaderThickness - S(8), row)));
+                    _headers.Add((page, Mirror(new Rectangle(S(4), y, HeaderThickness - S(8), row))));
                     y += row + S(2);
                 }
 
-                content = new Rectangle(HeaderThickness, 0, Math.Max(0, Width - HeaderThickness), Height);
+                content = Mirror(new Rectangle(HeaderThickness, 0, Math.Max(0, Width - HeaderThickness), Height));
                 break;
             }
             case PageViewMode.Outlook:
@@ -285,7 +326,7 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
             }
             default:
             {
-                if (_nav is not null) content = new Rectangle(_nav.Width, 0, Math.Max(0, Width - _nav.Width), Height);
+                if (_nav is not null) content = Mirror(new Rectangle(_nav.Width, 0, Math.Max(0, Width - _nav.Width), Height));
                 break;
             }
         }
@@ -329,9 +370,11 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
     {
         base.OnMouseMove(e);
         var hot = _headers.Where(h => h.Bounds.Contains(e.Location)).Select(h => h.Page).FirstOrDefault();
-        if (hot == _hot) return;
+        var overflow = _overflowBounds.Contains(e.Location);
+        if (hot == _hot && overflow == _hotOverflow) return;
         _hot = hot;
-        Cursor = hot is null ? Cursors.Default : Cursors.Hand;
+        _hotOverflow = overflow;
+        Cursor = hot is null && !overflow ? Cursors.Default : Cursors.Hand;
         Invalidate();
     }
 
@@ -339,6 +382,7 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
     {
         base.OnMouseLeave(e);
         _hot = null;
+        _hotOverflow = false;
         Invalidate();
     }
 
@@ -347,8 +391,29 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left) return;
         Focus();
+        if (_overflowBounds.Contains(e.Location))
+        {
+            ShowOverflow();
+            return;
+        }
+
         var hit = _headers.Where(h => h.Bounds.Contains(e.Location)).Select(h => h.Page).FirstOrDefault();
         if (hit is not null && hit.Enabled) SelectedPage = hit;
+    }
+
+    private void ShowOverflow()
+    {
+        var menu = new ContextMenuStrip { RightToLeft = RightToLeft };
+        EnterpriseMenuRenderer.Apply(menu);
+        foreach (var page in _pages)
+        {
+            var target = page;
+            menu.Items.Add(new ToolStripMenuItem(page.Title, null, (_, _) => SelectedPage = target) { Enabled = page.Enabled, Checked = page == SelectedPage });
+        }
+
+        menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
+        if (Rtl) menu.Show(this, new Point(_overflowBounds.Right, _overflowBounds.Bottom), ToolStripDropDownDirection.BelowLeft);
+        else menu.Show(this, new Point(_overflowBounds.X, _overflowBounds.Bottom), ToolStripDropDownDirection.BelowRight);
     }
 
     protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Home or Keys.End || base.IsInputKey(keyData);
@@ -361,8 +426,8 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
         var index = SelectedIndex;
         var step = e.KeyCode switch
         {
-            Keys.Left when horizontal => -1,
-            Keys.Right when horizontal => 1,
+            Keys.Left when horizontal => Rtl ? 1 : -1,
+            Keys.Right when horizontal => Rtl ? -1 : 1,
             Keys.Up when !horizontal => -1,
             Keys.Down when !horizontal => 1,
             _ => 0
@@ -397,15 +462,17 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
             case PageViewMode.Stack:
             {
                 using var back = new SolidBrush(c.Header);
-                g.FillRectangle(back, 0, 0, HeaderThickness, Height);
+                var band = Mirror(new Rectangle(0, 0, HeaderThickness, Height));
+                g.FillRectangle(back, band);
                 using var line = new Pen(c.Border);
-                g.DrawLine(line, HeaderThickness - 1, 0, HeaderThickness - 1, Height);
+                var lineX = Rtl ? band.X : HeaderThickness - 1;
+                g.DrawLine(line, lineX, 0, lineX, Height);
                 break;
             }
             case PageViewMode.Backstage:
             {
                 using var back = new SolidBrush(Chrome.Blend(c.Primary, Color.Black, 0.25));
-                g.FillRectangle(back, 0, 0, HeaderThickness, Height);
+                g.FillRectangle(back, Mirror(new Rectangle(0, 0, HeaderThickness, Height)));
                 break;
             }
         }
@@ -440,14 +507,14 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
                 default:
                     if (isSelected) Chrome.FillRounded(g, bounds, c.SelectionBack, Chrome.Radius);
                     else if (hot) Chrome.FillRounded(g, bounds, c.HoverBack, Chrome.Radius);
-                    if (isSelected) Chrome.DrawSelectionBar(g, bounds, c, S(3));
+                    if (isSelected) Chrome.DrawSelectionBar(g, new Rectangle(Rtl ? bounds.Right - S(3) : bounds.X, bounds.Y, S(3), bounds.Height), c, S(3));
                     break;
             }
 
             var x = bounds.X + S(_mode is PageViewMode.Strip ? 12 : 12);
             if (!string.IsNullOrEmpty(page.Glyph))
             {
-                TextRenderer.DrawText(g, page.Glyph, GlyphFonts.Get(Font.SizeInPoints * 1.15f), new Rectangle(x - S(2), bounds.Y, S(24), bounds.Height),
+                TextRenderer.DrawText(g, page.Glyph, GlyphFonts.Get(Font.SizeInPoints * 1.15f), Within(new Rectangle(x - S(2), bounds.Y, S(24), bounds.Height), bounds),
                     _mode == PageViewMode.Backstage ? textColor : isSelected ? c.Primary : c.Muted, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 x += S(26);
             }
@@ -455,13 +522,113 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
             var right = bounds.Right - S(8);
             if (_mode == PageViewMode.ExplorerBar)
             {
-                Chrome.DrawChevron(g, new Rectangle(right - S(20), bounds.Y, S(20), bounds.Height), isSelected ? ChevronDirection.Up : ChevronDirection.Down, c.Muted);
+                Chrome.DrawChevron(g, Within(new Rectangle(right - S(20), bounds.Y, S(20), bounds.Height), bounds), isSelected ? ChevronDirection.Up : ChevronDirection.Down, c.Muted);
                 right -= S(24);
             }
 
-            Chrome.DrawText(g, page.Title, isSelected ? EmphasisFont : Font, new Rectangle(x, bounds.Y, Math.Max(0, right - x), bounds.Height), textColor);
+            Chrome.DrawText(g, page.Title, isSelected ? EmphasisFont : Font, Within(new Rectangle(x, bounds.Y, Math.Max(0, right - x), bounds.Height), bounds), textColor, rightToLeft: RightToLeft);
             if (Focused && isSelected) Chrome.DrawFocusRing(g, Rectangle.Inflate(bounds, -S(1), -S(1)), c);
         }
+
+        if (_mode == PageViewMode.Strip && _overflowBounds != Rectangle.Empty)
+        {
+            if (_hotOverflow) Chrome.FillRounded(g, Rectangle.Inflate(_overflowBounds, -S(1), -S(2)), c.HoverBack, Chrome.Radius);
+            Chrome.DrawChevron(g, _overflowBounds, ChevronDirection.Down, c.Muted);
+        }
+    }
+
+    // ---- accessibility ----
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new PageViewAccessible(this);
+
+    private List<AccessibleObject> BuildAccessibleChildren(AccessibleObject parent)
+    {
+        var list = new List<AccessibleObject>();
+        if (_mode != PageViewMode.NavigationView)
+        {
+            foreach (var page in _pages) list.Add(new HeaderAccessible(this, page, parent));
+            if (_overflowBounds != Rectangle.Empty) list.Add(new OverflowAccessible(this, parent));
+        }
+
+        foreach (Control child in Controls)
+        {
+            if (child.Visible) list.Add(child.AccessibilityObject);
+        }
+
+        return list;
+    }
+
+    private sealed class PageViewAccessible : ControlAccessibleObject
+    {
+        private readonly EnterprisePageViewControl _view;
+
+        public PageViewAccessible(EnterprisePageViewControl owner) : base(owner) => _view = owner;
+
+        public override int GetChildCount() => _view.BuildAccessibleChildren(this).Count;
+
+        public override AccessibleObject? GetChild(int index)
+        {
+            var children = _view.BuildAccessibleChildren(this);
+            return index >= 0 && index < children.Count ? children[index] : null;
+        }
+    }
+
+    private sealed class HeaderAccessible : AccessibleObject
+    {
+        private readonly EnterprisePageViewControl _view;
+        private readonly EnterprisePageViewPage _page;
+        private readonly AccessibleObject _parent;
+
+        public HeaderAccessible(EnterprisePageViewControl view, EnterprisePageViewPage page, AccessibleObject parent)
+        {
+            _view = view;
+            _page = page;
+            _parent = parent;
+        }
+
+        public override string? Name { get => _page.Title; set { } }
+        public override string? Description => _page.Description;
+        public override AccessibleRole Role => AccessibleRole.PageTab;
+        public override AccessibleObject? Parent => _parent;
+        public override string? DefaultAction => _view._mode == PageViewMode.ExplorerBar ? (_view.SelectedPage == _page ? "Collapse" : "Expand") : "Switch";
+        public override Rectangle Bounds => _view.RectangleToScreen(_view._headers.FirstOrDefault(h => h.Page == _page).Bounds);
+
+        public override AccessibleStates State
+        {
+            get
+            {
+                var state = AccessibleStates.Selectable | AccessibleStates.Focusable;
+                if (!_view._headers.Any(h => h.Page == _page)) state |= AccessibleStates.Offscreen;
+                if (_view.SelectedPage == _page) state |= AccessibleStates.Selected;
+                if (!_page.Enabled) state |= AccessibleStates.Unavailable;
+                if (_view._mode == PageViewMode.ExplorerBar) state |= _view.SelectedPage == _page ? AccessibleStates.Expanded : AccessibleStates.Collapsed;
+                return state;
+            }
+        }
+
+        public override void DoDefaultAction()
+        {
+            if (_page.Enabled) _view.SelectedPage = _page;
+        }
+    }
+
+    private sealed class OverflowAccessible : AccessibleObject
+    {
+        private readonly EnterprisePageViewControl _view;
+        private readonly AccessibleObject _parent;
+
+        public OverflowAccessible(EnterprisePageViewControl view, AccessibleObject parent)
+        {
+            _view = view;
+            _parent = parent;
+        }
+
+        public override string? Name { get => "More pages"; set { } }
+        public override AccessibleRole Role => AccessibleRole.PushButton;
+        public override AccessibleObject? Parent => _parent;
+        public override string? DefaultAction => "Open";
+        public override Rectangle Bounds => _view.RectangleToScreen(_view._overflowBounds);
+        public override void DoDefaultAction() => _view.ShowOverflow();
     }
 
     protected override void Dispose(bool disposing)
@@ -686,6 +853,11 @@ public class EnterprisePanoramaControl : EnterpriseControlBase
         if (e.Button != MouseButtons.Left) return;
         var index = _layout.FindIndex(t => Shifted(t.Bounds).Contains(e.Location));
         if (index < 0) return;
+        ClickTile(index);
+    }
+
+    private void ClickTile(int index)
+    {
         _focusIndex = index;
         TileClicked?.Invoke(this, new EnterprisePanoramaTileEventArgs(_layout[index].Tile));
     }
@@ -696,7 +868,8 @@ public class EnterprisePanoramaControl : EnterpriseControlBase
     {
         base.OnKeyDown(e);
         if (_layout.Count == 0) return;
-        switch (e.KeyCode)
+        var key = Rtl ? e.KeyCode switch { Keys.Left => Keys.Right, Keys.Right => Keys.Left, _ => e.KeyCode } : e.KeyCode;
+        switch (key)
         {
             case Keys.Right or Keys.Down: _focusIndex = Math.Min(_layout.Count - 1, _focusIndex + 1); break;
             case Keys.Left or Keys.Up: _focusIndex = Math.Max(0, _focusIndex - 1); break;
@@ -715,9 +888,92 @@ public class EnterprisePanoramaControl : EnterpriseControlBase
 
         e.Handled = true;
         Invalidate();
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Focus, _focusIndex + 1);
     }
 
-    private Rectangle Shifted(Rectangle r) => new(r.X - OffsetX, r.Y, r.Width, r.Height);
+    protected override AccessibleObject CreateAccessibilityInstance() => new PanoramaAccessible(this);
+
+    private sealed class PanoramaAccessible : ControlAccessibleObject
+    {
+        private readonly EnterprisePanoramaControl _pano;
+
+        public PanoramaAccessible(EnterprisePanoramaControl owner) : base(owner) => _pano = owner;
+
+        private List<AccessibleObject> Children()
+        {
+            var list = new List<AccessibleObject>();
+            foreach (var (tile, _, _) in _pano._layout) list.Add(new TileAccessible(_pano, tile, this));
+            foreach (Control child in _pano.Controls)
+            {
+                if (child.Visible) list.Add(child.AccessibilityObject);
+            }
+
+            return list;
+        }
+
+        public override int GetChildCount() => Children().Count;
+
+        public override AccessibleObject? GetChild(int index)
+        {
+            var children = Children();
+            return index >= 0 && index < children.Count ? children[index] : null;
+        }
+    }
+
+    private sealed class TileAccessible : AccessibleObject
+    {
+        private readonly EnterprisePanoramaControl _pano;
+        private readonly EnterprisePanorama.LiveTileItem _tile;
+        private readonly AccessibleObject _parent;
+
+        public TileAccessible(EnterprisePanoramaControl pano, EnterprisePanorama.LiveTileItem tile, AccessibleObject parent)
+        {
+            _pano = pano;
+            _tile = tile;
+            _parent = parent;
+        }
+
+        private int Index => _pano._layout.FindIndex(t => t.Tile == _tile);
+
+        public override string? Name { get => _tile.Title; set { } }
+        public override string? Value => _tile.CurrentFrameText;
+        public override string? Description => string.IsNullOrEmpty(_tile.BadgeText) ? _tile.Group : _tile.Group + ", " + _tile.BadgeText;
+        public override AccessibleRole Role => AccessibleRole.ListItem;
+        public override AccessibleObject? Parent => _parent;
+        public override string? DefaultAction => "Open";
+
+        public override Rectangle Bounds => Index is var i and >= 0 ? _pano.RectangleToScreen(_pano.Shifted(_pano._layout[i].Bounds)) : Rectangle.Empty;
+
+        public override AccessibleStates State
+        {
+            get
+            {
+                var state = AccessibleStates.Focusable;
+                var i = Index;
+                if (i < 0) return state | AccessibleStates.Invisible;
+                if (!_pano.ClientRectangle.IntersectsWith(_pano.Shifted(_pano._layout[i].Bounds))) state |= AccessibleStates.Offscreen;
+                if (_pano.Focused && i == _pano._focusIndex) state |= AccessibleStates.Focused;
+                return state;
+            }
+        }
+
+        public override void DoDefaultAction()
+        {
+            var i = Index;
+            if (i >= 0) _pano.ClickTile(i);
+        }
+    }
+
+    // Tiles are laid out in logical left-to-right content space; under RTL the viewport is mirrored and scroll value 0 shows the right-hand start.
+    private bool Rtl => RightToLeft == RightToLeft.Yes;
+
+    private Rectangle Shifted(Rectangle r) => Rtl ? new Rectangle(Width - (r.Right - OffsetX), r.Y, r.Width, r.Height) : new Rectangle(r.X - OffsetX, r.Y, r.Width, r.Height);
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
+    }
 
     private Color TileColor(int groupIndex)
     {
@@ -735,13 +991,13 @@ public class EnterprisePanoramaControl : EnterpriseControlBase
         if (!string.IsNullOrEmpty(Model.HeaderTitle))
         {
             using var large = new Font(Font.FontFamily, Font.SizeInPoints * 2f, FontStyle.Regular, GraphicsUnit.Point);
-            Chrome.DrawText(g, Model.HeaderTitle, large, new Rectangle(S(24), S(6), Width - S(48), S(52)), c.Text);
+            Chrome.DrawText(g, Model.HeaderTitle, large, new Rectangle(S(24), S(6), Width - S(48), S(52)), c.Text, rightToLeft: RightToLeft);
         }
 
         var state = g.Save();
         g.SetClip(new Rectangle(0, HeaderHeight, Width, Height - HeaderHeight));
         foreach (var (group, bounds) in _groupTitles)
-            Chrome.DrawText(g, group, Font, Shifted(bounds), c.Muted, ContentAlignment.MiddleLeft);
+            Chrome.DrawText(g, group, Font, Shifted(bounds), c.Muted, ContentAlignment.MiddleLeft, rightToLeft: RightToLeft);
         for (var i = 0; i < _layout.Count; i++)
         {
             var (tile, bounds, groupIndex) = _layout[i];
@@ -754,27 +1010,27 @@ public class EnterprisePanoramaControl : EnterpriseControlBase
             var inner = Rectangle.Inflate(rect, -S(10), -S(8));
             var clipState = g.Save();
             g.SetClip(Rectangle.Inflate(rect, -1, -1));
-            Chrome.DrawText(g, tile.Title, Font, new Rectangle(inner.X, inner.Y, inner.Width - S(28), S(20)), Color.FromArgb(220, fore));
+            Chrome.DrawText(g, tile.Title, Font, new Rectangle(Rtl ? inner.X + S(28) : inner.X, inner.Y, inner.Width - S(28), S(20)), Color.FromArgb(220, fore), rightToLeft: RightToLeft);
             var frame = tile.CurrentFrameText;
             using var big = new Font(Font.FontFamily, Font.SizeInPoints * 1.5f, FontStyle.Bold, GraphicsUnit.Point);
             var body = new Rectangle(inner.X, inner.Y + S(24), inner.Width, inner.Height - S(24));
             if (_animProgress < 1 && _previousFrames.TryGetValue(tile.Id, out var previous) && previous != frame)
             {
                 var shift = (int)(body.Height * _animProgress);
-                Chrome.DrawText(g, previous, big, new Rectangle(body.X, body.Y - shift, body.Width, body.Height), Color.FromArgb((int)(255 * (1 - _animProgress)), fore), ContentAlignment.MiddleLeft, true);
-                Chrome.DrawText(g, frame, big, new Rectangle(body.X, body.Y + body.Height - shift, body.Width, body.Height), Color.FromArgb((int)(255 * _animProgress), fore), ContentAlignment.MiddleLeft, true);
+                Chrome.DrawText(g, previous, big, new Rectangle(body.X, body.Y - shift, body.Width, body.Height), Color.FromArgb((int)(255 * (1 - _animProgress)), fore), ContentAlignment.MiddleLeft, true, RightToLeft);
+                Chrome.DrawText(g, frame, big, new Rectangle(body.X, body.Y + body.Height - shift, body.Width, body.Height), Color.FromArgb((int)(255 * _animProgress), fore), ContentAlignment.MiddleLeft, true, RightToLeft);
             }
             else
             {
-                Chrome.DrawText(g, frame, big, body, fore, ContentAlignment.MiddleLeft, true);
+                Chrome.DrawText(g, frame, big, body, fore, ContentAlignment.MiddleLeft, true, RightToLeft);
             }
 
             g.Restore(clipState);
             if (!string.IsNullOrEmpty(tile.BadgeText))
             {
-                var badge = new Rectangle(rect.Right - S(30), rect.Y + S(8), S(22), S(20));
+                var badge = new Rectangle(Rtl ? rect.X + S(8) : rect.Right - S(30), rect.Y + S(8), S(22), S(20));
                 Chrome.FillRounded(g, badge, Color.FromArgb(60, Color.White), S(10));
-                Chrome.DrawText(g, tile.BadgeText, Font, badge, fore, ContentAlignment.MiddleCenter);
+                Chrome.DrawText(g, tile.BadgeText, Font, badge, fore, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
             }
 
             if (tile.Frames.Count > 1)
@@ -783,7 +1039,7 @@ public class EnterprisePanoramaControl : EnterpriseControlBase
                 {
                     var active = f == tile.ActiveFrameIndex % tile.Frames.Count;
                     using var brush = new SolidBrush(Color.FromArgb(active ? 255 : 110, fore));
-                    g.FillEllipse(brush, rect.X + S(10) + f * S(8), rect.Bottom - S(12), S(5), S(5));
+                    g.FillEllipse(brush, Rtl ? rect.Right - S(10) - S(5) - f * S(8) : rect.X + S(10) + f * S(8), rect.Bottom - S(12), S(5), S(5));
                 }
             }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -79,6 +80,8 @@ public class EnterpriseTextBoxControl : EnterpriseControlBase
     }
 
     public string PrefixGlyph { get; set; } = "✎";
+
+    /// <summary>Shows the clear button; Esc also clears the text while the box has focus.</summary>
     public bool ShowClearButton { get; set; } = true;
 
     public bool HasValidationError
@@ -155,15 +158,36 @@ public class EnterpriseTextBoxControl : EnterpriseControlBase
 
     private bool ClearVisible => ShowClearButton && _inner.Text.Length > 0 && Enabled;
 
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.Escape && _inner.Focused && ClearVisible)
+        {
+            _inner.Clear();
+            return true;
+        }
+
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
     private void LayoutInner()
     {
-        var left = PrefixGlyph.Length > 0 ? S(32) : S(10);
-        var right = S(30);
+        var start = PrefixGlyph.Length > 0 ? S(32) : S(10);
+        var end = S(30);
+        var left = Rtl.On(this) ? end : start;
+        var right = Rtl.On(this) ? start : end;
         var h = _inner.PreferredHeight;
         _inner.SetBounds(left, Math.Max(0, (Height - h) / 2), Math.Max(10, Width - left - right), h);
     }
 
-    private Rectangle ClearRect => new(Width - S(30), 0, S(28), Height);
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        _inner.RightToLeft = RightToLeft;
+        LayoutInner();
+        Invalidate();
+    }
+
+    private Rectangle ClearRect => Rtl.Mirror(new Rectangle(Width - S(30), 0, S(28), Height), Width, Rtl.On(this));
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -198,7 +222,7 @@ public class EnterpriseTextBoxControl : EnterpriseControlBase
         if (PrefixGlyph.Length > 0)
         {
             _glyphFont ??= new Font("Segoe UI Symbol", Font.Size);
-            TextRenderer.DrawText(g, PrefixGlyph, _glyphFont, new Rectangle(S(6), 0, S(24), Height), focused ? Colors.Primary : Colors.Muted, Chrome.TextFlags(ContentAlignment.MiddleCenter));
+            TextRenderer.DrawText(g, PrefixGlyph, _glyphFont, Rtl.Mirror(new Rectangle(S(6), 0, S(24), Height), Width, Rtl.On(this)), focused ? Colors.Primary : Colors.Muted, Chrome.TextFlags(ContentAlignment.MiddleCenter));
         }
 
         if (ClearVisible)
@@ -220,7 +244,7 @@ public class EnterpriseTextBoxControl : EnterpriseControlBase
     }
 }
 
-/// <summary>Text box with a command button on the left and on the right; the right button can open a file dialog.</summary>
+/// <summary>Text box with a command button on the left and on the right; F3 and F4 (or Alt+Down) activate them from the keyboard, and the right button can open a file dialog.</summary>
 public class EnterpriseButtonTextBoxControl : EnterpriseControlBase
 {
     private readonly TextBox _inner = new() { BorderStyle = BorderStyle.None, PlaceholderText = "Select a path..." };
@@ -233,9 +257,27 @@ public class EnterpriseButtonTextBoxControl : EnterpriseControlBase
     {
         Size = new Size(320, 34);
         TabStop = false;
-        _inner.TextChanged += (_, _) => Invalidate();
+        _inner.TextChanged += (_, e) =>
+        {
+            Invalidate();
+            OnTextChanged(e);
+        };
         _inner.GotFocus += (_, _) => Invalidate();
         _inner.LostFocus += (_, _) => Invalidate();
+        _inner.KeyDown += (_, e) =>
+        {
+            var button = e.KeyCode switch
+            {
+                Keys.F3 => 1,
+                Keys.F4 => 2,
+                Keys.Down when e.Alt => 2,
+                _ => 0
+            };
+            if (button == 0 || (button == 1 ? LeftWidth : RightWidth) == 0) return;
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            ActivateButton(button);
+        };
         Controls.Add(_inner);
         SyncInnerAccessibility();
         OnThemeApplied();
@@ -287,8 +329,8 @@ public class EnterpriseButtonTextBoxControl : EnterpriseControlBase
     private int LeftWidth => _leftText.Length == 0 ? 0 : S(36);
     private int RightWidth => _rightText.Length == 0 ? 0 : Math.Max(S(40), Chrome.MeasureText(_rightText, Font) + S(24));
 
-    private Rectangle LeftRect => new(1, 1, LeftWidth, Height - 2);
-    private Rectangle RightRect => new(Width - 1 - RightWidth, 1, RightWidth, Height - 2);
+    private Rectangle LeftRect => Rtl.Mirror(new Rectangle(1, 1, LeftWidth, Height - 2), Width, Rtl.On(this));
+    private Rectangle RightRect => Rtl.Mirror(new Rectangle(Width - 1 - RightWidth, 1, RightWidth, Height - 2), Width, Rtl.On(this));
 
     protected override void OnThemeApplied()
     {
@@ -314,8 +356,17 @@ public class EnterpriseButtonTextBoxControl : EnterpriseControlBase
     {
         var left = LeftWidth + S(10);
         var right = RightWidth + S(10);
+        if (Rtl.On(this)) (left, right) = (right, left);
         var h = _inner.PreferredHeight;
         _inner.SetBounds(left, Math.Max(0, (Height - h) / 2), Math.Max(10, Width - left - right), h);
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        _inner.RightToLeft = RightToLeft;
+        LayoutInner();
+        Invalidate();
     }
 
     private int ButtonAt(Point p) => LeftWidth > 0 && LeftRect.Contains(p) ? 1 : RightWidth > 0 && RightRect.Contains(p) ? 2 : 0;
@@ -355,7 +406,12 @@ public class EnterpriseButtonTextBoxControl : EnterpriseControlBase
         _downButton = 0;
         Invalidate();
         if (released == 0 || released != pressed) return;
-        if (released == 1)
+        ActivateButton(released);
+    }
+
+    private void ActivateButton(int button)
+    {
+        if (button == 1)
         {
             LeftButtonClick?.Invoke(this, EventArgs.Empty);
             return;
@@ -369,6 +425,16 @@ public class EnterpriseButtonTextBoxControl : EnterpriseControlBase
 
         RightButtonClick?.Invoke(this, EventArgs.Empty);
     }
+
+    private IReadOnlyList<AccessiblePart> AccessibleParts()
+    {
+        var parts = new List<AccessiblePart>(2);
+        if (LeftWidth > 0) parts.Add(new AccessiblePart { Name = _leftText, Bounds = LeftRect, Invoke = () => ActivateButton(1) });
+        if (RightWidth > 0) parts.Add(new AccessiblePart { Name = _rightText, Bounds = RightRect, Invoke = () => ActivateButton(2) });
+        return parts;
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new PartsAccessibleObject(this, AccessibleParts, () => new Control[] { _inner }, () => _inner.Text);
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -406,6 +472,9 @@ public class EnterpriseRepeatButtonControl : EnterpriseControlBase
 {
     private readonly System.Windows.Forms.Timer _repeatTimer;
     private bool _pressed;
+    private int _interval = 90;
+    private int _delay;
+    private bool _showRepeatCount = true;
 
     public EnterpriseRepeatButtonControl()
     {
@@ -413,24 +482,69 @@ public class EnterpriseRepeatButtonControl : EnterpriseControlBase
         Cursor = Cursors.Hand;
         Text = "⏩ Hold to Repeat (0)";
         AccessibleRole = AccessibleRole.PushButton;
-        _repeatTimer = new System.Windows.Forms.Timer { Interval = 90 };
-        _repeatTimer.Tick += (_, _) => FireTick();
+        _repeatTimer = new System.Windows.Forms.Timer { Interval = _interval };
+        _repeatTimer.Tick += (_, _) => OnRepeatTimer();
     }
 
     public int RepeatCount { get; private set; }
 
+    /// <summary>Milliseconds between two repeats while the button is held; at least 10.</summary>
+    [Category("Behavior"), Description("Milliseconds between two repeats while the button is held.")]
+    [DefaultValue(90)]
+    public int Interval
+    {
+        get => _interval;
+        set
+        {
+            _interval = Math.Max(10, value);
+            if (_repeatTimer.Enabled && _delay <= 0) _repeatTimer.Interval = _interval;
+        }
+    }
+
+    /// <summary>Milliseconds from the first fire on press to the first repeat; 0 starts repeating after one <see cref="Interval"/>.</summary>
+    [Category("Behavior"), Description("Milliseconds from the first fire to the first repeat; 0 repeats after one interval.")]
+    [DefaultValue(0)]
+    public int Delay
+    {
+        get => _delay;
+        set => _delay = Math.Max(0, value);
+    }
+
+    /// <summary>Shows the number of repeats in <see cref="Control.Text"/> as "Hold to Repeat (n)"; turn off to keep your own caption.</summary>
+    [Category("Behavior"), Description("Rewrites the text with the number of repeats.")]
+    [DefaultValue(true)]
+    public bool ShowRepeatCount
+    {
+        get => _showRepeatCount;
+        set => _showRepeatCount = value;
+    }
+
+    /// <summary>The same as <see cref="Interval"/>.</summary>
+    [Browsable(false), EditorBrowsable(EditorBrowsableState.Advanced), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int RepeatInterval
     {
-        get => _repeatTimer.Interval;
-        set => _repeatTimer.Interval = Math.Max(10, value);
+        get => Interval;
+        set => Interval = value;
     }
 
     public event Action<int>? RepeatedClick;
 
+    private void StartRepeating()
+    {
+        _repeatTimer.Interval = _delay > 0 ? _delay : _interval;
+        _repeatTimer.Start();
+    }
+
+    private void OnRepeatTimer()
+    {
+        _repeatTimer.Interval = _interval;
+        FireTick();
+    }
+
     private void FireTick()
     {
         RepeatCount++;
-        Text = $"⏩ Hold to Repeat ({RepeatCount})";
+        if (_showRepeatCount) Text = $"⏩ Hold to Repeat ({RepeatCount})";
         RepeatedClick?.Invoke(RepeatCount);
     }
 
@@ -442,6 +556,35 @@ public class EnterpriseRepeatButtonControl : EnterpriseControlBase
         Invalidate();
     }
 
+    protected override AccessibleObject CreateAccessibilityInstance() =>
+        new ActionAccessibleObject(this, FireTick, () => "Press", () => RepeatCount.ToString(System.Globalization.CultureInfo.CurrentCulture));
+
+    protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Enter or Keys.Space || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode is not (Keys.Enter or Keys.Space) || !Enabled) return;
+        e.Handled = true;
+        if (_pressed) return;
+        _pressed = true;
+        FireTick();
+        StartRepeating();
+        Invalidate();
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (e.KeyCode is Keys.Enter or Keys.Space) Release();
+    }
+
+    protected override void OnLostFocus(EventArgs e)
+    {
+        base.OnLostFocus(e);
+        Release();
+    }
+
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
@@ -449,7 +592,7 @@ public class EnterpriseRepeatButtonControl : EnterpriseControlBase
         Focus();
         _pressed = true;
         FireTick();
-        _repeatTimer.Start();
+        StartRepeating();
         Invalidate();
     }
 
@@ -510,11 +653,20 @@ public class EnterpriseToggleSwitchControl : EnterpriseControlBase
             if (_isOn == value) return;
             _isOn = value;
             Invalidate();
+            if (IsHandleCreated)
+            {
+                AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
+                AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+            }
+
             Toggled?.Invoke(_isOn);
         }
     }
 
     public event Action<bool>? Toggled;
+
+    protected override AccessibleObject CreateAccessibilityInstance() =>
+        new ActionAccessibleObject(this, () => IsOn = !_isOn, () => "Toggle", () => _isOn ? OnText : OffText, () => _isOn ? AccessibleStates.Checked : AccessibleStates.None);
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
@@ -551,13 +703,20 @@ public class EnterpriseToggleSwitchControl : EnterpriseControlBase
         }
 
         var thumb = track.Height - S(8);
-        var thumbX = _isOn ? track.Right - thumb - S(4) : track.X + S(4);
+        var rtl = Rtl.On(this);
+        var thumbX = _isOn != rtl ? track.Right - thumb - S(4) : track.X + S(4);
         using (var brush = new SolidBrush(_isOn ? Colors.PrimaryText : Colors.Surface)) g.FillEllipse(brush, thumbX, track.Y + S(4), thumb, thumb);
 
-        var labelRect = _isOn
+        var labelRect = _isOn != rtl
             ? new Rectangle(track.X + S(8), track.Y, Math.Max(0, track.Width - thumb - S(20)), track.Height)
             : new Rectangle(track.X + thumb + S(12), track.Y, Math.Max(0, track.Width - thumb - S(20)), track.Height);
-        Chrome.DrawText(g, _isOn ? OnText : OffText, BoldFont, labelRect, Colors.PrimaryText, ContentAlignment.MiddleCenter);
+        Chrome.DrawText(g, _isOn ? OnText : OffText, BoldFont, labelRect, Colors.PrimaryText, ContentAlignment.MiddleCenter, rightToLeft: RightToLeft);
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
     }
 }
 
@@ -572,7 +731,7 @@ public class EnterpriseFontDropDownControl : ComboBox, IThemeableControl
         DropDownStyle = ComboBoxStyle.DropDownList;
         DrawMode = DrawMode.OwnerDrawFixed;
         FlatStyle = FlatStyle.Flat;
-        ItemHeight = 24;
+        ItemHeight = (int)Math.Round(24 * DeviceDpi / 96f);
         Width = 240;
         foreach (var font in new[] { "Segoe UI", "Consolas", "Arial", "Calibri", "Cambria", "Georgia", "Tahoma", "Trebuchet MS", "Verdana", "Courier New" }) Items.Add(font);
         SelectedIndex = 0;
@@ -597,9 +756,16 @@ public class EnterpriseFontDropDownControl : ComboBox, IThemeableControl
         Invalidate();
     }
 
+    protected override void OnDpiChangedAfterParent(EventArgs e)
+    {
+        base.OnDpiChangedAfterParent(e);
+        ItemHeight = (int)Math.Round(24 * DeviceDpi / 96f);
+    }
+
     protected override void OnDrawItem(DrawItemEventArgs e)
     {
         var g = e.Graphics;
+        var scale = DeviceDpi / 96f;
         var selected = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
         var back = selected ? _colors.SelectionBack : _colors.Surface;
         using (var brush = new SolidBrush(back)) g.FillRectangle(brush, e.Bounds);
@@ -618,7 +784,12 @@ public class EnterpriseFontDropDownControl : ComboBox, IThemeableControl
 
         using (preview)
         {
-            TextRenderer.DrawText(g, $"{name} (AaBbCc)", preview, new Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height), selected ? _colors.SelectionText : _colors.Text, Chrome.TextFlags());
+            var inset = (int)Math.Round(6 * scale);
+            var rtl = RightToLeft == RightToLeft.Yes;
+            var area = rtl
+                ? new Rectangle(e.Bounds.X + 2, e.Bounds.Y, Math.Max(0, e.Bounds.Width - inset - 2), e.Bounds.Height)
+                : new Rectangle(e.Bounds.X + inset, e.Bounds.Y, Math.Max(0, e.Bounds.Width - inset - 2), e.Bounds.Height);
+            Chrome.DrawText(g, $"{name} (AaBbCc)", preview, area, selected ? _colors.SelectionText : _colors.Text, rightToLeft: RightToLeft);
         }
     }
 
@@ -643,9 +814,23 @@ public class EnterpriseCollapsiblePanelControl : Panel, IThemeableControl
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
             Cursor = Cursors.Hand;
             TabStop = true;
+            AccessibleRole = AccessibleRole.PushButton;
         }
 
+        public void NotifyState()
+        {
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
+        }
+
+        protected override AccessibleObject CreateAccessibilityInstance() => new ActionAccessibleObject(
+            this,
+            () => _owner.IsExpanded = !_owner.IsExpanded,
+            () => _owner.IsExpanded ? "Collapse" : "Expand",
+            null,
+            () => AccessibleStates.Focusable | (_owner.IsExpanded ? AccessibleStates.Expanded : AccessibleStates.Collapsed));
+
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hot = true; Invalidate(); }
+        protected override void OnRightToLeftChanged(EventArgs e) { base.OnRightToLeftChanged(e); Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hot = false; Invalidate(); }
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
@@ -680,9 +865,12 @@ public class EnterpriseCollapsiblePanelControl : Panel, IThemeableControl
             }
 
             var scale = DeviceDpi / 96f;
-            Chrome.DrawChevron(g, new Rectangle((int)(6 * scale), 0, (int)(22 * scale), Height), _owner.IsExpanded ? ChevronDirection.Down : ChevronDirection.Right, colors.Muted);
+            var rtl = Rtl.On(this);
+            var chevronArea = Rtl.Mirror(new Rectangle((int)(6 * scale), 0, (int)(22 * scale), Height), Width, rtl);
+            Chrome.DrawChevron(g, chevronArea, _owner.IsExpanded ? ChevronDirection.Down : rtl ? ChevronDirection.Left : ChevronDirection.Right, colors.Muted);
             using var bold = new Font(Font, FontStyle.Bold);
-            Chrome.DrawText(g, Text, bold, new Rectangle((int)(32 * scale), 0, Math.Max(0, Width - (int)(40 * scale)), Height), colors.Text);
+            var titleArea = Rtl.Mirror(new Rectangle((int)(32 * scale), 0, Math.Max(0, Width - (int)(40 * scale)), Height), Width, rtl);
+            Chrome.DrawText(g, Text, bold, titleArea, colors.Text, rightToLeft: RightToLeft);
             if (Focused)
             {
                 using var focus = new Pen(colors.FocusRing) { DashStyle = DashStyle.Dot };
@@ -744,8 +932,31 @@ public class EnterpriseCollapsiblePanelControl : Panel, IThemeableControl
             }
 
             _header.Invalidate();
+            _header.NotifyState();
             ExpandedChanged?.Invoke(_isExpanded);
         }
+    }
+
+    protected override void OnFontChanged(EventArgs e)
+    {
+        base.OnFontChanged(e);
+        FitHeaderHeight();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        FitHeaderHeight();
+    }
+
+    // Grows the header with the font (and DPI) without ever shrinking an already scaled height.
+    private void FitHeaderHeight()
+    {
+        if (_header is null) return;
+        var wanted = _header.Font.Height + (int)Math.Round(14 * DeviceDpi / 96f);
+        if (wanted <= _header.Height) return;
+        _header.Height = wanted;
+        if (!_isExpanded) Height = _header.Height + Padding.Vertical;
     }
 
     public void OnThemeChanged(ITheme newTheme)

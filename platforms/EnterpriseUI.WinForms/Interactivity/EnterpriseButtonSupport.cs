@@ -1,6 +1,118 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using EnterpriseUI.Editors.Interactivity;
 
 namespace EnterpriseUI.WinForms;
+
+/// <summary>One UI timer per thread that steps every running <see cref="ButtonAnimator"/>; it stops while nothing animates.</summary>
+internal static class ButtonAnimationClock
+{
+    [ThreadStatic] private static System.Windows.Forms.Timer? t_timer;
+    [ThreadStatic] private static List<ButtonAnimator>? t_active;
+
+    public static void Add(ButtonAnimator animator)
+    {
+        var active = t_active ??= new List<ButtonAnimator>();
+        active.Add(animator);
+        if (t_timer is null)
+        {
+            t_timer = new System.Windows.Forms.Timer { Interval = 15 };
+            t_timer.Tick += (_, _) => Step();
+        }
+
+        if (!t_timer.Enabled) t_timer.Start();
+    }
+
+    public static void Remove(ButtonAnimator animator)
+    {
+        t_active?.Remove(animator);
+        if (t_active is { Count: 0 }) t_timer?.Stop();
+    }
+
+    private static void Step()
+    {
+        if (t_active is null || t_active.Count == 0)
+        {
+            t_timer?.Stop();
+            return;
+        }
+
+        var now = Stopwatch.GetTimestamp();
+        foreach (var animator in t_active.ToArray()) animator.Step(now);
+        t_active.RemoveAll(a => !a.IsRunning);
+        if (t_active.Count == 0) t_timer?.Stop();
+    }
+}
+
+/// <summary>Drives a 0..1 value toward a target like <c>ValueAnimator</c> but on the shared <see cref="ButtonAnimationClock"/>, so hundreds of buttons need one timer instead of hundreds.</summary>
+internal sealed class ButtonAnimator : IDisposable
+{
+    private double _from, _to;
+    private int _duration;
+    private long _start;
+    private bool _running;
+    private bool _disposed;
+
+    public double Value { get; private set; }
+    public bool IsRunning => _running;
+    public event EventHandler? Updated;
+
+    public void AnimateTo(double target, int milliseconds = 160)
+    {
+        if (_disposed) return;
+        if (!SystemInformation.UIEffectsEnabled || milliseconds <= 0)
+        {
+            Jump(target);
+            return;
+        }
+
+        if (Math.Abs(target - Value) < 1e-6 && !_running) return;
+        _from = Value;
+        _to = target;
+        _duration = milliseconds;
+        _start = Stopwatch.GetTimestamp();
+        if (_running) return;
+        _running = true;
+        ButtonAnimationClock.Add(this);
+    }
+
+    public void Jump(double value)
+    {
+        if (_disposed) return;
+        Stop();
+        Value = value;
+        Updated?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void Step(long now)
+    {
+        if (!_running) return;
+        var elapsedMs = (now - _start) * 1000.0 / Stopwatch.Frequency;
+        var t = Math.Clamp(elapsedMs / Math.Max(1, _duration), 0, 1);
+        Value = _from + (_to - _from) * Easing.Apply(EasingKind.EaseOut, t);
+        if (t >= 1)
+        {
+            Value = _to;
+            Stop();
+        }
+
+        Updated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Stop()
+    {
+        if (!_running) return;
+        _running = false;
+        ButtonAnimationClock.Remove(this);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        Stop();
+        _disposed = true;
+    }
+}
 
 /// <summary>Which parts of the content a button shows.</summary>
 public enum ButtonDisplayStyle
@@ -213,7 +325,7 @@ internal static class ButtonLayoutEngine
 }
 
 /// <summary>Accessible object of the button family: name from the text without its access key, the access key as keyboard shortcut, badge as value, and a working default action.</summary>
-internal sealed class ButtonAccessibleObject : Control.ControlAccessibleObject
+internal class ButtonAccessibleObject : Control.ControlAccessibleObject
 {
     private readonly EnterpriseButtonBase _button;
 
@@ -234,6 +346,8 @@ internal sealed class ButtonAccessibleObject : Control.ControlAccessibleObject
     public override string? DefaultAction => _button.AccessibleDefaultAction;
 
     public override string? KeyboardShortcut => _button.AccessibleShortcut;
+
+    public override string? Description => _button.AccessibleDescription ?? _button.AccessibleTipDescription;
 
     public override AccessibleStates State => base.State | _button.AccessibleStateFlags();
 

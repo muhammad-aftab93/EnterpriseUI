@@ -27,6 +27,8 @@ public class EnterpriseSplashScreen : LayeredPopupForm
     private bool _closing;
     private bool _closed;
     private bool _drawn;
+    private bool _allowDismiss = true;
+    private IDisposable? _dismissFilter;
 
     public EnterpriseSplashScreen()
     {
@@ -77,7 +79,7 @@ public class EnterpriseSplashScreen : LayeredPopupForm
         get => _logo;
         set
         {
-            _logo = value;
+            lock (_gate) _logo = value;
             RedrawSafe();
         }
     }
@@ -89,7 +91,7 @@ public class EnterpriseSplashScreen : LayeredPopupForm
         get => _progress;
         set
         {
-            _progress = Math.Clamp(value, 0, 100);
+            lock (_gate) _progress = Math.Clamp(value, 0, 100);
             RedrawSafe();
         }
     }
@@ -100,24 +102,32 @@ public class EnterpriseSplashScreen : LayeredPopupForm
         get => _showProgress;
         set
         {
-            _showProgress = value;
+            lock (_gate) _showProgress = value;
             RedrawSafe();
         }
     }
 
-    /// <summary>Milliseconds the splash stays up at least, even when closed earlier.</summary>
+    /// <summary>Milliseconds the splash stays up at least, even when closed earlier; a click or Escape still dismisses it.</summary>
     [DefaultValue(0)]
     public int MinimumDuration
     {
         get => _minimumDuration;
-        set => _minimumDuration = Math.Max(0, value);
+        set { lock (_gate) _minimumDuration = Math.Max(0, value); }
     }
 
     [DefaultValue(true)]
     public bool FadeOut
     {
         get => _fadeOut;
-        set => _fadeOut = value;
+        set { lock (_gate) _fadeOut = value; }
+    }
+
+    /// <summary>Lets a click on the splash or the Escape key close it at once, ignoring <see cref="MinimumDuration"/>.</summary>
+    [DefaultValue(true)]
+    public bool AllowUserDismiss
+    {
+        get => _allowDismiss;
+        set { lock (_gate) _allowDismiss = value; }
     }
 
     /// <summary>Size in logical pixels.</summary>
@@ -126,7 +136,7 @@ public class EnterpriseSplashScreen : LayeredPopupForm
         get => _size;
         set
         {
-            _size = new Size(Math.Clamp(value.Width, 260, 1200), Math.Clamp(value.Height, 160, 800));
+            lock (_gate) _size = new Size(Math.Clamp(value.Width, 260, 1200), Math.Clamp(value.Height, 160, 800));
             RedrawSafe();
         }
     }
@@ -138,8 +148,24 @@ public class EnterpriseSplashScreen : LayeredPopupForm
     public void ShowSplash()
     {
         _shownAt = DateTime.UtcNow;
+        _dismissFilter ??= PopupDismissFilter.Attach(() => Bounds, Dismiss, null);
         Redraw();
         Show();
+    }
+
+    /// <summary>Closes the splash at once with its fade, ignoring <see cref="MinimumDuration"/>; used for Escape and clicks.</summary>
+    private void Dismiss()
+    {
+        if (!_allowDismiss || _closed || IsDisposed) return;
+        _closing = true;
+        _closeTimer.Stop();
+        BeginFade();
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        Dismiss();
     }
 
     /// <summary>Updates progress and status text; can be called from any thread.</summary>
@@ -156,7 +182,7 @@ public class EnterpriseSplashScreen : LayeredPopupForm
 
     private void Set(ref string field, string value)
     {
-        field = value;
+        lock (_gate) field = value;
         RedrawSafe();
     }
 
@@ -180,25 +206,34 @@ public class EnterpriseSplashScreen : LayeredPopupForm
         if (_closed || IsDisposed) return;
         _drawn = true;
         var scale = DpiFactor;
+        Size logical;
+        lock (_gate) logical = _size;
         var shadow = (int)(16 * scale);
-        var body = new Size((int)(_size.Width * scale), (int)(_size.Height * scale));
+        var body = new Size((int)(logical.Width * scale), (int)(logical.Height * scale));
         var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
         var size = new Size(body.Width + shadow * 2, body.Height + shadow * 2);
         var location = new Point(area.X + (area.Width - body.Width) / 2 - shadow, area.Y + (area.Height - body.Height) / 2 - shadow);
-        Render(size, location, g => Draw(g, body, shadow, scale), (byte)Math.Clamp(255 * _fade.Value, 0, 255));
+        Render(size, location, g => Draw(g, body, shadow, scale, Rtl.On(this)), (byte)Math.Clamp(255 * _fade.Value, 0, 255));
     }
 
-    private void Draw(Graphics g, Size bodySize, int shadow, double scale)
+    // Layered bitmaps are not system-mirrored, so with RightToLeft Yes the splash mirrors its own layout.
+    private void Draw(Graphics g, Size bodySize, int shadow, double scale, bool rtl)
     {
         int S(double v) => (int)Math.Round(v * scale);
+        var direction = rtl ? RightToLeft.Yes : RightToLeft.No;
         var c = ControlColors.FromTheme(ThemeManager.Instance.CurrentTheme);
-        string title, subtitle, status;
+        string title, subtitle, status, footer;
+        Image? logoImage;
+        bool showProgress;
         int progress;
         lock (_gate)
         {
             title = _title;
             subtitle = _subtitle;
             status = _status;
+            footer = _footer;
+            logoImage = _logo;
+            showProgress = _showProgress;
             progress = _progress;
         }
 
@@ -214,14 +249,14 @@ public class EnterpriseSplashScreen : LayeredPopupForm
                 fg.SmoothingMode = SmoothingMode.AntiAlias;
                 fg.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 fg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-                using (var band = new LinearGradientBrush(new Rectangle(0, 0, face.Width, S(6) + 1), c.Primary, Chrome.Blend(c.Primary, c.Surface, 0.55), LinearGradientMode.Horizontal))
+                using (var band = new LinearGradientBrush(new Rectangle(0, 0, face.Width, S(6) + 1), rtl ? Chrome.Blend(c.Primary, c.Surface, 0.55) : c.Primary, rtl ? c.Primary : Chrome.Blend(c.Primary, c.Surface, 0.55), LinearGradientMode.Horizontal))
                     fg.FillRectangle(band, 0, 0, face.Width, S(6));
                 var x = S(36);
                 var y = S(48);
-                if (_logo != null)
+                if (logoImage != null)
                 {
                     var logo = S(72);
-                    fg.DrawImage(_logo, new Rectangle(x, y, logo, logo));
+                    fg.DrawImage(logoImage, Rtl.Mirror(new Rectangle(x, y, logo, logo), face.Width, rtl));
                     x += logo + S(20);
                 }
 
@@ -229,21 +264,21 @@ public class EnterpriseSplashScreen : LayeredPopupForm
                 using var subFont = new Font("Segoe UI", (float)(11 * scale));
                 using var smallFont = new Font("Segoe UI", (float)(9 * scale));
                 var textWidth = face.Width - x - S(36);
-                Chrome.DrawText(fg, title, titleFont, new Rectangle(x, y, textWidth, titleFont.Height + S(4)), c.Text);
-                if (subtitle.Length > 0) Chrome.DrawText(fg, subtitle, subFont, new Rectangle(x, y + titleFont.Height + S(6), textWidth, subFont.Height + S(4)), c.Muted);
+                Chrome.DrawText(fg, title, titleFont, Rtl.Mirror(new Rectangle(x, y, textWidth, titleFont.Height + S(4)), face.Width, rtl), c.Text, rightToLeft: direction);
+                if (subtitle.Length > 0) Chrome.DrawText(fg, subtitle, subFont, Rtl.Mirror(new Rectangle(x, y + titleFont.Height + S(6), textWidth, subFont.Height + S(4)), face.Width, rtl), c.Muted, rightToLeft: direction);
 
                 var bottom = face.Height - S(28);
-                if (_footer.Length > 0) Chrome.DrawText(fg, _footer, smallFont, new Rectangle(S(36), bottom, face.Width - S(72), smallFont.Height), c.Muted, ContentAlignment.MiddleRight);
+                if (footer.Length > 0) Chrome.DrawText(fg, footer, smallFont, new Rectangle(S(36), bottom, face.Width - S(72), smallFont.Height), c.Muted, ContentAlignment.MiddleRight, rightToLeft: direction);
                 var barY = bottom - S(24);
-                if (_showProgress)
+                if (showProgress)
                 {
                     var track = new Rectangle(S(36), barY, face.Width - S(72), S(6));
                     Chrome.FillRounded(fg, track, Chrome.Blend(c.Surface, c.Border, 0.7), S(3));
                     var filled = (int)(track.Width * progress / 100.0);
-                    if (filled > 0) Chrome.FillRounded(fg, new Rectangle(track.X, track.Y, Math.Max(S(6), filled), track.Height), c.Primary, S(3));
+                    if (filled > 0) Chrome.FillRounded(fg, Rtl.Mirror(new Rectangle(track.X, track.Y, Math.Max(S(6), filled), track.Height), face.Width, rtl), c.Primary, S(3));
                 }
 
-                Chrome.DrawText(fg, status, smallFont, new Rectangle(S(36), barY - smallFont.Height - S(8), face.Width - S(72), smallFont.Height + S(2)), c.Muted);
+                Chrome.DrawText(fg, status, smallFont, new Rectangle(S(36), barY - smallFont.Height - S(8), face.Width - S(72), smallFont.Height + S(2)), c.Muted, rightToLeft: direction);
             }
 
             var state = g.Save();
@@ -292,6 +327,8 @@ public class EnterpriseSplashScreen : LayeredPopupForm
     {
         if (_closed) return;
         _closed = true;
+        _dismissFilter?.Dispose();
+        _dismissFilter = null;
         Close();
     }
 
@@ -299,6 +336,7 @@ public class EnterpriseSplashScreen : LayeredPopupForm
     {
         if (disposing)
         {
+            _dismissFilter?.Dispose();
             _closeTimer.Dispose();
             _fade.Dispose();
         }

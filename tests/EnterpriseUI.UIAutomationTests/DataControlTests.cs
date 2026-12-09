@@ -34,7 +34,11 @@ internal static class Ui
         Invoke(control, "OnMouseDoubleClick", new MouseEventArgs(MouseButtons.Left, 2, x, y, 0));
     }
 
-    public static void Key(Control control, Keys keys) => Invoke(control, "OnKeyDown", new KeyEventArgs(keys));
+    public static void Key(Control control, Keys keys)
+    {
+        Invoke(control, "OnKeyDown", new KeyEventArgs(keys));
+        if (keys == Keys.Space && control is EnterpriseButtonBase) Invoke(control, "OnKeyUp", new KeyEventArgs(keys));
+    }
 
     public static void Type(Control control, char ch) => Invoke(control, "OnKeyPress", new KeyPressEventArgs(ch));
 
