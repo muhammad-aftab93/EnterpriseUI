@@ -61,5 +61,37 @@ public static class DesignTokens
     // Animation
     public const string TransitionDuration = "transition-duration";
     public const string TransitionTiming = "transition-timing";
+
+    // Shape and rendering style (see ThemeStyle). All optional; a theme without them paints as before.
+    /// <summary>rectangle | rounded | pill</summary>
+    public const string ButtonShape = "button-shape";
+    /// <summary>flat | gradient | glossy</summary>
+    public const string ButtonFill = "button-fill";
+    /// <summary>Border width of buttons in px.</summary>
+    public const string ButtonBorderWidth = "button-border-width";
+    /// <summary>none | raised</summary>
+    public const string ButtonElevation = "button-elevation";
+    /// <summary>normal | upper</summary>
+    public const string ButtonTextCase = "button-text-case";
+    /// <summary>box | underline | filled</summary>
+    public const string InputStyle = "input-style";
+    /// <summary>rectangle | rounded; shape of check boxes</summary>
+    public const string CheckShape = "check-shape";
+    /// <summary>flat | gradient | glossy; fill of grid, list and tab headers</summary>
+    public const string HeaderFill = "header-fill";
+    /// <summary>none | line; separators between header cells</summary>
+    public const string HeaderSeparator = "header-separator";
+    /// <summary>both | horizontal | vertical | none</summary>
+    public const string GridLines = "grid-lines";
+    /// <summary>rectangle | rounded | bar</summary>
+    public const string SelectionShape = "selection-shape";
+    /// <summary>rectangle | rounded | underline | pill</summary>
+    public const string TabShape = "tab-shape";
+    /// <summary>square | rounded | thin</summary>
+    public const string ScrollbarShape = "scrollbar-shape";
+    /// <summary>square | rounded | pill</summary>
+    public const string ProgressShape = "progress-shape";
+    /// <summary>0..1; how far a gradient or gloss moves away from the base color.</summary>
+    public const string GradientStrength = "gradient-strength";
 }
 

@@ -498,9 +498,10 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
             : new Rectangle(cross - thickness / 2, (int)Math.Min(a.Y, b.Y), thickness, (int)Math.Abs(b.Y - a.Y));
 
         var groove = Horizontal ? new Rectangle(LineStart, cross - thickness / 2, LineLength, thickness) : new Rectangle(cross - thickness / 2, LineStart, thickness, LineLength);
-        Chrome.FillRounded(g, groove, Chrome.Blend(c.Border, c.Muted, c.HighContrast ? 0 : 0.35), thickness / 2);
+        var grooveRadius = c.HighContrast || Chrome.Style.Progress == EnterpriseUI.Theming.ProgressShape.Square ? 0 : thickness / 2;
+        Chrome.FillRounded(g, groove, Chrome.Blend(c.Border, c.Muted, c.HighContrast ? 0 : 0.35), grooveRadius);
         var selected = Segment(start, end);
-        if (selected.Width > 0 && selected.Height > 0) Chrome.FillRounded(g, selected, Enabled ? c.Primary : c.Disabled, thickness / 2);
+        if (selected.Width > 0 && selected.Height > 0) Chrome.FillRounded(g, selected, Enabled ? c.Primary : c.Disabled, grooveRadius);
 
         PaintTicks(g, c, cross);
 
@@ -549,8 +550,19 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
         var grow = 1 + 0.15 * _thumbHover[index].Value;
         var size = (float)(ThumbSize * grow);
         var rect = new RectangleF(center.X - size / 2, center.Y - size / 2, size, size);
-        using (var shadow = new SolidBrush(Color.FromArgb(c.HighContrast ? 0 : 38, 0, 0, 0))) g.FillEllipse(shadow, rect.X, rect.Y + 1.5f, rect.Width, rect.Height);
         var dragging = _dragThumb == index;
+        var thumbRadius = c.HighContrast ? 0 : S(Chrome.ButtonRadius);
+        if (thumbRadius < size / 2f)
+        {
+            var box = Rectangle.Round(rect);
+            Chrome.FillRounded(g, new Rectangle(box.X, box.Y + 1, box.Width, box.Height), Color.FromArgb(c.HighContrast ? 0 : 38, 0, 0, 0), thumbRadius);
+            Chrome.FillRounded(g, box, !Enabled ? Chrome.Blend(c.Surface, c.Border, 0.4) : dragging ? c.Primary : c.Surface, thumbRadius);
+            Chrome.DrawRoundedBorder(g, box, Enabled ? c.Primary : c.Disabled, thumbRadius, S(2));
+            if (Focused && Enabled && (_mode == TrackSelectionMode.Single || _activeThumb == index)) Chrome.DrawRoundedBorder(g, Rectangle.Inflate(box, 3, 3), c.FocusRing, thumbRadius + 3, 2f);
+            return;
+        }
+
+        using (var shadow = new SolidBrush(Color.FromArgb(c.HighContrast ? 0 : 38, 0, 0, 0))) g.FillEllipse(shadow, rect.X, rect.Y + 1.5f, rect.Width, rect.Height);
         using (var brush = new SolidBrush(!Enabled ? Chrome.Blend(c.Surface, c.Border, 0.4) : dragging ? c.Primary : c.Surface)) g.FillEllipse(brush, rect);
         using (var pen = new Pen(Enabled ? c.Primary : c.Disabled, S(2))) g.DrawEllipse(pen, rect.X + 1, rect.Y + 1, rect.Width - 2, rect.Height - 2);
         if (Focused && Enabled && (_mode == TrackSelectionMode.Single || _activeThumb == index))

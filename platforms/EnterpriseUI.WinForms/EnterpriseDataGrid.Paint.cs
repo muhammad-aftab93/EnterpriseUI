@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 using EnterpriseUI.Grids;
+using EnterpriseUI.Theming;
 
 namespace EnterpriseUI.WinForms;
 
@@ -62,7 +63,7 @@ public partial class EnterpriseDataGrid<TItem>
         foreach (var chip in GetGroupChips(f))
         {
             using var chipBrush = new SolidBrush(p.Primary);
-            using var path = RoundedRect(Mx(chip.Bounds), S(4));
+            using var path = RoundedRect(Mx(chip.Bounds), S(Chrome.ButtonRadius));
             g.FillPath(chipBrush, path);
             TextRenderer.DrawText(g, chip.Member, HeaderFont, Mx(new Rectangle(chip.Bounds.X + S(10), chip.Bounds.Y, chip.Bounds.Width - S(30), chip.Bounds.Height)), p.PrimaryText, StartText);
 
@@ -76,17 +77,7 @@ public partial class EnterpriseDataGrid<TItem>
         }
     }
 
-    private static GraphicsPath RoundedRect(Rectangle rect, int radius)
-    {
-        var path = new GraphicsPath();
-        var d = Math.Max(1, radius * 2);
-        path.AddArc(rect.X, rect.Y, d, d, 180, 90);
-        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
-        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
-        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
-    }
+    private static GraphicsPath RoundedRect(Rectangle rect, int radius) => Chrome.RoundedRect(rect, radius);
 
     private void DrawBands(Graphics g, Frame f, Colors p)
     {
@@ -114,9 +105,14 @@ public partial class EnterpriseDataGrid<TItem>
 
     private void DrawHeader(Graphics g, Frame f, Colors p)
     {
-        using var bg = new SolidBrush(p.Header);
+        var style = Chrome.Style;
         using var line = new Pen(p.Border);
-        g.FillRectangle(bg, 0, f.HeaderTop, Width, f.HeaderH);
+        if (style.HeaderFill != SurfaceFill.Flat && !p.HighContrast) Chrome.FillSurface(g, new Rectangle(0, f.HeaderTop, Width, f.HeaderH), p.Header, 0, style.HeaderFill);
+        else
+        {
+            using var bg = new SolidBrush(p.Header);
+            g.FillRectangle(bg, 0, f.HeaderTop, Width, f.HeaderH);
+        }
         g.DrawLine(line, 0, f.HeaderTop + f.HeaderH - 1, Width, f.HeaderTop + f.HeaderH - 1);
 
         if (f.Gutter > 0) g.DrawLine(line, MxLine(f.Gutter), f.HeaderTop, MxLine(f.Gutter), f.HeaderTop + f.HeaderH);
@@ -149,10 +145,10 @@ public partial class EnterpriseDataGrid<TItem>
         var text = selected ? p.SelectionText : p.Text;
 
         var back = selected ? p.SelectionBack : index == _hoveredHeader && _drag == DragMode.None ? Blend(p.Header, p.Primary, 0.08) : p.Header;
-        using var bg = new SolidBrush(back);
+        var style = Chrome.Style;
         using var line = new Pen(p.Border);
-        g.FillRectangle(bg, Mx(rect));
-        g.DrawLine(line, MxLine(rect.Right - 1), rect.Y + S(6), MxLine(rect.Right - 1), rect.Bottom - S(6));
+        Chrome.FillSurface(g, Mx(rect), back, 0, p.HighContrast ? SurfaceFill.Flat : style.HeaderFill);
+        if (style.HeaderSeparators || p.HighContrast) g.DrawLine(line, MxLine(rect.Right - 1), rect.Y + S(6), MxLine(rect.Right - 1), rect.Bottom - S(6));
 
         var filterable = _engine.EnableFiltering && column.Filterable;
         var reserved = S(8);
@@ -313,13 +309,24 @@ public partial class EnterpriseDataGrid<TItem>
         }
 
         if (!string.IsNullOrWhiteSpace(style?.BackColorHex)) rowColor = GetRuleColor(style!.BackColorHex, rowColor);
+        var plainRowColor = rowColor;
         if (rowSelected) rowColor = p.SelectionBack;
         else if (slot.Index == _hoveredRow) rowColor = p.HighContrast ? p.Header : Blend(rowColor, p.HoverBack, 0.8);
 
         var textColor = Enabled ? (rowSelected ? p.SelectionText : GetRuleColor(style?.ForeColorHex, p.Text)) : p.Muted;
         var bold = style?.Bold == true;
 
-        using (var rowBrush = new SolidBrush(rowColor)) g.FillRectangle(rowBrush, Mx(slot.Bounds));
+        var themeStyle = Chrome.Style;
+        if (rowColor != plainRowColor && themeStyle.Selection == SelectionShape.Rounded && !p.HighContrast)
+        {
+            using (var plainBrush = new SolidBrush(plainRowColor)) g.FillRectangle(plainBrush, Mx(slot.Bounds));
+            Chrome.FillItem(g, Mx(slot.Bounds), rowColor, p.HighContrast);
+        }
+        else
+        {
+            using var rowBrush = new SolidBrush(rowColor);
+            g.FillRectangle(rowBrush, Mx(slot.Bounds));
+        }
 
         DrawRowGutter(g, f, p, slot, row, rowColor);
 
@@ -340,9 +347,9 @@ public partial class EnterpriseDataGrid<TItem>
         }
 
         var rowEdges = Mx(slot.Bounds);
-        g.DrawLine(grid, rowEdges.X, slot.Bounds.Bottom - 1, rowEdges.Right, slot.Bounds.Bottom - 1);
+        if (themeStyle.GridLines is GridLineStyle.Both or GridLineStyle.Horizontal || p.HighContrast) g.DrawLine(grid, rowEdges.X, slot.Bounds.Bottom - 1, rowEdges.Right, slot.Bounds.Bottom - 1);
 
-        if (rowSelected && !p.HighContrast)
+        if (rowSelected && !p.HighContrast && themeStyle.Selection == SelectionShape.Bar)
         {
             using var accent = new SolidBrush(p.Primary);
             g.FillRectangle(accent, Mx(new Rectangle(0, slot.Bounds.Y, Math.Max(2, S(3)), slot.Bounds.Height)));
@@ -406,13 +413,9 @@ public partial class EnterpriseDataGrid<TItem>
     private void DrawCheckBox(Graphics g, Colors p, Rectangle box, CheckState state, bool enabled)
     {
         var border = enabled ? p.Text : p.Muted;
-        using var pen = new Pen(border, 1.25f);
-        if (state != CheckState.Unchecked)
-        {
-            using var fill = new SolidBrush(enabled ? p.Primary : p.Muted);
-            g.FillRectangle(fill, box);
-        }
-        g.DrawRectangle(pen, box);
+        var radius = p.HighContrast ? 0 : S(Chrome.CheckRadius);
+        if (state != CheckState.Unchecked) Chrome.FillRounded(g, box, enabled ? p.Primary : p.Muted, radius);
+        Chrome.DrawRoundedBorder(g, new Rectangle(box.X, box.Y, box.Width + 1, box.Height + 1), state != CheckState.Unchecked && enabled ? p.Primary : border, radius, 1.25f);
 
         if (state == CheckState.Unchecked) return;
 
@@ -486,7 +489,7 @@ public partial class EnterpriseDataGrid<TItem>
             }
         }
 
-        g.DrawLine(grid, MxLine(logicalRect.Right - 1), rect.Y, MxLine(logicalRect.Right - 1), rect.Bottom);
+        if (Chrome.Style.GridLines is GridLineStyle.Both or GridLineStyle.Vertical || p.HighContrast) g.DrawLine(grid, MxLine(logicalRect.Right - 1), rect.Y, MxLine(logicalRect.Right - 1), rect.Bottom);
 
         var inner = Rectangle.Inflate(logicalRect, -S(8), 0);
         if (columnIndex == 0 || (f.Ordered.Count > 0 && ReferenceEquals(column, f.Ordered[0])))
@@ -559,13 +562,21 @@ public partial class EnterpriseDataGrid<TItem>
         }
 
         var track = new Rectangle(rect.X + S(6), rect.Y + S(5), Math.Max(0, rect.Width - S(12)), Math.Max(1, rect.Height - S(10)));
-        using var trackBrush = new SolidBrush(Blend(p.Surface, p.Border, 0.35));
-        g.FillRectangle(trackBrush, track);
+        var radius = p.HighContrast ? 0 : Chrome.Style.Progress switch { ProgressShape.Square => 0, ProgressShape.Rounded => S(3), _ => track.Height / 2 };
+        Chrome.FillRounded(g, track, Blend(p.Surface, p.Border, 0.35), radius);
         if (ratio > 0)
         {
-            using var fill = new SolidBrush(p.HighContrast ? p.Primary : Blend(p.Surface, p.Primary, 0.55));
             var fillWidth = (int)Math.Round(track.Width * ratio);
-            g.FillRectangle(fill, IsRtl ? track.Right - fillWidth : track.X, track.Y, fillWidth, track.Height);
+            var fillRect = new Rectangle(IsRtl ? track.Right - fillWidth : track.X, track.Y, fillWidth, track.Height);
+            if (fillRect.Width > 0)
+            {
+                var fillColor = p.HighContrast ? p.Primary : Blend(p.Surface, p.Primary, 0.55);
+                var clipState = g.Save();
+                using (var trackPath = Chrome.RoundedRect(track, radius)) g.SetClip(trackPath, CombineMode.Intersect);
+                if (Chrome.Style.ButtonFill != SurfaceFill.Flat && !p.HighContrast) Chrome.FillSurface(g, fillRect, fillColor, 0, Chrome.Style.ButtonFill);
+                else Chrome.FillRounded(g, fillRect, fillColor, 0);
+                g.Restore(clipState);
+            }
         }
 
         TextRenderer.DrawText(g, text, Font, track, p.Text, Reading(TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix));
@@ -574,10 +585,10 @@ public partial class EnterpriseDataGrid<TItem>
     private void DrawCommandButton(Graphics g, Colors p, Rectangle rect, string text)
     {
         var button = Rectangle.Inflate(rect, -S(6), -S(3));
-        using var back = new SolidBrush(p.Header);
-        using var border = new Pen(p.Border);
-        g.FillRectangle(back, button);
-        g.DrawRectangle(border, button);
+        var style = Chrome.Style;
+        var radius = p.HighContrast ? 0 : S(Chrome.ButtonRadius);
+        Chrome.FillSurface(g, button, p.Header, radius, p.HighContrast ? SurfaceFill.Flat : style.ButtonFill);
+        Chrome.DrawRoundedBorder(g, button, p.Border, radius, Math.Max(1f, style.ButtonBorderWidth));
         TextRenderer.DrawText(g, text, Font, button, p.Text, Reading(TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix));
     }
 

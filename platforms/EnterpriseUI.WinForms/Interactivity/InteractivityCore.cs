@@ -793,7 +793,7 @@ public sealed class EnterpriseMenuRenderer : ToolStripProfessionalRenderer
         var inDropDown = e.Item.Owner is ToolStripDropDown;
         var rect = inDropDown ? new Rectangle(3, 1, e.Item.Width - 6, e.Item.Height - 2) : new Rectangle(1, 2, e.Item.Width - 2, e.Item.Height - 4);
         Chrome.Prepare(e.Graphics);
-        Chrome.FillRounded(e.Graphics, rect, e.Item.Pressed && !inDropDown ? Chrome.Blend(_c.SelectionBack, _c.Primary, 0.25) : _c.SelectionBack, 3);
+        Chrome.FillRounded(e.Graphics, rect, e.Item.Pressed && !inDropDown ? Chrome.Blend(_c.SelectionBack, _c.Primary, 0.25) : _c.SelectionBack, _c.HighContrast ? 0 : Chrome.ItemRadius);
     }
 
     protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
@@ -803,7 +803,7 @@ public sealed class EnterpriseMenuRenderer : ToolStripProfessionalRenderer
         if (!active || !e.Item.Enabled) return;
         Chrome.Prepare(e.Graphics);
         var rect = new Rectangle(1, 1, e.Item.Width - 2, e.Item.Height - 2);
-        Chrome.FillRounded(e.Graphics, rect, e.Item.Pressed || button?.Checked == true ? _c.SelectionBack : _c.HoverBack, 3);
+        Chrome.FillRounded(e.Graphics, rect, e.Item.Pressed || button?.Checked == true ? _c.SelectionBack : _c.HoverBack, _c.HighContrast ? 0 : Chrome.ButtonRadius);
     }
 
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
@@ -811,7 +811,7 @@ public sealed class EnterpriseMenuRenderer : ToolStripProfessionalRenderer
         Chrome.Prepare(e.Graphics);
         var box = e.ImageRectangle;
         box.Inflate(2, 2);
-        Chrome.FillRounded(e.Graphics, box, Chrome.Blend(_c.Surface, _c.Primary, 0.18), 3);
+        Chrome.FillRounded(e.Graphics, box, Chrome.Blend(_c.Surface, _c.Primary, 0.18), _c.HighContrast ? 0 : Chrome.CheckRadius + 1);
         using var pen = new Pen(_c.Primary, 1.75f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         e.Graphics.DrawLines(pen, new[]
         {

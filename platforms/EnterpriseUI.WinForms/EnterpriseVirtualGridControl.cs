@@ -411,7 +411,7 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
         if (multi) PaintRangeOutline(g, range);
 
         g.SetClip(MirrorInView(new Rectangle(view.X + RowHeaderPx, view.Y, Math.Max(0, view.Width - RowHeaderPx), HeaderPx)));
-        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, view.X, view.Y, view.Width, HeaderPx);
+        Chrome.FillHeader(g, new Rectangle(view.X, view.Y, view.Width, HeaderPx), Colors.Header, Colors);
         using (var divider = new Pen(Chrome.Blend(Colors.Header, Colors.Border, 0.9)))
         {
             for (var c = firstColumn; c <= lastColumn; c++)
@@ -433,7 +433,7 @@ public class EnterpriseVirtualGridControl : EnterpriseScrollableControl
 
         var rowHeaderArea = new Rectangle(view.X, view.Y + HeaderPx, RowHeaderPx, Math.Max(0, view.Height - HeaderPx));
         g.SetClip(MirrorInView(rowHeaderArea));
-        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, MirrorInView(rowHeaderArea));
+        Chrome.FillHeader(g, MirrorInView(rowHeaderArea), Colors.Header, Colors);
         for (var r = firstRow; r <= lastRow; r++)
         {
             var rowRect = CellRect(r, 0);

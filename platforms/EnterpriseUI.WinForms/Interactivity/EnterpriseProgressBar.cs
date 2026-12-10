@@ -250,7 +250,12 @@ public class EnterpriseProgressBarControl : EnterpriseControlBase
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var c = Colors;
         var track = new Rectangle(0, 0, Width, Height);
-        var radius = _cornerRadius >= 0 ? _cornerRadius : Math.Min(Width, Height) / 2;
+        var radius = _cornerRadius >= 0 ? _cornerRadius : c.HighContrast ? 0 : Chrome.Style.Progress switch
+        {
+            EnterpriseUI.Theming.ProgressShape.Square => 0,
+            EnterpriseUI.Theming.ProgressShape.Rounded => Math.Min(Math.Min(Width, Height) / 2, S(Math.Max(2, Chrome.Radius))),
+            _ => Math.Min(Width, Height) / 2
+        };
         var horizontal = _orientation == Orientation.Horizontal;
         var rtl = horizontal && RightToLeft == RightToLeft.Yes;
         Chrome.FillRounded(g, new Rectangle(0, 0, Width, Height), _trackColor.IsEmpty ? Chrome.Blend(c.Surface, c.Border, 0.35) : _trackColor, radius);

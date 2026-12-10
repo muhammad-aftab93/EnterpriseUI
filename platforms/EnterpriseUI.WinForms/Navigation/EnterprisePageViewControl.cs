@@ -485,14 +485,7 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
             switch (_mode)
             {
                 case PageViewMode.Strip:
-                    if (isSelected)
-                    {
-                        using var surface = new SolidBrush(c.Surface);
-                        g.FillRectangle(surface, bounds.X, bounds.Y, bounds.Width, bounds.Height + 1);
-                        using var accent = new SolidBrush(c.Primary);
-                        g.FillRectangle(accent, bounds.X, bounds.Y, bounds.Width, S(3));
-                    }
-                    else if (hot) Chrome.FillRounded(g, Rectangle.Inflate(bounds, -S(1), -S(2)), c.HoverBack, Chrome.Radius);
+                    PaintStripTab(g, c, bounds, isSelected, hot, ref textColor);
                     break;
                 case PageViewMode.Backstage:
                     if (isSelected) { using var brush = new SolidBrush(Color.FromArgb(70, Color.White)); g.FillRectangle(brush, bounds); }
@@ -534,6 +527,62 @@ public class EnterprisePageViewControl : EnterpriseContainerBase
         {
             if (_hotOverflow) Chrome.FillRounded(g, Rectangle.Inflate(_overflowBounds, -S(1), -S(2)), c.HoverBack, Chrome.Radius);
             Chrome.DrawChevron(g, _overflowBounds, ChevronDirection.Down, c.Muted);
+        }
+    }
+
+    private void PaintStripTab(Graphics g, ControlColors c, Rectangle bounds, bool isSelected, bool hot, ref Color textColor)
+    {
+        var shape = c.HighContrast ? EnterpriseUI.Theming.TabShape.Rectangle : Chrome.Style.Tabs;
+        switch (shape)
+        {
+            case EnterpriseUI.Theming.TabShape.Pill:
+            {
+                var pill = Rectangle.Inflate(bounds, -S(2), -S(5));
+                if (isSelected)
+                {
+                    Chrome.FillRounded(g, pill, c.Primary, Chrome.PillRadius);
+                    if (textColor != c.Disabled) textColor = c.PrimaryText;
+                }
+                else if (hot) Chrome.FillRounded(g, pill, c.HoverBack, Chrome.PillRadius);
+                break;
+            }
+            case EnterpriseUI.Theming.TabShape.Rounded:
+            case EnterpriseUI.Theming.TabShape.Rectangle:
+            {
+                var radius = shape == EnterpriseUI.Theming.TabShape.Rounded ? S(Math.Max(3, Chrome.Radius)) : 0;
+                if (isSelected)
+                {
+                    var tab = new Rectangle(bounds.X, bounds.Y + S(2), bounds.Width, bounds.Height - S(2) + 1);
+                    using var path = Chrome.TopRoundedRect(tab, radius);
+                    using var fill = new SolidBrush(c.Surface);
+                    using var border = new Pen(c.Border);
+                    g.FillPath(fill, path);
+                    g.DrawPath(border, path);
+                    using var seam = new Pen(c.Surface);
+                    g.DrawLine(seam, tab.X + 1, tab.Bottom - 1, tab.Right - 2, tab.Bottom - 1);
+                    using var accent = new Pen(c.Primary, Math.Max(2f, S(2)));
+                    if (shape == EnterpriseUI.Theming.TabShape.Rectangle) g.DrawLine(accent, tab.X + 1, tab.Y + 1, tab.Right - 2, tab.Y + 1);
+                }
+                else if (hot)
+                {
+                    var tab = new Rectangle(bounds.X + S(1), bounds.Y + S(4), bounds.Width - S(2), bounds.Height - S(5));
+                    using var path = Chrome.TopRoundedRect(tab, radius);
+                    using var fill = new SolidBrush(c.HoverBack);
+                    g.FillPath(fill, path);
+                }
+
+                break;
+            }
+            default:
+                if (isSelected)
+                {
+                    using var surface = new SolidBrush(c.Surface);
+                    g.FillRectangle(surface, bounds.X, bounds.Y, bounds.Width, bounds.Height + 1);
+                    using var accent = new SolidBrush(c.Primary);
+                    g.FillRectangle(accent, bounds.X, bounds.Y, bounds.Width, S(3));
+                }
+                else if (hot) Chrome.FillRounded(g, Rectangle.Inflate(bounds, -S(1), -S(2)), c.HoverBack, Chrome.Radius);
+                break;
         }
     }
 

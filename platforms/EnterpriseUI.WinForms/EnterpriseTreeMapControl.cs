@@ -495,7 +495,7 @@ public class EnterpriseTreeMapControl : EnterpriseControlBase
     private void PaintBreadcrumb(Graphics g)
     {
         var band = new Rectangle(1, 1, Width - 2, CrumbPx);
-        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, band);
+        Chrome.FillHeader(g, band, Colors.Header, Colors);
         using (var pen = new Pen(Colors.Border)) g.DrawLine(pen, band.X, band.Bottom - 1, band.Right, band.Bottom - 1);
         for (var i = 0; i < _crumbs.Count; i++)
         {

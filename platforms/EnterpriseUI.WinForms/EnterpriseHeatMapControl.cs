@@ -533,7 +533,7 @@ public class EnterpriseHeatMapControl : EnterpriseScrollableControl
     private void PaintColumnHeaders(Graphics g, int cw, int hh)
     {
         var view = ViewPort;
-        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, view.X, view.Y + LegendPx, view.Width, hh);
+        Chrome.FillHeader(g, new Rectangle(view.X, view.Y + LegendPx, view.Width, hh), Colors.Header, Colors);
         var angled = Angled(cw);
         for (var c = 0; c < _columns.Count; c++)
         {

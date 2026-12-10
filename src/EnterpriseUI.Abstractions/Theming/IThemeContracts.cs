@@ -9,7 +9,10 @@ public enum ThemeType
     Horizon,
     Glacier,
     HighContrast,
-    Slate
+    Slate,
+    Aqua,
+    Crystal,
+    Metro
 }
 
 public enum ColorScheme

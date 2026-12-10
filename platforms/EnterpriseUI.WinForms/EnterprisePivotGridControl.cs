@@ -758,7 +758,7 @@ public class EnterprisePivotGridControl : EnterpriseScrollableControl
     private void PaintColumnHeaders(Graphics g)
     {
         var view = ViewPort;
-        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, view.X, view.Y, view.Width, HeaderPx);
+        Chrome.FillHeader(g, new Rectangle(view.X, view.Y, view.Width, HeaderPx), Colors.Header, Colors);
         using var divider = new Pen(Chrome.Blend(Colors.Header, Colors.Border, 0.9));
         foreach (var level in _result!.HeaderRows)
         {
@@ -798,7 +798,7 @@ public class EnterprisePivotGridControl : EnterpriseScrollableControl
     private void PaintCorner(Graphics g)
     {
         var view = ViewPort;
-        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, MirrorInView(new Rectangle(view.X, view.Y, LabelsPx, HeaderPx)));
+        Chrome.FillHeader(g, MirrorInView(new Rectangle(view.X, view.Y, LabelsPx, HeaderPx)), Colors.Header, Colors);
         var width = S(_labelWidth);
         var captions = _result!.RowCaptions;
         for (var slot = 0; slot < LabelColumns; slot++)

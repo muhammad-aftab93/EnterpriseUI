@@ -15,7 +15,8 @@ public class ThemeAccentAndDensityTests
             var families = new[]
             {
                 BuiltInThemes.CreateFluent(scheme), BuiltInThemes.CreateMaterial(scheme), BuiltInThemes.CreateRibbon(scheme),
-                BuiltInThemes.CreateHorizon(scheme), BuiltInThemes.CreateGlacier(scheme), BuiltInThemes.CreateSlate(scheme)
+                BuiltInThemes.CreateHorizon(scheme), BuiltInThemes.CreateGlacier(scheme), BuiltInThemes.CreateSlate(scheme),
+                BuiltInThemes.CreateAqua(scheme), BuiltInThemes.CreateCrystal(scheme), BuiltInThemes.CreateMetro(scheme)
             };
             foreach (var family in families)
                 foreach (var swatch in ThemeAccents.Swatches)

@@ -59,7 +59,7 @@ public class EnterpriseInputControl : EnterpriseControlBase
     protected override void OnThemeApplied()
     {
         base.OnThemeApplied();
-        _text.BackColor = _text.ReadOnly ? Chrome.Blend(Colors.Surface, Colors.Header, 0.5) : Colors.Surface;
+        _text.BackColor = _text.ReadOnly ? Chrome.Blend(Colors.Surface, Colors.Header, 0.5) : Chrome.FieldBack(Colors);
         _text.ForeColor = Colors.Text;
         _text.Font = Font;
     }
@@ -128,10 +128,7 @@ public class EnterpriseInputControl : EnterpriseControlBase
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var rect = new Rectangle(0, 0, Width, Height);
         var back = _text.ReadOnly || !Enabled ? Chrome.Blend(Colors.Surface, Colors.Header, 0.5) : Colors.Surface;
-        Chrome.FillRounded(g, rect, back, Chrome.Radius);
-        var focused = _text.Focused;
-        var border = _hasError ? Colors.Danger : focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border;
-        Chrome.DrawRoundedBorder(g, rect, border, Chrome.Radius, focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
+        Chrome.DrawInputSurface(g, rect, Colors, back, _text.Focused, IsHovered, _hasError, Enabled);
     }
 }
 
@@ -307,9 +304,7 @@ public class EnterpriseDropDownControl : EnterpriseControlBase
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var rect = new Rectangle(0, 0, Width, Height);
-        Chrome.FillRounded(g, rect, Enabled ? Colors.Surface : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Chrome.Radius);
-        var border = _hasError ? Colors.Danger : Focused ? Colors.FocusRing : IsHovered ? Chrome.Blend(Colors.Border, Colors.Primary, 0.55) : Colors.Border;
-        Chrome.DrawRoundedBorder(g, rect, border, Chrome.Radius, Focused || _hasError ? Chrome.FocusWidthFor(g) : Chrome.BorderWidth);
+        Chrome.DrawInputSurface(g, rect, Colors, Enabled ? Colors.Surface : Chrome.Blend(Colors.Surface, Colors.Header, 0.5), Focused, IsHovered, _hasError, Enabled);
 
         var text = SelectedItem;
         var rtl = Rtl.On(this);

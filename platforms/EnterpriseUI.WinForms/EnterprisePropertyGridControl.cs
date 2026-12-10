@@ -295,7 +295,7 @@ public class EnterprisePropertyGridControl : EnterpriseScrollableControl
     {
         var view = ViewPort;
         var band = new Rectangle(view.X, view.Y, view.Width, ToolbarPx);
-        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, band);
+        Chrome.FillHeader(g, band, Colors.Header, Colors);
         using (var pen = new Pen(Colors.Border)) g.DrawLine(pen, band.X, band.Bottom - 1, band.Right, band.Bottom - 1);
 
         var searchBack = Rectangle.Inflate(_search.Bounds, S(10), S(5));

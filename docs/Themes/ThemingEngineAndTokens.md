@@ -61,6 +61,7 @@ EnterpriseUI ships with 6 theme families, each with Light and Dark modes, plus a
 4. **Horizon** (`BuiltInThemes.CreateHorizon`): flat, soft blue-grey, light borders, small corner radius.
 5. **Glacier** (`BuiltInThemes.CreateGlacier`): light-blue, defined borders, slightly rounded, blue-tinted elevation.
 6. **Slate** (`BuiltInThemes.CreateSlate`): neutral graphite, teal accent with a violet second accent, tinted header, 6 px corners.
+7. **Aqua** (`CreateAqua`), **Crystal** (`CreateCrystal`), **Metro** (`CreateMetro`): pill/glossy, gradient and square-flat styles. See `docs/Themes/ThemeFamilies.md` for the shape, fill and line tokens (`button-shape`, `button-fill`, `grid-lines`, ...) that every family sets.
 7. **HighContrast** (`BuiltInThemes.CreateHighContrast`): black and white variants with square corners and no shadows.
 
 ---

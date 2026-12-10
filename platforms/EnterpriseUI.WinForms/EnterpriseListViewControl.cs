@@ -859,7 +859,12 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
             var area = new Rectangle(bounds.X, bounds.Y, Math.Max(bounds.Width, ViewPort.Width), bounds.Height);
             var drawn = MirrorInView(area);
             var back = Chrome.ItemBack(Colors, selected, hovered, _alternateRows && order % 2 == 1);
-            using (var brush = new SolidBrush(back)) g.FillRectangle(brush, drawn);
+            if (selected || hovered) Chrome.FillItem(g, drawn, back, Colors);
+            else
+            {
+                using var brush = new SolidBrush(back);
+                g.FillRectangle(brush, drawn);
+            }
             if (selected) SelectionBar(g, drawn, S(3));
             if (ReferenceEquals(item, _current) && Focused)
             {
@@ -882,7 +887,7 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
 
         var tile = Rectangle.Inflate(bounds, -S(3), -S(2));
         var drawnTile = MirrorInView(tile);
-        if (selected || hovered) Chrome.FillRounded(g, drawnTile, Chrome.ItemBack(Colors, selected, hovered), S(4));
+        if (selected || hovered) Chrome.FillRounded(g, drawnTile, Chrome.ItemBack(Colors, selected, hovered), S(Chrome.ItemRadius));
         if (selected) SelectionBar(g, drawnTile, S(3));
         if (ReferenceEquals(item, _current) && Focused)
         {
@@ -929,7 +934,7 @@ public class EnterpriseListViewControl : EnterpriseScrollableControl
         var band = new Rectangle(view.X, view.Y, view.Width, HeaderPx);
         var rtl = IsRtl;
         g.SetClip(band);
-        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, band);
+        Chrome.FillHeader(g, band, Colors.Header, Colors);
         using (var pen = new Pen(Colors.Border)) g.DrawLine(pen, band.X, band.Bottom - 1, band.Right, band.Bottom - 1);
 
         foreach (var (column, index) in VisibleColumns())

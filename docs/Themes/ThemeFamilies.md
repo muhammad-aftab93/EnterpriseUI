@@ -14,7 +14,30 @@ Themes are immutable token dictionaries (`Theme`, `DesignTokens`) produced by `B
 | Horizon | `Horizon` | `Horizon-Light`, `Horizon-Dark` | Flat, soft blue-grey, blue `#1e88e5` | 28 | 3 | 12 |
 | Glacier | `Glacier` | `Glacier-Light`, `Glacier-Dark` | Light blue, defined borders, blue-tinted shadows | 26 | 4 | 12 |
 | Slate | `Slate` | `Slate-Light`, `Slate-Dark` | Neutral graphite, teal `#0f766e` with violet second accent, tinted header | 30 | 6 | 13 |
+| Aqua | `Aqua` | `Aqua-Light`, `Aqua-Dark` | Pill-shaped glossy buttons, glossy headers, rounded selection | see tokens | | 12 |
+| Crystal | `Crystal` | `Crystal-Light`, `Crystal-Dark` | Soft gradient surfaces, orange accent, rounded selection | see tokens | | 12 |
+| Metro | `Metro` | `Metro-Light`, `Metro-Dark` | Square, flat, 2 px borders, no grid lines | see tokens | 0 | 12 |
 | High contrast | `HighContrast` | `HighContrast-Black`, `HighContrast-White` | Square, no shadows, system-style contrast | 36 | 0 | 15 |
+
+## Style tokens (shape, fill, lines)
+
+Colors alone do not make a theme. `ThemeStyle.FromTheme(theme)` (EnterpriseUI.Theming) reads the structural tokens below and `Chrome.Style` (WinForms) applies them to every control, so a family can have round or pill buttons, glossy or gradient fills, underlined inputs and no grid lines.
+
+| Token | Values | Affects |
+|---|---|---|
+| `button-shape` | `rectangle`, `rounded`, `pill` | Buttons, command buttons, chips, pager |
+| `button-fill` | `flat`, `gradient`, `glossy` | Buttons, split buttons |
+| `button-border-width`, `button-elevation`, `button-text-case` | number, bool, `normal`/`upper` | Buttons |
+| `input-style` | `box`, `underline`, `filled` | Text, drop-down, spin, date and mask editors |
+| `check-shape` | `rectangle`, `rounded` | Check boxes |
+| `header-fill`, `header-separator` | fill, bool | Grid, list, tree, pivot and filter headers |
+| `grid-lines` | `both`, `horizontal`, `vertical`, `none` | Data grid and virtual grid |
+| `selection-shape` | `rectangle`, `rounded`, `bar` | Grid rows, lists, trees, menus |
+| `tab-shape` | `rectangle`, `rounded`, `underline`, `pill` | Page view, tabbed form |
+| `scrollbar-shape`, `progress-shape` | `square`/`rounded`/`thin`, `square`/`rounded`/`pill` | Scroll bars, progress and track bars |
+| `gradient-strength` | 0 to 1 | Gradient and glossy fills |
+
+Unknown values fall back to the defaults, which reproduce the previous look. Any custom theme can override these tokens through `ThemeBuilder.WithToken`.
 
 ## Mapping strategy
 
@@ -69,14 +92,15 @@ All controls take colors and corner radius from tokens, so every control in the 
 ## Validation performed
 
 - Solution build (`net8.0`, `net8.0-windows`, `net48`): 0 errors.
-- Unit tests: 516 passed, including every swatch on every family and variant through `GridAccessibility.Audit`. Accessibility tests: 39 passed. Integration tests: 12 passed.
-- UI automation tests: 212 pass when the test host stays up; the host itself crashes intermittently on the unmodified repository too (an unhandled exception inside a WinForms callback), so a full run is not a stable signal.
+- Unit tests: 633 passed (includes `ThemeStyleTests`), including every swatch on every family and variant through `GridAccessibility.Audit`. Accessibility tests: 39 passed. Integration tests: 12 passed.
+- UI automation tests: 213 passed.
 - Demo `--verify-themes`: JSON and generated-C# round trip passed for all 14 themes; 14 themes x 10 swatches keep the WCAG contrast checks; playground screenshots (including Slate with a Pink accent and Compact density) saved to `artifacts/theme-verification`.
-- TestDataGrid: `--verify-school` 130 checks (including accent and density persistence) and `--verify-grid` 49 checks passed.
+- TestDataGrid: `--verify-school` 136 checks (including accent, density persistence and the new theme families) and `--verify-grid` 49 checks passed.
 
 ## Known limitations
 
-- Themes are token sets. Gradient fills, glyph sets, per-state bevels and exact easing curves are not tokens and are not reproduced.
+- Shape, fill, line and selection styles are tokens; glyph sets, per-state bevels and exact easing curves are not and are not reproduced.
+- Third-party suites (for example Telerik) were used only as a reference for which style characteristics exist. No third-party assets, colors or measurements were copied, so "exactly the same" appearance is not claimed or verified.
 - Palettes and metrics are authored from each family's public design language; they were not measured against any third-party control suite, so pixel-level parity is not claimed or verified.
 - DPI scaling (100% to 250%), Windows 10 versus 11 rendering and per-control state screenshots were not run in this pass and need a manual review on those configurations.
 - `Glacier`, `Horizon` and `Slate` dark variants are derived, not based on an existing reference.(TestDataGrid scales every grid) 

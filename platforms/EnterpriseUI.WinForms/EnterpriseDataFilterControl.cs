@@ -470,7 +470,7 @@ public class EnterpriseDataFilterControl : EnterpriseScrollableControl
     private void PaintPreview(Graphics g, Rectangle view)
     {
         var band = new Rectangle(view.X, view.Bottom - PreviewPx, view.Width, PreviewPx);
-        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, band);
+        Chrome.FillHeader(g, band, Colors.Header, Colors);
         using (var pen = new Pen(Colors.Border)) g.DrawLine(pen, band.X, band.Y, band.Right, band.Y);
         var errors = _model.Validate();
         var text = errors.Count > 0 ? errors[0] : _model.ToText();

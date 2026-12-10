@@ -419,7 +419,7 @@ public class EnterpriseListControl : EnterpriseScrollableControl
 
         var cell = Rectangle.Inflate(row, -S(3), -S(1));
         var back = args.BackColor ?? (selected || hovered ? Chrome.ItemBack(Colors, selected, hovered) : (Color?)null);
-        if (back is { } fill) Chrome.FillRounded(g, cell, fill, S(3));
+        if (back is { } fill) Chrome.FillRounded(g, cell, fill, Colors.HighContrast ? 0 : S(Chrome.ItemRadius));
         if (selected) Chrome.DrawSelectionBar(g, IsRtl ? new Rectangle(cell.Right - S(3), cell.Y, cell.Width, cell.Height) : cell, Colors, S(3));
 
         if (Focused && pos == _current)

@@ -49,4 +49,12 @@ public class ThemeTokenBridgeTests
         Assert.Equal(ColorTranslator.FromHtml(theme.GetToken(DesignTokens.PrimaryHover)).ToArgb(), colors.PrimaryHover.ToArgb());
         Assert.Equal(ColorTranslator.FromHtml(theme.GetToken(DesignTokens.PrimaryActive)).ToArgb(), colors.PrimaryActive.ToArgb());
     }
+
+    [Fact]
+    public void ChromeStyleFollowsTheThemeShapeTokens()
+    {
+        Assert.Equal(ButtonShape.Pill, Chrome.StyleFor(BuiltInThemes.CreateAqua()).ButtonShape);
+        Assert.Equal(GridLineStyle.None, Chrome.StyleFor(BuiltInThemes.CreateMetro()).GridLines);
+        Assert.Equal(SurfaceFill.Gradient, Chrome.StyleFor(BuiltInThemes.CreateCrystal()).ButtonFill);
+    }
 }

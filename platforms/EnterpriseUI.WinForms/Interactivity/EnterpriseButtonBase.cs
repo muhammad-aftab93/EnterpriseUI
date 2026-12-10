@@ -3,6 +3,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Windows.Input;
 using EnterpriseUI.Editors.Interactivity;
+using EnterpriseUI.Theming;
 using EnterpriseUI.WinForms.Design;
 
 namespace EnterpriseUI.WinForms;
@@ -119,6 +120,7 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     private ButtonVisualState _lastState;
     private string? _parsedRaw;
     private bool _parsedMnemonic = true;
+    private bool _parsedUpper;
     private string _parsedText = string.Empty;
     private int _parsedIndex = -1;
     private int _parsedWidth = -1;
@@ -329,11 +331,11 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         set { _badgeCount = Math.Max(0, value); BadgeChanged(); }
     }
 
-    /// <summary>Radius of the rounded corners in logical pixels; follows the theme's border radius until set.</summary>
+    /// <summary>Radius of the rounded corners in logical pixels; follows the theme's button shape (square, rounded or pill) until set.</summary>
     [Category("Appearance"), Description("Radius of the rounded corners in logical pixels; follows the theme until set.")]
     public int CornerRadius
     {
-        get => _cornerRadius < 0 ? Chrome.Radius : _cornerRadius;
+        get => _cornerRadius < 0 ? Chrome.ButtonRadius : _cornerRadius;
         set { _cornerRadius = Math.Max(0, value); Invalidate(); }
     }
 
@@ -807,10 +809,23 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
         }
 
         var radius = ScaledRadius;
-        Chrome.FillRounded(g, face, back, radius);
-        var border = !Enabled ? c.Border : CustomColor(_borderColor) ?? (outline ? (outlineBorder ?? accent) : back);
-        var width = (outline || c.HighContrast ? (c.HighContrast ? 2f : 1.5f) : 1f) * Math.Max(1f, DpiScale);
-        Chrome.DrawRoundedBorder(g, face, border, radius, width);
+        var style = Chrome.Style;
+        var raised = style.ButtonElevation && Enabled && !outline && !c.HighContrast && PressAmount < 0.5;
+        if (raised) Chrome.DrawElevation(g, face, radius, HoverAmount > 0.5 ? 2 : 1);
+        var glossy = style.ButtonFill != SurfaceFill.Flat && !outline && Enabled && !c.HighContrast;
+        if (glossy) Chrome.FillSurface(g, face, back, radius, style.ButtonFill, c);
+        else Chrome.FillRounded(g, face, back, radius);
+
+        Color border;
+        if (!Enabled) border = c.Border;
+        else if (CustomColor(_borderColor) is { } customBorder) border = customBorder;
+        else if (outline) border = outlineBorder ?? accent;
+        else if (glossy) border = Chrome.Blend(back, Color.Black, 0.30);
+        else if (c.HighContrast) border = back;
+        else border = style.ButtonBorderWidth >= 2 ? Chrome.Blend(back, Color.Black, 0.22) : back;
+
+        var borderWidth = c.HighContrast ? 2f : outline ? Math.Max(1.5f, style.ButtonBorderWidth) : style.ButtonBorderWidth;
+        if (borderWidth > 0) Chrome.DrawRoundedBorder(g, face, border, radius, borderWidth * Math.Max(1f, DpiScale));
     }
 
     protected void PaintFocus(Graphics g)
@@ -906,11 +921,14 @@ public abstract class EnterpriseButtonBase : EnterpriseControlBase
     private void ParseText()
     {
         var raw = DisplayText;
-        if (_parsedMnemonic != _useMnemonic || !string.Equals(raw, _parsedRaw, StringComparison.Ordinal))
+        var upper = Chrome.Style.ButtonTextCase == ButtonTextCase.Upper;
+        if (_parsedMnemonic != _useMnemonic || _parsedUpper != upper || !string.Equals(raw, _parsedRaw, StringComparison.Ordinal))
         {
             _parsedRaw = raw;
             _parsedMnemonic = _useMnemonic;
+            _parsedUpper = upper;
             (_parsedText, _parsedIndex) = _useMnemonic ? Mnemonic.Parse(raw) : (raw ?? string.Empty, -1);
+            if (upper) _parsedText = _parsedText.ToUpperInvariant();
             _parsedWidth = -1;
         }
     }

@@ -426,7 +426,13 @@ internal sealed class TabStripControl : EnterpriseTitleBarContentControl
             if (b.Width <= 0) continue;
             var selected = tab == _form.SelectedTab;
             var hot = tab == _hot;
-            using (var path = Chrome.RoundedRect(new Rectangle(b.X, b.Y, b.Width, b.Height + S(8)), S(7)))
+            var tabRadius = c.HighContrast ? 0 : Chrome.Style.Tabs switch
+            {
+                EnterpriseUI.Theming.TabShape.Rectangle => 0,
+                EnterpriseUI.Theming.TabShape.Underline => S(3),
+                _ => S(7)
+            };
+            using (var path = Chrome.RoundedRect(new Rectangle(b.X, b.Y, b.Width, b.Height + S(8)), tabRadius))
             {
                 var state = g.Save();
                 g.SetClip(new Rectangle(b.X, b.Y, b.Width, b.Height), CombineMode.Replace);

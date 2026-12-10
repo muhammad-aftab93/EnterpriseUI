@@ -427,7 +427,7 @@ await assistant.SendPromptAsync(""Show pending high-priority orders above $2,500
         {
             Id = "theming-design-tokens",
             Title = "Theming - Live Theme Switching & Design Token Explorer",
-            Description = "Instant live theme switching across Fluent, Material, Ribbon, Horizon, Glacier, Slate, and High-Contrast palettes with design tokens browser.",
+            Description = "Instant live theme switching across Fluent, Material, Ribbon, Horizon, Glacier, Slate, Aqua, Crystal, Metro and High-Contrast palettes with design tokens browser.",
             Category = DemoCategoryType.ThemingAndStyling,
             SubCategory = "Theming",
             TargetControlName = "ThemeManager, DesignTokens, BuiltInThemes",
@@ -443,6 +443,84 @@ ThemeManager.Instance.ApplyTheme(theme);",
             BestPractices = "Never hardcode Color.White or Color.Black; always fetch via EnterpriseThemeEngine.GetColor(theme, token, fallback).",
             Troubleshooting = "Implement IThemeableControl on custom controls to receive ThemeChanged notifications automatically.",
             ApiReference = "ThemeManager.Instance -> ApplyTheme, CurrentTheme, ThemeChanged"
+        });
+
+        // 14b. Theme styles: shape and surface, not only colors
+        _allDemos.Add(new DemoItem
+        {
+            Id = "theming-style-gallery",
+            Title = "Theming - Style Gallery (buttons, inputs, grid, tabs, selection per theme family)",
+            Description = "Every theme family changes the shape and surface of the controls, not only the colors: pill or square buttons, flat, gradient or glossy fills, underline inputs, grid lines, header fill, rounded selection, tab shape, scroll bars and progress. Switch themes to compare.",
+            Category = DemoCategoryType.ThemingAndStyling,
+            SubCategory = "Theme Styles",
+            TargetControlName = "ThemeStyle, Chrome.Style, EnterpriseButtonControl, EnterpriseDataGrid<T>, EnterprisePageViewControl, EnterpriseListControl",
+            Features = new[] { "Button shape and fill", "Underline inputs", "Grid lines and header fill", "Selection shape", "Tab shape", "Scroll bar shape" },
+            Tags = new[] { "Theming", "Style tokens", "Aqua", "Crystal", "Metro", "Material", "Fluent" },
+            Industry = "Design Systems & Corporate Branding",
+            IsNew = true,
+            ViewFactory = () => new StyleGalleryView(GetById("theming-style-gallery")),
+            SourceCode =
+@"// Style tokens next to the palette tokens
+var theme = ThemeBuilder.Create(""Brand"").BasedOn(ThemeType.Aqua)
+    .WithToken(DesignTokens.ButtonShape, ""pill"")
+    .WithToken(DesignTokens.GridLines, ""horizontal"")
+    .Build();
+ThemeManager.Instance.ApplyTheme(theme);",
+            Documentation = "Style tokens (button-shape, button-fill, input-style, header-fill, grid-lines, selection-shape, tab-shape, scrollbar-shape, progress-shape) describe the look that a palette cannot. Controls read them through Chrome.Style.",
+            BestPractices = "Pick a family first, then override single style tokens; keep high contrast square and flat.",
+            Troubleshooting = "A custom theme without style tokens keeps the default rounded flat look.",
+            ApiReference = "ThemeStyle.FromTheme(theme), Chrome.Style, DesignTokens.ButtonShape, DesignTokens.GridLines"
+        });
+
+        // 14c. Editors completing the common WinForms suite catalog
+        _allDemos.Add(new DemoItem
+        {
+            Id = "editors-parity-suite",
+            Title = "Editors & Wizard - Masked, Spin, Duration, Color, Calculator, Auto-complete, Checked list, Multi-column, Calendar, Wizard, Validation",
+            Description = "Masked edit box, numeric spin editor, time span picker, color box, calculator drop-down, tokenized auto-complete box, checked drop-down list, multi-column combo box, calendar, wizard and validation provider.",
+            Category = DemoCategoryType.EditorsAndForms,
+            SubCategory = "Editors",
+            TargetControlName = "EnterpriseMaskedEditBoxControl, EnterpriseSpinEditorControl, EnterpriseTimeSpanPickerControl, EnterpriseColorBoxControl, EnterpriseCalculatorDropDownControl, EnterpriseAutoCompleteBoxControl, EnterpriseCheckedDropDownListControl, EnterpriseMultiColumnComboBoxControl, EnterpriseCalendarControl, EnterpriseWizardViewControl, EnterpriseValidationProvider",
+            Features = new[] { "Input masks", "Numeric stepping", "Duration entry", "Tokens", "Multi-column rows", "Wizard steps", "Declarative validation" },
+            Tags = new[] { "Editors", "Masked", "AutoComplete", "Calendar", "Wizard", "Validation" },
+            Industry = "Cross-Industry Data Entry",
+            IsNew = true,
+            ViewFactory = () => new EditorsParityDemoView(GetById("editors-parity-suite")),
+            SourceCode =
+@"var phone = new EnterpriseMaskedEditBoxControl { Mask = ""(000) 000-0000"" };
+var tags = new EnterpriseAutoCompleteBoxControl { TokenizedMode = true };
+tags.Suggestions.Add(""alice@contoso.com"");
+var provider = new EnterpriseValidationProvider();
+provider.Required(phone);",
+            Documentation = "These editors share the themed input surface, so underline, filled and boxed inputs follow the active theme family.",
+            BestPractices = "Use the validation provider instead of ad-hoc checks so errors look the same in every form.",
+            Troubleshooting = "Set TokenizedMode before adding tokens; tokens are chips and the text box holds only the entry being typed.",
+            ApiReference = "EnterpriseMaskedEditBoxControl.Mask, EnterpriseSpinEditorControl.Value, EnterpriseWizardViewControl.AddPage, EnterpriseValidationProvider.ValidateAll"
+        });
+
+        // 14d. Document and media controls
+        _allDemos.Add(new DemoItem
+        {
+            Id = "documents-parity-suite",
+            Title = "Documents & Media - PDF viewer, Rich text editor, Spreadsheet, Image editor, Web cam",
+            Description = "Working document controls: a PDF viewer with paging, zoom and search, a rich text editor with a formatting toolbar and spell check, a spreadsheet with formulas, an image editor and a live video view.",
+            Category = DemoCategoryType.DocumentsAndMedia,
+            SubCategory = "Documents",
+            TargetControlName = "EnterprisePdfViewerControl, EnterpriseRichTextEditorControl, EnterpriseSpreadsheetViewControl, EnterpriseImageEditorControl, EnterpriseWebCamControl",
+            Features = new[] { "PDF paging and search", "Rich text formatting", "Spreadsheet formulas", "Image crop and adjust", "Snapshot and recording" },
+            Tags = new[] { "PDF", "RichText", "Spreadsheet", "ImageEditor", "WebCam" },
+            Industry = "Legal, Contract Management & Office Productivity",
+            IsNew = true,
+            ViewFactory = () => new DocumentsParityDemoView(GetById("documents-parity-suite")),
+            SourceCode =
+@"var viewer = new EnterprisePdfViewerControl();
+viewer.LoadFile(path);
+var sheet = new EnterpriseSpreadsheetViewControl();
+sheet.SetCellText(""D2"", ""=B2*C2"");",
+            Documentation = "The controls edit the neutral models (PdfDocument, RichTextDocument, SpreadsheetWorkbook) and use the themed toolbar renderer.",
+            BestPractices = "Bind a camera by implementing IEnterpriseWebCamSource; the control only paints frames and handles snapshot and recording.",
+            Troubleshooting = "The PDF viewer shows the text content of PDFs; embedded images and vector graphics are not rendered.",
+            ApiReference = "EnterprisePdfViewerControl.LoadFile, EnterpriseRichTextEditorControl.ToDocument, EnterpriseSpreadsheetViewControl.Workbook, EnterpriseImageEditorControl.SaveFile"
         });
 
         // 15. End-to-End Business Scenarios

@@ -14,6 +14,7 @@ using System.Windows.Forms.Automation;
 using EnterpriseUI.Exporting;
 using EnterpriseUI.Grids;
 using EnterpriseUI.Printing;
+using EnterpriseUI.Theming;
 
 namespace EnterpriseUI.WinForms;
 
@@ -261,8 +262,11 @@ public partial class EnterpriseDataGrid<TItem>
             var hover = i == _hoveredPager && item.Enabled && !item.Current;
             using var back = new SolidBrush(item.Current ? p.Primary : hover ? Blend(p.Header, p.Primary, 0.12) : p.Surface);
             var bounds = Mx(item.Bounds);
-            g.FillRectangle(back, bounds);
-            if (item.Action != PagerAction.None) g.DrawRectangle(line, bounds);
+            var style = Chrome.Style;
+            var radius = p.HighContrast ? 0 : S(Chrome.ButtonRadius);
+            if (style.ButtonFill != SurfaceFill.Flat && !p.HighContrast && item.Enabled) Chrome.FillSurface(g, bounds, back.Color, radius, style.ButtonFill);
+            else Chrome.FillRounded(g, bounds, back.Color, radius);
+            if (item.Action != PagerAction.None) Chrome.DrawRoundedBorder(g, bounds, item.Current ? p.Primary : p.Border, radius, 1f);
             var color = item.Current ? p.PrimaryText : item.Enabled ? p.Text : p.Muted;
             TextRenderer.DrawText(g, item.Text, item.Current ? HeaderFont : Font, bounds, color, Reading(TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix));
         }

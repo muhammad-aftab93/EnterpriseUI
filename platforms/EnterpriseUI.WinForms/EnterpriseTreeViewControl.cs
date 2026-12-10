@@ -636,7 +636,7 @@ public class EnterpriseTreeViewControl : EnterpriseScrollableControl
             }
         }
 
-        if (selected || hovered) Chrome.FillRounded(g, cell, Chrome.ItemBack(Colors, selected, hovered), S(3));
+        if (selected || hovered) Chrome.FillRounded(g, cell, Chrome.ItemBack(Colors, selected, hovered), Colors.HighContrast ? 0 : S(Chrome.ItemRadius));
         if (selected) Chrome.DrawSelectionBar(g, IsRtl ? new Rectangle(cell.Right - S(3), cell.Y, cell.Width, cell.Height) : cell, Colors, S(3));
         if (selected && Focused)
         {

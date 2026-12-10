@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using EnterpriseUI.Theming;
 
 namespace EnterpriseUI.WinForms;
 
@@ -186,12 +187,21 @@ public sealed class EnterpriseScrollBar : Control
     {
         var g = e.Graphics;
         Chrome.Prepare(g);
-        g.Clear(Chrome.Blend(_colors.Surface, _colors.Alt, 0.7));
+        var shape = _colors.HighContrast ? ScrollbarShape.Square : Chrome.Style.Scrollbar;
+        g.Clear(shape == ScrollbarShape.Thin ? _colors.Surface : Chrome.Blend(_colors.Surface, _colors.Alt, 0.7));
         if (MaxValue <= _minimum) return;
 
         var thumb = ThumbRect();
         var color = _dragging ? _colors.Primary : _thumbHover ? Chrome.Blend(_colors.Muted, _colors.Primary, 0.4) : Chrome.Blend(_colors.Surface, _colors.Muted, _colors.HighContrast ? 1 : 0.55);
-        Chrome.FillRounded(g, thumb, color, Math.Min(thumb.Width, thumb.Height) / 2);
+        if (shape == ScrollbarShape.Thin)
+        {
+            var thin = Math.Max(3, Scaled(_thumbHover || _dragging ? 6 : 4));
+            thumb = Vertical
+                ? new Rectangle(thumb.X + (thumb.Width - thin) / 2, thumb.Y, thin, thumb.Height)
+                : new Rectangle(thumb.X, thumb.Y + (thumb.Height - thin) / 2, thumb.Width, thin);
+        }
+
+        Chrome.FillRounded(g, thumb, color, shape == ScrollbarShape.Square ? 0 : Math.Min(thumb.Width, thumb.Height) / 2);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)

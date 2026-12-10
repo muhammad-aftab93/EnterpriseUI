@@ -363,6 +363,14 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
         return -1;
     }
 
+    /// <summary>Shows the month of <paramref name="date"/> and moves the keyboard cursor to it.</summary>
+    internal void GoTo(DateOnly date)
+    {
+        _cursor = date;
+        _view = new DateOnly(date.Year, date.Month, 1);
+        Invalidate();
+    }
+
     private void MoveView(int months)
     {
         try { _view = _view.AddMonths(months); }

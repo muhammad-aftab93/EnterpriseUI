@@ -104,6 +104,9 @@ public sealed class ThemeBuilder
             ThemeType.Horizon => BuiltInThemes.CreateHorizon(_scheme),
             ThemeType.Glacier => BuiltInThemes.CreateGlacier(_scheme),
             ThemeType.Slate => BuiltInThemes.CreateSlate(_scheme),
+            ThemeType.Aqua => BuiltInThemes.CreateAqua(_scheme),
+            ThemeType.Crystal => BuiltInThemes.CreateCrystal(_scheme),
+            ThemeType.Metro => BuiltInThemes.CreateMetro(_scheme),
             ThemeType.HighContrast => BuiltInThemes.CreateHighContrast(_scheme != ColorScheme.Light),
             _ => BuiltInThemes.CreateDefault(_scheme)
         };
@@ -168,6 +171,12 @@ public sealed class ThemeManager : IThemeManager
         RegisterTheme(BuiltInThemes.CreateGlacier(ColorScheme.Dark));
         RegisterTheme(BuiltInThemes.CreateSlate(ColorScheme.Light));
         RegisterTheme(BuiltInThemes.CreateSlate(ColorScheme.Dark));
+        RegisterTheme(BuiltInThemes.CreateAqua(ColorScheme.Light));
+        RegisterTheme(BuiltInThemes.CreateAqua(ColorScheme.Dark));
+        RegisterTheme(BuiltInThemes.CreateCrystal(ColorScheme.Light));
+        RegisterTheme(BuiltInThemes.CreateCrystal(ColorScheme.Dark));
+        RegisterTheme(BuiltInThemes.CreateMetro(ColorScheme.Light));
+        RegisterTheme(BuiltInThemes.CreateMetro(ColorScheme.Dark));
         RegisterTheme(BuiltInThemes.CreateHighContrast(isDark: true));
         RegisterTheme(BuiltInThemes.CreateHighContrast(isDark: false));
 

@@ -421,7 +421,7 @@ public class EnterpriseDataEntryControl : EnterpriseScrollableControl
     private void PaintButtonBar(Graphics g, Rectangle view)
     {
         var bar = new Rectangle(view.X, view.Bottom - ButtonBarPx, view.Width, ButtonBarPx);
-        using (var brush = new SolidBrush(Colors.Header)) g.FillRectangle(brush, bar);
+        Chrome.FillHeader(g, bar, Colors.Header, Colors);
         using (var pen = new Pen(Colors.Border)) g.DrawLine(pen, bar.X, bar.Y, bar.Right, bar.Y);
 
         var hasErrors = _model is { Errors.Count: > 0 };

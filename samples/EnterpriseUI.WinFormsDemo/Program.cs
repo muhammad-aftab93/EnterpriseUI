@@ -29,6 +29,37 @@ internal static class Program
             }
         }
 
+        if (args.Length == 2 && args[0] == "--verify-styles")
+        {
+            var directory = Path.GetFullPath(args[1]);
+            Modules.StyleGalleryView.VerifyAsync(directory, () => EnterpriseUI.Theming.ThemeManager.Instance.AvailableThemes.Select(theme => theme.Name).ToArray()).GetAwaiter().GetResult();
+            return 0;
+        }
+
+        if (args.Length >= 2 && args[0] == "--shoot-parity")
+        {
+            var directory = Path.GetFullPath(args[1]);
+            var themeName = args.Length > 2 ? args[2] : "Fluent-Light";
+            EnterpriseUI.Theming.ThemeManager.Instance.ApplyTheme(themeName);
+            using var host = new Form { ClientSize = new Size(1300, 800), StartPosition = FormStartPosition.Manual, Location = new Point(-2000, 0), ShowInTaskbar = false };
+            using var editors = new Modules.EditorsParityDemoView(Infrastructure.DemoMetadataRegistry.GetById("editors-parity-suite"));
+            using var documents = new Modules.DocumentsParityDemoView(Infrastructure.DemoMetadataRegistry.GetById("documents-parity-suite"));
+            host.Shown += async (_, _) =>
+            {
+                try
+                {
+                    host.Controls.Add(editors);
+                    await editors.CapturePagesAsync(directory, "editors-" + themeName);
+                    host.Controls.Remove(editors);
+                    host.Controls.Add(documents);
+                    await documents.CapturePagesAsync(directory, "documents-" + themeName);
+                }
+                finally { host.Close(); }
+            };
+            Application.Run(host);
+            return 0;
+        }
+
         // Tooling mode: regenerate docs/Grid from the workshop pages and the feature catalog.
         if (args.Length == 2 && args[0] == "--generate-grid-docs")
         {
