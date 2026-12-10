@@ -124,7 +124,7 @@ public static partial class GridScenarios
             Description = "Switch between client paging, server-style paging, virtual scrolling and infinite load-more over 5,000 rows. The pager appears for paged modes.",
             Features = CachedValues4,
             Documentation = "PagingMode decides how rows are requested. Client reads the filtered, sorted result once and pages in memory; Server sends skip/take to the data source; Infinite appends pages while scrolling.",
-            Usage = "Set PagingMode and PageSize; use GoToPage, NextPage and PageChanged. Selection and detail expansion reset when the page changes.",
+            Usage = "Set PagingMode and PageSize; use GoToPage, NextPage and PageChanged. Selected rows and expanded details are kept across pages, sorting and filtering (PersistSelection).",
             Architecture = "Paging sits between the query result and the row window; sorting, filtering and grouping run over the full result before a page is cut.",
             Performance = "Client paging holds one query result; use Server or Virtual paging for sources too large to materialize.",
             Accessibility = "Pager buttons are drawn, so page changes are announced through the live region (Page 2 of 40). Ctrl+PageUp/PageDown change page from the keyboard.",
@@ -339,7 +339,7 @@ public static partial class GridScenarios
             Description = "Add and delete rows with undo, drag selected rows to reorder, or drag them into the second grid (Ctrl copies). Both grids share the same item type.",
             Features = CachedValues12,
             Documentation = "Structural edits work on in-memory list sources and are undoable. MoveRows reorders as one undo step; TransferRows moves or copies rows to another grid.",
-            Usage = "grid.AllowRowDrag = true; grid.AllowRowDrop = true; grid.AddRow(item); grid.RemoveRows(grid.SelectedItems); grid.MoveRows(items, before).",
+            Usage = "grid.AllowRowDrag = true; grid.AllowRowDrop = true; grid.AddRow(item); grid.RemoveRows(grid.SelectedItems); grid.MoveRows(items, before, after); a drop below the last row of a page uses after, so it stays on that page.",
             Accessibility = "Moves are announced ('Moved 3 rows'); every drag action also has a keyboard path through Delete, Ctrl+Z and the context menu.",
             Api = "DataGrid<T> -> AddRow, RemoveRows, MoveRows, ReorderRow, TransferRows; EnterpriseDataGrid<T> -> AllowRowDrag, AllowRowDrop, AllowRowDelete, RowStyleNeeded",
             Build = host =>
@@ -426,22 +426,27 @@ public static partial class GridScenarios
         {
             Id = "grid-selection",
             Title = "Selection - Rows, Checkboxes, Cells, Ranges and Columns",
-            Description = "Pick a selection mode, then click, Shift+click, Ctrl+click or drag. Ctrl+A selects all, Ctrl+C copies with headers, arrow keys move the focus cell.",
+            Description = "Pick a selection mode, then click, Shift+click, Ctrl+click or drag. Selected rows stay selected when you change page, sort or filter; Ctrl+A selects the page, Select all pages selects every record, Ctrl+C copies with headers, arrow keys move the focus cell.",
             Features = CachedValues16,
-            Documentation = "GridSelectionModel tracks rows, cell ranges and columns by display position and implements the click, drag and keyboard gestures in one testable class.",
-            Usage = "grid.SelectionMode = GridSelectionMode.CellRange; grid.Selection.SelectAll(); grid.SelectedItems; grid.CopySelectionToClipboard().",
+            Documentation = "GridSelectionModel tracks rows, cell ranges and columns by display position and implements the click, drag and keyboard gestures in one testable class. In the row modes the engine also remembers the selected items, so selection survives paging, sorting, filtering and reloads.",
+            Usage = "grid.SelectionMode = GridSelectionMode.CheckboxRow; grid.SelectedItems (all pages); grid.SelectedCount; grid.SelectAllRecordsAsync(); grid.SelectionKeyField = \"Id\" for sources that return new objects on every read.",
             Accessibility = "The focus cell has a 2 px ring in every theme, selection never relies on color alone in high contrast, and selection changes are exposed through UI Automation.",
-            Api = "GridSelectionModel -> Click, Drag, Move, SelectAll, Clear, SelectedRows, CellRanges, SelectedColumns; DataGrid<T> -> SelectionMode, SelectedItems",
+            Api = "GridSelectionModel -> Click, Drag, Move, SelectAll, Clear, SelectedRows, CellRanges, SelectedColumns; DataGrid<T> -> SelectionMode, SelectedItems, SelectedCount, PersistSelection, SelectionKeyField, SelectItems, ClearSelectedItems, SelectPage, DeselectPage, SelectAllRecordsAsync",
             Build = host =>
             {
                 var grid = RecordGrid(GridScenarioData.Records(500), "Selectable records");
-                grid.SelectionMode = GridSelectionMode.MultipleRows;
+                grid.SelectionMode = GridSelectionMode.CheckboxRow;
+                grid.PagingMode = GridPagingMode.Client;
+                grid.PageSize = 25;
                 host.Attach(grid);
-                void Report() => host.Metric($"Mode: {grid.SelectionMode} | rows: {grid.Selection.SelectedRows.Count} | cells: {(grid.Selection.HasSelection ? grid.Selection.SelectedCellCount : 0):N0} | focus: row {grid.Selection.FocusedRow}, column {grid.Selection.FocusedColumn}");
+                void Report() => host.Metric($"Mode: {grid.SelectionMode} | selected: {grid.SelectedCount:N0} across pages | on this page: {grid.Selection.SelectedRows.Count} | page {grid.PageIndex + 1} of {grid.PageCount} | focus: row {grid.Selection.FocusedRow}, column {grid.Selection.FocusedColumn}");
                 grid.SelectionChanged += (_, _) => Report();
-                host.Combo("Mode:", CachedValues17, "MultipleRows", v => { grid.SelectionMode = Enum.Parse<GridSelectionMode>(v); Report(); });
-                host.Button("Select all", () => grid.Selection.SelectAll());
-                host.Button("Clear", () => grid.Selection.Clear());
+                grid.PageChanged += (_, _) => Report();
+                host.Combo("Mode:", CachedValues17, "CheckboxRow", v => { grid.SelectionMode = Enum.Parse<GridSelectionMode>(v); Report(); });
+                host.Button("Select page", () => grid.SelectPage());
+                host.Button("Select all pages", () => { _ = grid.SelectAllRecordsAsync(); });
+                host.Button("Clear", () => grid.ClearSelectedItems());
+                host.Toggle("Keep selection", true, v => grid.PersistSelection = v);
                 host.Button("Copy", grid.CopySelectionToClipboard);
                 host.Combo("Copy mode:", CachedValues18, "CellsWithHeaders", v => grid.ClipboardCopyMode = Enum.Parse<GridClipboardCopyMode>(v));
                 Report();

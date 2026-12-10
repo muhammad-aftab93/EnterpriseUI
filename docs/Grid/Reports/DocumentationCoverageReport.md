@@ -1,6 +1,6 @@
 # 10. Documentation coverage report
 
-Generated 2026-11-06. 22 feature pages, each with all eleven required sections (a unit test verifies the headings of every page referenced by the catalog).
+Generated 2026-12-10. 22 feature pages, each with all eleven required sections (a unit test verifies the headings of every page referenced by the catalog).
 
 | Page | Features listed | Sections |
 |---|---:|---|
@@ -27,4 +27,4 @@ Generated 2026-11-06. 22 feature pages, each with all eleven required sections (
 | [Theming](../Theming.md) | 5 | 11/11 |
 | [TreeGrid](../TreeGrid.md) | 5 | 11/11 |
 
-Features referencing documentation: 71 of 85 (64 implemented, all documented).
+Features referencing documentation: 72 of 86 (65 implemented, all documented).

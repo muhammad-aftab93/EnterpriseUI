@@ -13,6 +13,7 @@ public partial class EnterpriseDataGrid<TItem>
     private Control? _editor;
     private EditorMode _editorMode;
     private int _editingRow = -1;
+    private TItem? _editingItem;
     private int _editingColumnIndex = -1;
     private GridColumn? _editingColumn;
     private bool _closingEditor;
@@ -88,6 +89,7 @@ public partial class EnterpriseDataGrid<TItem>
         _editorMode = mode;
         _editingColumn = column;
         _editingRow = row;
+        _editingItem = mode == EditorMode.Cell && _engine.TryGetItemAt(row, out var editedItem) ? editedItem : default;
         _editingColumnIndex = columnIndex;
 
         var title = string.IsNullOrEmpty(column.Title) ? column.Field : column.Title;
@@ -196,6 +198,7 @@ public partial class EnterpriseDataGrid<TItem>
         var mode = _editorMode;
         var column = _editingColumn;
         var row = _editingRow;
+        var editedRow = _editingItem;
         object? value = editor switch
         {
             ComboBox combo => combo.SelectedItem,
@@ -204,9 +207,10 @@ public partial class EnterpriseDataGrid<TItem>
             _ => null
         };
 
-        if (commit && column != null && mode == EditorMode.Cell && _engine.TryGetRowAt(row, out var gridRow) && gridRow.Item != null)
+        // The item is remembered because a sort or live refresh can put another row at the same index while editing.
+        if (commit && column != null && mode == EditorMode.Cell && editedRow != null)
         {
-            var result = _engine.TryEditCell(gridRow.Item, column.Field, value is string text ? text.Trim() : value);
+            var result = _engine.TryEditCell(editedRow, column.Field, value is string text ? text.Trim() : value);
             if (!result.Success && keepOpenOnError)
             {
                 editor.BackColor = GetPalette().ErrorBack;
@@ -230,6 +234,7 @@ public partial class EnterpriseDataGrid<TItem>
         _editor = null;
         _editingColumn = null;
         _editingRow = -1;
+        _editingItem = default;
         _editingColumnIndex = -1;
         _editorMode = EditorMode.None;
 

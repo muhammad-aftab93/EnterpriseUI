@@ -18,12 +18,13 @@ Feature status (from the feature catalog):
 | Feature | Implementation | Status | Notes |
 |---|---|---|---|
 | Row, checkbox, cell, range, column selection | Seven modes with mouse, keyboard and drag gestures | Implemented |  |
+| Selection kept across pages, sorting and filtering | Rows are tracked by item or SelectionKeyField; header checkbox per page, Select All Pages, selected count in the pager | Implemented |  |
 | Keyboard navigation and focus cell | Arrows, Home/End, PageUp/Down, Ctrl variants, Tab in editing | Implemented |  |
 | Clipboard copy | Ctrl+C for rows, ranges and columns; copy modes | Implemented |  |
 
 ## Architecture notes
 
-GridSelectionModel tracks rows, cell ranges and columns by display position and implements the mouse and keyboard gestures. The engine maps display rows to items for SelectedItems.
+GridSelectionModel tracks rows, cell ranges and columns by display position and implements the mouse and keyboard gestures. In the row modes the engine also remembers the selected items themselves (by reference, or by SelectionKeyField), so the selection survives paging, sorting, filtering, grouping and reloads and SelectedItems covers every page. Ctrl+C copies selected rows from every page in display order, and dragging moves all of them. The focused cell, selected columns and cell ranges stay on their columns when columns are moved, pinned or hidden.
 
 ## Usage guide
 
@@ -62,11 +63,11 @@ public static class GeneratedGridFluent
 
 ## Best practices
 
-Use CheckboxRow for bulk actions, CellRange for spreadsheet-like use, and read SelectedItems instead of indexes in application code.
+Use CheckboxRow for bulk actions, read SelectedItems and SelectedCount instead of indexes, and use SelectAllRecordsAsync or the Select All Pages menu item for every record across pages.
 
 ## Performance notes
 
-Selection stores row indexes and ranges, not item copies, so selecting a million rows is a range, not a million objects.
+Display rows are rebuilt from the remembered items after every load, which costs one pass over the loaded window. A selection of a million rows is a set of the item references.
 
 Measured numbers are in [PerformanceReport](Reports/PerformanceReport.md).
 
@@ -76,12 +77,12 @@ The focus cell has a 2 px ring in every theme, selection never relies on color a
 
 ## Troubleshooting
 
-Selection resets when the query or page changes because display positions change; keep identity with SelectedItems before changing the query.
+Set SelectionKeyField (for example Id) when the data source returns new objects on every read, such as server paging; otherwise rows are matched by reference. Cell, range and column modes still reset when the query changes. PersistSelection = false restores the old reset behavior.
 
 ## API reference
 
 - `GridSelectionModel -> Click, Drag, Move, SelectAll, Clear, SelectedRows, CellRanges, SelectedColumns`
-- `DataGrid<T> -> SelectionMode, SelectedItems`
+- `DataGrid<T> -> SelectionMode, SelectedItems, SelectedCount, PersistSelection, SelectionKeyField, SelectItems, ClearSelectedItems, SelectPage, DeselectPage, SelectAllRecordsAsync`
 
 ## Related features
 

@@ -1,8 +1,8 @@
 # 2. EnterpriseUI DataGrid feature matrix
 
-Generated 2026-11-06 from `GridFeatureCatalog`. Statuses are literal: Implemented means built, documented, demonstrated and tested; Partial lists what is missing.
+Generated 2026-12-10 from `GridFeatureCatalog`. Statuses are literal: Implemented means built, documented, demonstrated and tested; Partial lists what is missing.
 
-Summary: 64 implemented, 10 partial, 10 planned, 1 out of scope. Weighted coverage of in-scope features (partial counts half): 82%.
+Summary: 65 implemented, 10 partial, 10 planned, 1 out of scope. Weighted coverage of in-scope features (partial counts half): 82%.
 
 | Area | Implemented | Partial | Planned | Out of scope |
 |---|---:|---:|---:|---:|
@@ -19,7 +19,7 @@ Summary: 64 implemented, 10 partial, 10 planned, 1 out of scope. Weighted covera
 | Summaries | 3 | 0 | 1 | 0 |
 | Exporting | 3 | 1 | 1 | 0 |
 | Printing | 3 | 0 | 1 | 0 |
-| Selection | 3 | 0 | 0 | 0 |
+| Selection | 4 | 0 | 0 | 0 |
 | Performance | 4 | 0 | 0 | 0 |
 | Accessibility | 4 | 0 | 0 | 0 |
 | Themes | 2 | 0 | 0 | 0 |
@@ -100,6 +100,7 @@ Summary: 64 implemented, 10 partial, 10 planned, 1 out of scope. Weighted covera
 | Printing | Header/footer tokens and templates | {title} {date} {page} {pages} tokens and named templates | Implemented | P2 | S |  |
 | Printing | Print selected rows only | Not available | Planned | P3 | S | Always prints the current query result. |
 | Selection | Row, checkbox, cell, range, column selection | Seven modes with mouse, keyboard and drag gestures | Implemented | P1 | M |  |
+| Selection | Selection kept across pages, sorting and filtering | Rows are tracked by item or SelectionKeyField; header checkbox per page, Select All Pages, selected count in the pager | Implemented | P1 | M |  |
 | Selection | Keyboard navigation and focus cell | Arrows, Home/End, PageUp/Down, Ctrl variants, Tab in editing | Implemented | P1 | M |  |
 | Selection | Clipboard copy | Ctrl+C for rows, ranges and columns; copy modes | Implemented | P2 | S |  |
 | Performance | Windowed rendering over very large data | Only the viewport rows are materialized; fixed row height | Implemented | P1 | L |  |

@@ -100,7 +100,7 @@ All controls take colors and corner radius from tokens, so every control in the 
 ## Known limitations
 
 - Shape, fill, line and selection styles are tokens; glyph sets, per-state bevels and exact easing curves are not and are not reproduced.
-- Third-party suites (for example Telerik) were used only as a reference for which style characteristics exist. No third-party assets, colors or measurements were copied, so "exactly the same" appearance is not claimed or verified.
+- Third-party suites were used only as a reference for which style characteristics exist (shape, fill, lines). No third-party assets, colors or measurements were copied, so an identical appearance is not claimed or verified.
 - Palettes and metrics are authored from each family's public design language; they were not measured against any third-party control suite, so pixel-level parity is not claimed or verified.
 - DPI scaling (100% to 250%), Windows 10 versus 11 rendering and per-control state screenshots were not run in this pass and need a manual review on those configurations.
 - `Glacier`, `Horizon` and `Slate` dark variants are derived, not based on an existing reference.(TestDataGrid scales every grid) 

@@ -998,7 +998,7 @@ public class DataGridSelectionTests
     }
 
     [Fact]
-    public async Task GridSelectionTracksItemsAndClearsWhenTheQueryChanges()
+    public async Task GridSelectionTracksItemsAndKeepsThemWhenTheQueryChanges()
     {
         var grid = GridTestSupport.OrderGrid(GridTestSupport.Orders());
         grid.SelectionMode = GridSelectionMode.MultipleRows;
@@ -1014,7 +1014,7 @@ public class DataGridSelectionTests
         Assert.Equal(2, events);
 
         grid.SortBy("Quantity", ListSortDirection.Descending);
-        Assert.Empty(grid.SelectedItems);
+        Assert.Equal(new[] { 2, 4 }, grid.SelectedItems.Select(o => o.Id).OrderBy(i => i));
 
         grid.SelectedItem = grid.Rows()[0].Item;
         Assert.Equal(6, grid.SelectedItem!.Id);

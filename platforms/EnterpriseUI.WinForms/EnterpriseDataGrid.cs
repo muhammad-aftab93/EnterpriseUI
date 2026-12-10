@@ -212,6 +212,34 @@ public partial class EnterpriseDataGrid<TItem> : Control, IThemeableControl, INo
     public IDataSource<TItem>? CustomDataSource { get => _engine.CustomDataSource; set => _engine.CustomDataSource = value; }
     public TItem? SelectedItem { get => _engine.SelectedItem; set => _engine.SelectedItem = value; }
     public IReadOnlyList<TItem> SelectedItems => _engine.SelectedItems;
+
+    /// <summary>Keeps selected rows and the focused row when paging, sorting, filtering, grouping or reloading (row selection modes).</summary>
+    [DefaultValue(true)]
+    public bool PersistSelection { get => _engine.PersistSelection; set => _engine.PersistSelection = value; }
+
+    /// <summary>Property path that identifies a row, for example "Id". Set it when the data source returns new objects on every read (server paging); otherwise rows are matched by reference.</summary>
+    [DefaultValue(null)]
+    public string? SelectionKeyField { get => _engine.SelectionKeyField; set => _engine.SelectionKeyField = value; }
+
+    /// <summary>Number of selected rows across all pages.</summary>
+    [Browsable(false)]
+    public int SelectedCount => _engine.SelectedCount;
+
+    public bool IsSelected(TItem item) => _engine.IsSelected(item);
+
+    /// <summary>True when rows are selected that are not on the page that is shown.</summary>
+    [Browsable(false)]
+    public bool HasSelectionOffPage => _engine.HasSelectionOffPage;
+    public void SelectItems(IEnumerable<TItem> items, bool append = false) { _engine.SelectItems(items, append); Invalidate(); }
+    public void ClearSelectedItems() { _engine.ClearSelectedItems(); Invalidate(); }
+    public Task SelectAllRecordsAsync(CancellationToken cancellationToken = default) => _engine.SelectAllRecordsAsync(cancellationToken);
+    public Task SelectAllAsync(CancellationToken cancellationToken = default) => _engine.SelectAllAsync(cancellationToken);
+    public void SelectPage() { _engine.SelectPage(); Invalidate(); }
+    public void DeselectPage() { _engine.DeselectPage(); Invalidate(); }
+
+    /// <summary>Header checkbox state: true when every row of the page is selected, null when some are, false when none.</summary>
+    [Browsable(false)]
+    public bool? PageSelectionState => _engine.PageSelectionState;
     public IReadOnlyList<TItem> RenderedItems => _engine.RenderedItems;
 
     public event EventHandler? DataWindowChanged { add => _engine.DataWindowChanged += value; remove => _engine.DataWindowChanged -= value; }
@@ -567,7 +595,7 @@ public partial class EnterpriseDataGrid<TItem> : Control, IThemeableControl, INo
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
-        CloseEditor(commit: false);
+        CloseEditor(commit: true);
         UpdateScrollBars();
     }
 

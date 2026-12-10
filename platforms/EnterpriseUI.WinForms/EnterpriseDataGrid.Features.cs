@@ -272,7 +272,9 @@ public partial class EnterpriseDataGrid<TItem>
         }
 
         var textLeft = items.Count == 0 ? S(8) : items[^1].Bounds.Right + S(12);
-        TextRenderer.DrawText(g, _engine.PagerText, Font, Mx(new Rectangle(textLeft, f.PagerTop, Math.Max(0, Width - textLeft - S(10)), f.PagerH)), p.Text, FlagsFor(ColumnTextAlignment.Right));
+        var selectedCount = _engine.SelectedCount;
+        var pagerText = selectedCount > 0 && _engine.IsPaged ? $"{_engine.PagerText}  |  {selectedCount:N0} selected" : _engine.PagerText;
+        TextRenderer.DrawText(g, pagerText, Font, Mx(new Rectangle(textLeft, f.PagerTop, Math.Max(0, Width - textLeft - S(10)), f.PagerH)), p.Text, FlagsFor(ColumnTextAlignment.Right));
     }
 
     private void HandlePagerClick(Frame f, Point location)
@@ -412,25 +414,57 @@ public partial class EnterpriseDataGrid<TItem>
         Invalidate();
         if (payload == null) return;
 
-        TItem? before = default;
-        if (insertion < _engine.TotalItemsCount && _engine.TryGetRowAt(insertion, out var row) && row.Kind == GridRowKind.Data) before = row.Item;
+        ResolveDropAnchor(insertion, out var before, out var after);
 
         var copy = (drgevent.KeyState & 8) == 8;
         if (ReferenceEquals(payload.Source, this))
         {
-            if (_engine.MoveRows(payload.Items, before)) AccessibilityAnnounce($"Moved {payload.Items.Count} rows");
+            if (_engine.MoveRows(payload.Items, before, after)) AccessibilityAnnounce($"Moved {payload.Items.Count} rows");
             return;
         }
 
         int? index = null;
-        if (before != null && _engine.DataSource is IList<TItem> list)
+        if (_engine.DataSource is IList<TItem> list)
         {
-            var at = list.IndexOf(before);
-            if (at >= 0) index = at;
+            if (before != null)
+            {
+                var at = list.IndexOf(before);
+                if (at >= 0) index = at;
+            }
+            else if (after != null)
+            {
+                var at = list.IndexOf(after);
+                if (at >= 0) index = at + 1;
+            }
         }
 
         var moved = payload.Source._engine.TransferRows(payload.Items, _engine, index, copy);
         AccessibilityAnnounce($"{(copy ? "Copied" : "Moved")} {moved} rows");
+    }
+
+    /// <summary>The data row the drop lands before, or when there is none on the page the last data row it lands after, so a drop below the last row of a page does not jump to the end of the whole list.</summary>
+    private void ResolveDropAnchor(int insertion, out TItem? before, out TItem? after)
+    {
+        before = default;
+        after = default;
+        var total = _engine.TotalItemsCount;
+        for (var i = Math.Max(0, insertion); i < total; i++)
+        {
+            if (_engine.TryGetRowAt(i, out var row) && row.Kind == GridRowKind.Data && row.Item != null)
+            {
+                before = row.Item;
+                return;
+            }
+        }
+
+        for (var i = Math.Min(insertion, total) - 1; i >= 0; i--)
+        {
+            if (_engine.TryGetRowAt(i, out var row) && row.Kind == GridRowKind.Data && row.Item != null)
+            {
+                after = row.Item;
+                return;
+            }
+        }
     }
 
     private void UpdateDragEffect(DragEventArgs e)
@@ -516,12 +550,18 @@ public partial class EnterpriseDataGrid<TItem>
     // Context menu, export
     // ------------------------------------------------------------------
 
-    private ToolStripMenuItem? _copyItem, _undoItem, _redoItem, _saveItem, _discardItem, _deleteItem, _expandGroups, _collapseGroups, _expandDetails, _collapseDetails, _editDialogItem;
+    private ToolStripMenuItem? _copyItem, _undoItem, _redoItem, _saveItem, _discardItem, _deleteItem, _expandGroups, _collapseGroups, _expandDetails, _collapseDetails, _editDialogItem, _selectAllPagesItem, _clearSelectionItem;
 
     private void BuildBodyContextMenu()
     {
         _copyItem = new ToolStripMenuItem("Copy", null, (_, _) => CopySelectionToClipboard()) { ShortcutKeyDisplayString = "Ctrl+C" };
-        var selectAll = new ToolStripMenuItem("Select All", null, (_, _) => _engine.Selection.SelectAll()) { ShortcutKeyDisplayString = "Ctrl+A" };
+        var selectAll = new ToolStripMenuItem("Select All", null, (_, _) => SelectAllRows()) { ShortcutKeyDisplayString = "Ctrl+A" };
+        _selectAllPagesItem = new ToolStripMenuItem("Select All Pages", null, async (_, _) =>
+        {
+            try { await _engine.SelectAllRecordsAsync(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        });
+        _clearSelectionItem = new ToolStripMenuItem("Clear Selection", null, (_, _) => _engine.ClearSelectedItems());
         _editDialogItem = new ToolStripMenuItem("Edit Row...", null, (_, _) =>
         {
             if (_engine.TryGetRowAt(_contextRow, out var row) && row.Item != null) ShowRowEditDialog(row.Item);
@@ -549,7 +589,7 @@ public partial class EnterpriseDataGrid<TItem>
 
         _bodyContextMenu.Items.AddRange(new ToolStripItem[]
         {
-            _copyItem, selectAll, search, _editDialogItem,
+            _copyItem, selectAll, _selectAllPagesItem, _clearSelectionItem, search, _editDialogItem,
             new ToolStripSeparator(),
             _undoItem, _redoItem, _saveItem, _discardItem, _deleteItem,
             new ToolStripSeparator(),
@@ -563,13 +603,15 @@ public partial class EnterpriseDataGrid<TItem>
     {
         var hasGroups = _engine.CurrentRequest.Groups.Count > 0;
         var hasDetails = _engine.EnableMasterDetail || _engine.Relations.Count > 0;
-        _copyItem!.Enabled = _engine.Selection.HasSelection && _engine.ClipboardCopyMode != GridClipboardCopyMode.None;
+        _copyItem!.Enabled = (_engine.Selection.HasSelection || _engine.HasSelectionOffPage) && _engine.ClipboardCopyMode != GridClipboardCopyMode.None;
+        _selectAllPagesItem!.Visible = _engine.IsPaged && _engine.PersistSelection && _engine.SelectionMode is GridSelectionMode.MultipleRows or GridSelectionMode.CheckboxRow;
+        _clearSelectionItem!.Enabled = _engine.SelectedCount > 0 || _engine.Selection.HasSelection;
         _editDialogItem!.Visible = _engine.EditMode is GridEditMode.PopupModal or GridEditMode.Form;
         _undoItem!.Enabled = _engine.CanUndo;
         _redoItem!.Enabled = _engine.CanRedo;
         _saveItem!.Visible = _discardItem!.Visible = _engine.IsBatchMode;
         _saveItem.Enabled = _discardItem.Enabled = _engine.HasPendingChanges;
-        _deleteItem!.Visible = AllowRowDelete;
+        _deleteItem!.Visible = AllowRowDelete && !IsCellSelectionMode;
         _deleteItem.Enabled = _engine.SelectedItems.Count > 0;
         _expandGroups!.Visible = _collapseGroups!.Visible = hasGroups;
         _expandDetails!.Visible = _collapseDetails!.Visible = hasDetails && !_engine.IsTreeMode;

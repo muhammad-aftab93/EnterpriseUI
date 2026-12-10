@@ -449,21 +449,21 @@ public partial class DataGrid<TItem>
             ValueSelector = column?.ValueSelector
         });
         Announce($"Grouped by {SortLabel(fieldName)}");
-        ResetAndRefresh();
+        ResetAndRefresh(resetGroups: true);
     }
 
     public void RemoveGroup(string fieldName)
     {
         if (CurrentRequest.Groups.RemoveAll(g => g.Member.Equals(fieldName, StringComparison.OrdinalIgnoreCase)) > 0)
         {
-            ResetAndRefresh();
+            ResetAndRefresh(resetGroups: true);
         }
     }
 
     public void ClearGroups()
     {
         CurrentRequest.Groups.Clear();
-        ResetAndRefresh();
+        ResetAndRefresh(resetGroups: true);
     }
 
     /// <summary>Changes the nesting order of the groups, as when dragging chips in the group panel.</summary>
@@ -476,7 +476,7 @@ public partial class DataGrid<TItem>
         if (CurrentRequest.Groups.IndexOf(group) == newIndex) return false;
         CurrentRequest.Groups.Remove(group);
         CurrentRequest.Groups.Insert(newIndex, group);
-        ResetAndRefresh();
+        ResetAndRefresh(resetGroups: true);
         return true;
     }
 
@@ -486,7 +486,7 @@ public partial class DataGrid<TItem>
         ArgumentNullException.ThrowIfNull(keySelector);
         RemoveGroup(fieldName);
         CurrentRequest.Groups.Add(new GroupDescriptor { Member = fieldName, KeySelector = keySelector, ValueSelector = FindColumn(fieldName)?.ValueSelector });
-        ResetAndRefresh();
+        ResetAndRefresh(resetGroups: true);
     }
 
     // ==========================================
@@ -501,7 +501,7 @@ public partial class DataGrid<TItem>
             return;
         }
 
-        column.Visible = visible;
+        KeepSelectionOnColumns(() => column.Visible = visible);
         OnPropertyChanged(nameof(Columns));
         Selection.SetBounds(TotalItemsCount, GridColumnLayout.OrderVisible(Columns).Count);
 
@@ -512,13 +512,27 @@ public partial class DataGrid<TItem>
         }
     }
 
+    /// <summary>Runs a column change and keeps the focused cell, selected columns and cell ranges on the same columns.</summary>
+    private void KeepSelectionOnColumns(Action change)
+    {
+        var before = GridColumnLayout.OrderVisible(Columns).ToList();
+        change();
+        var after = GridColumnLayout.OrderVisible(Columns).ToList();
+        var map = before.Select(c => after.FindIndex(a => ReferenceEquals(a, c))).ToArray();
+        if (before.Count == after.Count && map.Select((value, index) => value == index).All(same => same)) return;
+        Selection.RemapColumns(map, after.Count);
+    }
+
     public void ReorderColumn(string fieldName, int newIndex)
     {
         var column = FindColumn(fieldName);
         if (column != null && column.Reorderable && newIndex >= 0 && newIndex < Columns.Count)
         {
-            Columns.Remove(column);
-            Columns.Insert(newIndex, column);
+            KeepSelectionOnColumns(() =>
+            {
+                Columns.Remove(column);
+                Columns.Insert(newIndex, column);
+            });
             OnPropertyChanged(nameof(Columns));
         }
     }
@@ -591,12 +605,15 @@ public partial class DataGrid<TItem>
             }
         }
 
-        Columns.Remove(column);
-        Columns.Insert(target == null ? Columns.Count : Columns.IndexOf(target), column);
-        if (target != null)
+        KeepSelectionOnColumns(() =>
         {
-            column.PinPosition = target.PinPosition;
-        }
+            Columns.Remove(column);
+            Columns.Insert(target == null ? Columns.Count : Columns.IndexOf(target), column);
+            if (target != null)
+            {
+                column.PinPosition = target.PinPosition;
+            }
+        });
 
         OnPropertyChanged(nameof(Columns));
         return true;
@@ -607,7 +624,7 @@ public partial class DataGrid<TItem>
         var column = FindColumn(fieldName);
         if (column != null)
         {
-            column.PinPosition = position;
+            KeepSelectionOnColumns(() => column.PinPosition = position);
             OnPropertyChanged(nameof(Columns));
         }
     }
@@ -647,19 +664,22 @@ public partial class DataGrid<TItem>
         ArgumentNullException.ThrowIfNull(profile);
         var warnings = new List<string>();
         var states = profile.Columns.GroupBy(c => c.Field, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        foreach (var column in Columns)
+        KeepSelectionOnColumns(() =>
         {
-            if (states.TryGetValue(column.Field, out var state))
+            foreach (var column in Columns)
             {
-                column.Visible = state.Visible || !column.CanHide;
-                column.Width = state.Width;
-                column.PinPosition = state.PinPosition;
+                if (states.TryGetValue(column.Field, out var state))
+                {
+                    column.Visible = state.Visible || !column.CanHide;
+                    column.Width = state.Width;
+                    column.PinPosition = state.PinPosition;
+                }
             }
-        }
 
-        var ordered = Columns.OrderBy(c => states.TryGetValue(c.Field, out var s) ? s.DisplayIndex : int.MaxValue).ToList();
-        Columns.Clear();
-        Columns.AddRange(ordered);
+            var ordered = Columns.OrderBy(c => states.TryGetValue(c.Field, out var s) ? s.DisplayIndex : int.MaxValue).ToList();
+            Columns.Clear();
+            Columns.AddRange(ordered);
+        });
 
         CurrentRequest.Sorts.Clear();
         var sortSnapshots = profile.Sorts.Count > 0
@@ -705,7 +725,7 @@ public partial class DataGrid<TItem>
         }
 
         OnPropertyChanged(nameof(Columns));
-        ResetAndRefresh();
+        ResetAndRefresh(resetGroups: true);
         return warnings;
     }
 }

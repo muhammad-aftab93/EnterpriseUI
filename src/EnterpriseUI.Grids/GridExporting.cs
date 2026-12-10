@@ -121,8 +121,10 @@ public static class GridExporter
         }
         else
         {
-            items = await grid.ReadAllAsync(options.MaxRows, cancellationToken).ConfigureAwait(false);
-            if (options.CurrentPageOnly && grid.IsPaged)
+            var pageOnly = options.CurrentPageOnly && grid.IsPaged;
+            // Read everything first when exporting a page: a row limit applied before the page skip would cut the page off.
+            items = await grid.ReadAllAsync(pageOnly ? null : options.MaxRows, cancellationToken).ConfigureAwait(false);
+            if (pageOnly)
             {
                 items = items.Skip(grid.PageIndex * grid.PageSize).Take(grid.PageSize).ToList();
             }

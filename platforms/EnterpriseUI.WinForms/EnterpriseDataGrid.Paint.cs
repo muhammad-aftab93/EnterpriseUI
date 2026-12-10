@@ -865,7 +865,8 @@ public partial class EnterpriseDataGrid<TItem>
 
         var selection = _engine.Selection;
         var text = new StringBuilder($"Rows: {_engine.TotalRecordCount:N0}");
-        if (selection.SelectedRows.Count > 0) text.Append($"  |  Selected: {selection.SelectedRows.Count:N0}");
+        var selectedRows = _engine.SelectedCount;
+        if (selectedRows > 0) text.Append($"  |  Selected: {selectedRows:N0}");
         else if (selection.SelectedCellCount > 0 && selection.HasSelection) text.Append($"  |  Cells: {selection.SelectedCellCount:N0}");
         if (_engine.CurrentRequest.Groups.Count > 0) text.Append($"  |  Groups: {_engine.CurrentRequest.Groups.Count}");
         if (_engine.SearchResult is { MatchCount: > 0 } found) text.Append($"  |  Matches: {found.MatchCount:N0}");

@@ -132,7 +132,7 @@ public partial class DataGrid<TItem>
         }
 
         _infiniteLoaded += _pageSize;
-        OnPagingChanged();
+        OnPagingChanged(raisePageChanged: false);
         await LoadAsync(LoadKind.Window, cancellationToken).ConfigureAwait(true);
         return true;
     }
@@ -143,21 +143,20 @@ public partial class DataGrid<TItem>
         _verticalOffset = 0;
         _window = Array.Empty<TItem>();
         _windowStart = 0;
-        Selection.Clear();
-        _detailExpansions.Clear();
+        ResetSelectionForViewChange(clearAll: false, keepFocus: false);
         PageChanged?.Invoke(this, EventArgs.Empty);
         QueryChanged?.Invoke(this, EventArgs.Empty);
         Announce($"Page {_pageIndex + 1} of {PageCount}");
         _ = RefreshSafeAsync(LoadKind.Window);
     }
 
-    private void OnPagingChanged()
+    private void OnPagingChanged(bool raisePageChanged = true)
     {
         OnPropertyChanged(nameof(PageIndex));
         OnPropertyChanged(nameof(PageSize));
         OnPropertyChanged(nameof(PageCount));
         OnPropertyChanged(nameof(PagerText));
-        PageChanged?.Invoke(this, EventArgs.Empty);
+        if (raisePageChanged) PageChanged?.Invoke(this, EventArgs.Empty);
     }
 
     internal void Announce(string message, bool assertive = false) =>
