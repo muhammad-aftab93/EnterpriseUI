@@ -68,11 +68,23 @@ public partial class EnterpriseDataGrid<TItem>
         return new Rectangle(f.ExpanderW + (f.CheckW - size) / 2, rowBounds.Y + (rowBounds.Height - size) / 2, size, size);
     }
 
-    private CheckState HeaderCheckState()
+    private CheckState HeaderCheckState() => _engine.PageSelectionState switch
     {
-        var count = _engine.Selection.SelectedRows.Count;
-        if (count == 0) return CheckState.Unchecked;
-        return count >= _engine.TotalItemsCount ? CheckState.Checked : CheckState.Indeterminate;
+        true => CheckState.Checked,
+        false => CheckState.Unchecked,
+        _ => CheckState.Indeterminate
+    };
+
+    private async void SelectAllRows()
+    {
+        try
+        {
+            await _engine.SelectAllAsync();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A failed read leaves the selection as it was; the data source reports the failure on its own.
+        }
     }
 
     private IEnumerable<(string Member, Rectangle Bounds, Rectangle Close)> GetGroupChips(Frame f)
@@ -123,7 +135,7 @@ public partial class EnterpriseDataGrid<TItem>
     {
         var asc = new ToolStripMenuItem("Sort Ascending", null, (_, _) => SortContext(ListSortDirection.Ascending));
         var desc = new ToolStripMenuItem("Sort Descending", null, (_, _) => SortContext(ListSortDirection.Descending));
-        var clearSort = new ToolStripMenuItem("Clear Sorting", null, (_, _) => { _engine.ClearSort(); ClearSelection(); });
+        var clearSort = new ToolStripMenuItem("Clear Sorting", null, (_, _) => _engine.ClearSort());
         var clearFilter = new ToolStripMenuItem("Clear Filter", null, (_, _) => ClearColumnFilter(_contextColumn));
         var autoSize = new ToolStripMenuItem("Best Fit", null, (_, _) => AutoSizeColumn(_contextColumn));
         var autoSizeAll = new ToolStripMenuItem("Best Fit All Columns", null, (_, _) => BestFitAllColumns());
@@ -240,8 +252,11 @@ public partial class EnterpriseDataGrid<TItem>
                 case Keys.C:
                     CopySelectionToClipboard();
                     return;
+                case Keys.V:
+                    PasteFromClipboard();
+                    return;
                 case Keys.A:
-                    selection.SelectAll();
+                    SelectAllRows();
                     return;
                 case Keys.F:
                     if (_engine.EnableSearchPanel) ShowSearchPanel = true;
@@ -264,7 +279,7 @@ public partial class EnterpriseDataGrid<TItem>
             }
         }
 
-        switch (e.KeyCode)
+        switch (Rtl.FlipArrow(e.KeyCode, IsRtl))
         {
             case Keys.Down: selection.Move(1, 0, e.Shift); break;
             case Keys.Up: selection.Move(-1, 0, e.Shift); break;
@@ -283,7 +298,7 @@ public partial class EnterpriseDataGrid<TItem>
             case Keys.Escape:
                 if (_searchPanel.Visible) ShowSearchPanel = false;
                 break;
-            case Keys.Delete when AllowRowDelete && _engine.SelectedItems.Count > 0:
+            case Keys.Delete when AllowRowDelete && !IsCellSelectionMode && _engine.SelectedItems.Count > 0:
                 _engine.RemoveRows(_engine.SelectedItems.ToList());
                 break;
             case Keys.Apps:
@@ -318,7 +333,8 @@ public partial class EnterpriseDataGrid<TItem>
         var prefix = _typeAhead;
         try
         {
-            var start = Math.Max(0, selection.FocusedRow) + (prefix.Length == 1 ? 1 : 0);
+            var pageStart = _engine.IsPaged ? _engine.PageIndex * _engine.PageSize : 0;
+            var start = pageStart + Math.Max(0, selection.FocusedRow) + (prefix.Length == 1 ? 1 : 0);
             var found = await _engine.FindRowByPrefixAsync(f.Ordered[index].Field, prefix, start);
             if (found < 0 && start > 0) found = await _engine.FindRowByPrefixAsync(f.Ordered[index].Field, prefix, 0);
             if (found >= 0 && !IsDisposed) _engine.FocusRow(found, index);
@@ -378,7 +394,14 @@ public partial class EnterpriseDataGrid<TItem>
     public void CopySelectionToClipboard()
     {
         var selection = _engine.Selection;
-        if (!selection.HasSelection || _engine.ClipboardCopyMode == GridClipboardCopyMode.None) return;
+        if (_engine.ClipboardCopyMode == GridClipboardCopyMode.None) return;
+        if (!IsCellSelectionMode && _engine.HasSelectionOffPage)
+        {
+            _ = CopySelectedRecordsAsync();
+            return;
+        }
+
+        if (!selection.HasSelection) return;
 
         var columns = GridColumnLayout.OrderVisible(_engine.Columns);
         var cells = new SortedDictionary<int, SortedSet<int>>();
@@ -404,14 +427,93 @@ public partial class EnterpriseDataGrid<TItem>
         }
 
         if (text.Length == 0) return;
+        SetClipboardText(text.ToString());
+    }
+
+    /// <summary>Copies every selected row, including rows selected on other pages, in the current sort order.</summary>
+    private async Task CopySelectedRecordsAsync()
+    {
+        try
+        {
+            var all = await _engine.ReadAllAsync();
+            if (IsDisposed) return;
+
+            var columns = GridColumnLayout.OrderVisible(_engine.Columns);
+            var text = new StringBuilder();
+            if (_engine.ClipboardCopyMode == GridClipboardCopyMode.CellsWithHeaders)
+            {
+                text.AppendLine(string.Join('\t', columns.Select(c => string.IsNullOrEmpty(c.Title) ? c.Field : c.Title)));
+            }
+
+            foreach (var item in all)
+            {
+                if (item == null || !_engine.IsSelected(item)) continue;
+                var row = new GridRow<TItem> { Kind = GridRowKind.Data, Item = item, RowObject = item };
+                text.AppendLine(string.Join('\t', columns.Select(c => CellText(row, c).Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '))));
+            }
+
+            if (text.Length > 0) SetClipboardText(text.ToString());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The rows could not be read, so nothing is copied; the data source reports the failure on its own.
+        }
+    }
+
+    private static void SetClipboardText(string text)
+    {
         try
         {
             // Another application can hold the clipboard for a moment; retry a few times and then give up quietly.
-            Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, text.ToString()), true, 8, 60);
+            Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, text), true, 8, 60);
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {
         }
+    }
+
+    /// <summary>Pastes tab-separated clipboard text into editable cells, starting at the focused cell.</summary>
+    public void PasteFromClipboard()
+    {
+        if (_engine.EditMode == GridEditMode.None) return;
+
+        string? clip;
+        try
+        {
+            clip = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            return;
+        }
+
+        var selection = _engine.Selection;
+        if (string.IsNullOrEmpty(clip) || selection.FocusedRow < 0) return;
+
+        var columns = GridColumnLayout.OrderVisible(_engine.Columns);
+        var startColumn = Math.Max(0, selection.FocusedColumn);
+        var lines = clip!.Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
+        var failures = new List<string>();
+        var applied = 0;
+        for (var r = 0; r < lines.Length; r++)
+        {
+            if (!_engine.TryGetRowAt(selection.FocusedRow + r, out var row) || row.Kind != GridRowKind.Data || row.Item == null) continue;
+
+            var cells = lines[r].Split('\t');
+            for (var c = 0; c < cells.Length && startColumn + c < columns.Count; c++)
+            {
+                var column = columns[startColumn + c];
+                if (!CanEdit(column)) continue;
+
+                var result = _engine.TryEditCell(row.Item, column.Field, cells[c].Trim());
+                if (result.Success) applied++;
+                else failures.AddRange(result.Errors.Select(error => error.Message));
+            }
+        }
+
+        if (applied > 0) CellEdited?.Invoke(this, $"Pasted {applied} cell(s)");
+        if (failures.Count > 0) AccessibilityAnnounce($"{failures.Count} pasted value(s) were rejected. {failures[0]}", assertive: true);
+        Invalidate();
     }
 
     protected override void OnMouseWheel(MouseEventArgs e)
@@ -438,8 +540,13 @@ public partial class EnterpriseDataGrid<TItem>
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
+        e = Lm(e);
         Focus();
-        CloseEditor(commit: true);
+        if (!TryCloseEditor(commit: true, keepOpenOnError: true))
+        {
+            _editor?.Focus();
+            return;
+        }
 
         var f = ComputeFrame();
         var x = e.X - f.Gutter;
@@ -454,7 +561,7 @@ public partial class EnterpriseDataGrid<TItem>
         {
             if (f.CheckW > 0 && Rectangle.Inflate(HeaderCheckRect(f), S(4), S(4)).Contains(e.Location))
             {
-                if (HeaderCheckState() == CheckState.Checked) _engine.Selection.Clear(); else _engine.Selection.SelectAll();
+                if (HeaderCheckState() == CheckState.Checked) _engine.DeselectPage(); else SelectAllRows();
                 return;
             }
 
@@ -561,7 +668,7 @@ public partial class EnterpriseDataGrid<TItem>
 
         var ctrl = (ModifierKeys & Keys.Control) == Keys.Control;
         var shift = (ModifierKeys & Keys.Shift) == Keys.Shift;
-        if (AllowRowDrag && selection.IsRowSelected(slot.Index) && !ctrl && !shift && selection.SelectedRows.Count > 1)
+        if (AllowRowDrag && selection.IsRowSelected(slot.Index) && !ctrl && !shift && _engine.SelectedCount > 1)
         {
             _drag = DragMode.RowPress;
             _dragStart = e.Location;
@@ -582,6 +689,7 @@ public partial class EnterpriseDataGrid<TItem>
         var covered = IsCellSelectionMode ? selection.IsCellSelected(slot.Index, columnIndex) : selection.IsRowSelected(slot.Index);
         if (!covered) selection.Click(slot.Index, columnIndex);
         _contextRow = slot.Index;
+        SyncPopupDirection();
         _bodyContextMenu.Show(this, PointToClient(Cursor.Position));
     }
 
@@ -592,7 +700,8 @@ public partial class EnterpriseDataGrid<TItem>
         {
             if (slot.Index != _engine.Selection.FocusedRow) continue;
             _contextRow = slot.Index;
-            _bodyContextMenu.Show(this, new Point(f.Gutter + S(24), slot.Bounds.Bottom));
+            SyncPopupDirection();
+            _bodyContextMenu.Show(this, new Point(MxX(f.Gutter + S(24)), slot.Bounds.Bottom));
             return;
         }
     }
@@ -600,6 +709,7 @@ public partial class EnterpriseDataGrid<TItem>
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        e = Lm(e);
         var f = ComputeFrame();
         var x = e.X - f.Gutter;
 
@@ -662,6 +772,21 @@ public partial class EnterpriseDataGrid<TItem>
         _engine.Selection.Drag(slot.Index, columnIndex);
     }
 
+    private string? TruncatedCellText(Frame f, GridRow<TItem> row, ColumnSlot colSlot)
+    {
+        var column = colSlot.Column;
+        var value = CellValue(row, column);
+        if (ResolveType(column, value) is GridColumnType.Boolean or GridColumnType.Progress or GridColumnType.Command) return null;
+
+        var text = _engine.FormatCellValue(column, value);
+        if (string.IsNullOrEmpty(text)) return null;
+
+        var available = (int)colSlot.Width - S(16);
+        if (_engine.IsTreeMode && f.Ordered.Count > 0 && ReferenceEquals(column, f.Ordered[0])) available -= row.Level * S(16) + S(20);
+        var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+        return width > available ? text : null;
+    }
+
     private void UpdateHover(Frame f, Point location)
     {
         var x = location.X - f.Gutter;
@@ -694,6 +819,7 @@ public partial class EnterpriseDataGrid<TItem>
             {
                 var errors = _engine.GetCellErrors(slot.Row.Item!, colSlot.Column.Field);
                 if (errors.Count > 0) tip = string.Join(Environment.NewLine, errors.Select(error => error.Message));
+                else if (TruncatedCellText(f, slot.Row, colSlot) is { } truncated) tip = truncated;
             }
         }
 
@@ -714,6 +840,8 @@ public partial class EnterpriseDataGrid<TItem>
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        var screenLocation = e.Location;
+        e = Lm(e);
         var f = ComputeFrame();
         var x = e.X - f.Gutter;
         var mode = _drag;
@@ -761,7 +889,8 @@ public partial class EnterpriseDataGrid<TItem>
             if (hit >= 0)
             {
                 _contextColumn = f.Layout.Slots[hit].Column;
-                _headerContextMenu.Show(this, e.Location);
+                SyncPopupDirection();
+                _headerContextMenu.Show(this, screenLocation);
             }
             return;
         }
@@ -836,7 +965,7 @@ public partial class EnterpriseDataGrid<TItem>
         if (slot == null) return;
 
         var ctrl = (ModifierKeys & Keys.Control) == Keys.Control;
-        if (_engine.EnableFiltering && column.Filterable && Rectangle.Inflate(FilterIconRect(slot, f), S(4), S(4)).Contains(PointToClient(Cursor.Position)))
+        if (_engine.EnableFiltering && column.Filterable && Rectangle.Inflate(FilterIconRect(slot, f), S(4), S(4)).Contains(Lp(PointToClient(Cursor.Position))))
         {
             ShowFilterPopup(column, slot, f);
             return;
@@ -874,6 +1003,7 @@ public partial class EnterpriseDataGrid<TItem>
     {
         base.OnMouseDoubleClick(e);
         if (e.Button != MouseButtons.Left) return;
+        e = Lm(e);
 
         var f = ComputeFrame();
         var x = e.X - f.Gutter;
@@ -927,7 +1057,7 @@ public partial class EnterpriseDataGrid<TItem>
         var truncated = all.Count >= FilterListLimit;
         var selected = column.ExcelFilterValues.Count > 0 ? new HashSet<object>(column.ExcelFilterValues) : new HashSet<object>(all);
 
-        var panel = new Panel { Size = new Size(S(260), S(340)), BackColor = p.Surface, Padding = new Padding(S(8)) };
+        var panel = new Panel { Size = new Size(S(260), S(340)), BackColor = p.Surface, Padding = new Padding(S(8)), RightToLeft = IsRtl ? RightToLeft.Yes : RightToLeft.No };
         var search = new TextBox { Dock = DockStyle.Top, PlaceholderText = "Search values", BackColor = p.Surface, ForeColor = p.Text, Font = Font, AccessibleName = "Search filter values" };
         var note = new Label
         {
@@ -1004,7 +1134,9 @@ public partial class EnterpriseDataGrid<TItem>
         };
 
         Populate();
-        _filterDropDown.Show(this, new Point(Math.Max(0, (int)slot.Right + f.Gutter - panel.Width), f.HeaderTop + f.HeaderH));
+        SyncPopupDirection();
+        var popupLeft = Mx(new Rectangle((int)slot.Left + f.Gutter, 0, (int)slot.Width, 0)).X;
+        _filterDropDown.Show(this, new Point(Math.Max(0, IsRtl ? popupLeft : (int)slot.Right + f.Gutter - panel.Width), f.HeaderTop + f.HeaderH));
         search.Focus();
     }
 }

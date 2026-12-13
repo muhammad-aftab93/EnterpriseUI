@@ -22,8 +22,37 @@ internal static class ShellNative
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] private static extern IntPtr GetFocus();
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    private const int GwlExStyle = -20, WsExLayoutRtl = 0x400000;
+
+    /// <summary>True when the control must mirror its own painting: RightToLeft is Yes and the system is not already mirroring its window (WS_EX_LAYOUTRTL).</summary>
+    public static bool IsRtl(Control control)
+    {
+        if (!Rtl.On(control)) return false;
+        if (control.IsHandleCreated) return (GetWindowLong(control.Handle, GwlExStyle) & WsExLayoutRtl) == 0;
+        return control is not Form { RightToLeftLayout: true };
+    }
+
+    public static RightToLeft Direction(Control control) => IsRtl(control) ? RightToLeft.Yes : RightToLeft.No;
+
     /// <summary>Thickness of the invisible sizing frame a maximized window extends beyond the screen.</summary>
-    public static int MaximizedOverhang(uint dpi) => GetSystemMetricsForDpi(SmCxSizeFrame, dpi) + GetSystemMetricsForDpi(SmCxPaddedBorder, dpi);
+    public static int MaximizedOverhang(uint dpi)
+    {
+        try
+        {
+            return GetSystemMetricsForDpi(SmCxSizeFrame, dpi) + GetSystemMetricsForDpi(SmCxPaddedBorder, dpi);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return GetSystemMetrics(SmCxSizeFrame) + GetSystemMetrics(SmCxPaddedBorder);
+        }
+    }
+
+    /// <summary>The control that currently owns the keyboard focus, if it is one of this process's controls.</summary>
+    public static Control? FocusedControl() => Control.FromHandle(GetFocus());
 
     public static Point PointFromLParam(IntPtr lParam)
     {
@@ -62,12 +91,105 @@ internal static class ShellNative
     }
 
     /// <summary>Opens the window's system menu at a screen point and runs the chosen command.</summary>
-    public static void ShowSystemMenu(IntPtr hwnd, Point screen)
+    public static void ShowSystemMenu(IntPtr hwnd, Point screen, bool rightAlign = false)
     {
         var menu = GetSystemMenu(hwnd, false);
         if (menu == IntPtr.Zero) return;
-        const uint ReturnCommand = 0x100;
-        var command = TrackPopupMenuEx(menu, ReturnCommand, screen.X, screen.Y, hwnd, IntPtr.Zero);
+        const uint ReturnCommand = 0x100, RightAlign = 0x8;
+        var command = TrackPopupMenuEx(menu, ReturnCommand | (rightAlign ? RightAlign : 0), screen.X, screen.Y, hwnd, IntPtr.Zero);
         if (command != 0) PostMessage(hwnd, WmSysCommand, (IntPtr)command, IntPtr.Zero);
+    }
+}
+
+/// <summary>Accessible parent of painted shell elements; children are created on demand from the owner's current layout.</summary>
+internal sealed class ShellContainerAccessibleObject : Control.ControlAccessibleObject
+{
+    private readonly AccessibleRole _role;
+    private readonly Func<int> _count;
+    private readonly Func<int, AccessibleObject?> _child;
+    private readonly Func<int> _focused;
+
+    public ShellContainerAccessibleObject(Control owner, AccessibleRole role, Func<int> count, Func<int, AccessibleObject?> child, Func<int> focused) : base(owner)
+    {
+        _role = role;
+        _count = count;
+        _child = child;
+        _focused = focused;
+    }
+
+    public override AccessibleRole Role => _role;
+    public override int GetChildCount() => _count();
+    public override AccessibleObject? GetChild(int index) => index < 0 || index >= _count() ? null : _child(index);
+
+    public override AccessibleObject? GetFocused()
+    {
+        var index = _focused();
+        return Owner.Focused && index >= 0 ? GetChild(index) : null;
+    }
+}
+
+/// <summary>Accessible object for one painted element such as a caption button, tab or status panel.</summary>
+internal sealed class ShellItemAccessibleObject : AccessibleObject
+{
+    private readonly Control _owner;
+    private readonly AccessibleObject _parent;
+    private readonly AccessibleRole _role;
+    private readonly Func<string?> _name;
+    private readonly Func<Rectangle> _bounds;
+    private readonly Func<AccessibleStates> _state;
+    private readonly string? _action;
+    private readonly Action? _invoke;
+    private readonly Action? _select;
+    private readonly Func<string?>? _value;
+
+    public ShellItemAccessibleObject(Control owner, AccessibleObject parent, AccessibleRole role, Func<string?> name, Func<Rectangle> bounds, Func<AccessibleStates> state, string? action = null, Action? invoke = null, Action? select = null, Func<string?>? value = null)
+    {
+        _owner = owner;
+        _parent = parent;
+        _role = role;
+        _name = name;
+        _bounds = bounds;
+        _state = state;
+        _action = action;
+        _invoke = invoke;
+        _select = select;
+        _value = value;
+    }
+
+    public override AccessibleObject? Parent => _parent;
+    public override AccessibleRole Role => _role;
+    public override string? Name { get => _name(); set { } }
+    public override string? Value { get => _value != null ? _value() : _name(); set { } }
+    public override string? DefaultAction => _action;
+
+    public override Rectangle Bounds
+    {
+        get
+        {
+            var bounds = _bounds();
+            return bounds.IsEmpty ? Rectangle.Empty : _owner.RectangleToScreen(bounds);
+        }
+    }
+
+    public override AccessibleStates State
+    {
+        get
+        {
+            var state = _state();
+            if (!_owner.Enabled) state |= AccessibleStates.Unavailable;
+            if (!_owner.ClientRectangle.IntersectsWith(_bounds())) state |= AccessibleStates.Offscreen;
+            return state;
+        }
+    }
+
+    public override void DoDefaultAction()
+    {
+        if (_owner.Enabled) _invoke?.Invoke();
+    }
+
+    public override void Select(AccessibleSelection flags)
+    {
+        if (flags.HasFlag(AccessibleSelection.TakeFocus)) _owner.Focus();
+        if (flags.HasFlag(AccessibleSelection.TakeFocus) || flags.HasFlag(AccessibleSelection.TakeSelection)) _select?.Invoke();
     }
 }

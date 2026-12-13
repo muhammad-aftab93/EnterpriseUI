@@ -34,13 +34,14 @@ public partial class DataGrid<TItem>
             var row = Selection.SelectedRows.Count > 0
                 ? (Selection.SelectedRows.Contains(Selection.FocusedRow) ? Selection.FocusedRow : Selection.SelectedRows.Min())
                 : Selection.CellRanges.Count > 0 ? Selection.CellRanges[0].RowFrom : -1;
-            return row >= 0 && TryGetItemAt(row, out var item) ? item : default;
+            if (row >= 0 && TryGetItemAt(row, out var item)) return item;
+            return Persists && _picked.Count > 0 ? _picked.Values.First() : default;
         }
         set
         {
             if (value == null)
             {
-                Selection.Clear();
+                ClearSelectedItems();
                 return;
             }
 
@@ -49,13 +50,20 @@ public partial class DataGrid<TItem>
             {
                 Selection.Click(index, Math.Max(0, Selection.FocusedColumn));
             }
+            else
+            {
+                SelectItems(new[] { value });
+            }
         }
     }
 
+    /// <summary>Selected items; with <see cref="PersistSelection"/> this includes rows selected on other pages.</summary>
     public IReadOnlyList<TItem> SelectedItems
     {
         get
         {
+            if (Persists) return ResolveSelectedItems();
+
             var rows = new SortedSet<int>(Selection.SelectedRows);
             foreach (var range in Selection.CellRanges)
             {
@@ -832,7 +840,7 @@ public partial class DataGrid<TItem>
             IsBatchMode));
         if (IsBatchMode) _pendingDeleted.AddRange(removed.Select(r => (object)r.Item!));
         (_boundDataSource as IInvalidatableDataSource)?.Invalidate();
-        Selection.Clear();
+        ForgetRemovedPicks(removed.Select(r => r.Item));
         _ = RefreshSafeAsync(LoadKind.Data);
         return removed.Count;
     }
@@ -861,10 +869,11 @@ public partial class DataGrid<TItem>
     }
 
     /// <summary>
-    /// Moves rows (kept in their source order) so they sit directly before <paramref name="before"/>, or at the end when it is null or not in the list.
-    /// One undo step; works on in-memory list sources.
+    /// Moves rows (kept in their source order) so they sit directly before <paramref name="before"/>, or directly after <paramref name="after"/>
+    /// when there is no row to go before (a drop below the last row of a page). Without either they go to the end.
+    /// An anchor that is itself being moved is replaced by the nearest row that stays. One undo step; works on in-memory list sources.
     /// </summary>
-    public bool MoveRows(IEnumerable<TItem> items, TItem? before)
+    public bool MoveRows(IEnumerable<TItem> items, TItem? before, TItem? after = default)
     {
         ArgumentNullException.ThrowIfNull(items);
         if (_dataSource is not IList<TItem> { IsReadOnly: false } list) return false;
@@ -875,8 +884,24 @@ public partial class DataGrid<TItem>
         if (moved.Count == 0) return false;
 
         var remaining = original.Where(i => !selected.Contains(i)).ToList();
-        var at = before == null ? -1 : remaining.FindIndex(i => ReferenceEquals(i, before) || EqualityComparer<TItem>.Default.Equals(i, before));
-        if (at < 0) at = remaining.Count;
+        bool Same(TItem a, TItem b) => ReferenceEquals(a, b) || EqualityComparer<TItem>.Default.Equals(a, b);
+
+        var at = remaining.Count;
+        if (before != null)
+        {
+            var anchor = original.FindIndex(i => Same(i, before));
+            while (anchor >= 0 && anchor < original.Count && selected.Contains(original[anchor])) anchor++;
+            if (anchor >= 0 && anchor < original.Count) at = remaining.FindIndex(i => Same(i, original[anchor]));
+            if (at < 0) at = remaining.Count;
+        }
+        else if (after != null)
+        {
+            var anchor = original.FindIndex(i => Same(i, after));
+            while (anchor >= 0 && selected.Contains(original[anchor])) anchor--;
+            if (anchor >= 0) at = remaining.FindIndex(i => Same(i, original[anchor])) + 1;
+            else if (original.Any(i => Same(i, after))) at = 0;
+        }
+
         var result = remaining.Take(at).Concat(moved).Concat(remaining.Skip(at)).ToList();
         if (result.SequenceEqual(original, IdentityComparer<TItem>.Instance)) return false;
 
@@ -902,14 +927,18 @@ public partial class DataGrid<TItem>
 
         var added = 0;
         var at = targetIndex;
+        var transferred = new List<TItem>(list.Count);
         foreach (var item in list)
         {
             var toAdd = copy && clone != null ? clone(item) : item;
-            if (target.AddRow(toAdd, at)) added++;
+            if (!target.AddRow(toAdd, at)) continue;
+            added++;
+            transferred.Add(item);
             if (at != null) at++;
         }
 
-        if (!copy && !ReferenceEquals(target, this)) RemoveRows(list);
+        // Only rows the target accepted leave this grid.
+        if (!copy && !ReferenceEquals(target, this)) RemoveRows(transferred);
         return added;
     }
 }

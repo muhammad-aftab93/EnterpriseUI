@@ -39,6 +39,9 @@ public class EnterpriseAboutBox : EnterpriseForm
     private readonly EnterpriseButtonControl _infoButton = new() { Text = "System info", Variant = EnterpriseButtonVariant.Outline, Size = new Size(110, 32) };
     private readonly EnterpriseButtonControl _copyButton = new() { Text = "Copy", Variant = EnterpriseButtonVariant.Outline, Size = new Size(80, 32) };
     private readonly EnterpriseButtonControl _okButton = new() { Text = "OK", DialogResult = DialogResult.OK, Size = new Size(90, 32) };
+    private readonly System.Windows.Forms.Timer _copyReset = new() { Interval = 2000 };
+    private readonly FlowLayoutPanel _buttonRow = new() { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
+    private readonly Panel _contentPanel = new() { Dock = DockStyle.Fill, Padding = new Padding(24, 20, 24, 12) };
     private string _productName = string.Empty;
     private string _versionText = string.Empty;
     private string _company = string.Empty;
@@ -56,7 +59,6 @@ public class EnterpriseAboutBox : EnterpriseForm
         MinimizeBox = false;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(560, 330);
         TitleBar.ShowIcon = false;
         _product.Font = new Font(Font.FontFamily, 16f, FontStyle.Bold);
 
@@ -69,25 +71,72 @@ public class EnterpriseAboutBox : EnterpriseForm
         var body = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         body.Controls.AddRange(new Control[] { _description, _link });
 
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
-        buttons.Controls.Add(_okButton);
-        buttons.Controls.Add(_copyButton);
-        buttons.Controls.Add(_infoButton);
+        _buttonRow.Controls.Add(_okButton);
+        _buttonRow.Controls.Add(_copyButton);
+        _buttonRow.Controls.Add(_infoButton);
 
-        var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24, 20, 24, 12) };
-        content.Controls.Add(_systemInfo);
-        content.Controls.Add(body);
-        content.Controls.Add(head);
-        content.Controls.Add(buttons);
-        Controls.Add(content);
+        _contentPanel.Controls.Add(_systemInfo);
+        _contentPanel.Controls.Add(body);
+        _contentPanel.Controls.Add(head);
+        _contentPanel.Controls.Add(_buttonRow);
+        Controls.Add(_contentPanel);
         AcceptButton = _okButton;
         CancelButton = _okButton;
 
         _link.LinkClicked += (_, _) => OpenLink();
         _infoButton.Click += (_, _) => ToggleSystemInfo();
-        _copyButton.Click += (_, _) => CopyInfo();
+        _copyButton.Click += (_, _) => ReportCopy(CopyInfo());
+        _copyReset.Tick += (_, _) =>
+        {
+            _copyReset.Stop();
+            _copyButton.Text = "Copy";
+        };
+        ApplyMetrics();
+        ClientSize = new Size(S(560), S(330));
         ApplyTheme();
         Refresh_();
+    }
+
+    private int S(int logical) => (int)Math.Round(logical * DeviceDpi / 96.0);
+
+    private void ApplyMetrics()
+    {
+        _logo.Size = new Size(S(72), S(72));
+        _logo.Margin = ShellNative.IsRtl(this) ? new Padding(S(16), 0, 0, 0) : new Padding(0, 0, S(16), 0);
+        _product.MaximumSize = new Size(S(480), 0);
+        _copyright.MaximumSize = new Size(S(480), 0);
+        _copyright.Margin = new Padding(0, S(2), 0, 0);
+        _version.Margin = new Padding(0, S(2), 0, 0);
+        _description.MaximumSize = new Size(S(470), 0);
+        _description.Margin = new Padding(0, S(12), 0, 0);
+        _link.Margin = new Padding(0, S(8), 0, 0);
+        _systemInfo.Height = S(120);
+        _infoButton.Size = new Size(S(110), S(32));
+        _copyButton.Size = new Size(S(100), S(32));
+        _okButton.Size = new Size(S(90), S(32));
+        _buttonRow.Height = S(44);
+        _buttonRow.Padding = new Padding(0, S(6), 0, 0);
+        _contentPanel.Padding = new Padding(S(24), S(20), S(24), S(12));
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        ApplyMetrics();
+        ClientSize = new Size(S(560), S(330));
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        ApplyMetrics();
+    }
+
+    private void ReportCopy(bool copied)
+    {
+        _copyButton.Text = copied ? "Copied" : "Copy failed";
+        _copyReset.Stop();
+        _copyReset.Start();
     }
 
     [DefaultValue("")]
@@ -266,5 +315,11 @@ public class EnterpriseAboutBox : EnterpriseForm
         _systemInfo.BackColor = c.Alt;
         _systemInfo.ForeColor = c.Text;
         foreach (var label in new[] { _product, _version, _copyright, _description }) label.BackColor = c.Surface;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _copyReset.Dispose();
+        base.Dispose(disposing);
     }
 }

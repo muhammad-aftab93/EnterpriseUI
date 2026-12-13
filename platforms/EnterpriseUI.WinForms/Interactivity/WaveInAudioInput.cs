@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using EnterpriseUI.Editors.Interactivity;
 
-// Cleanup calls into winmm cannot be recovered from; only waveInOpen is checked.
+// Teardown calls into winmm cannot be recovered from; only the setup calls are checked.
 #pragma warning disable CA1806
 
 namespace EnterpriseUI.WinForms;
@@ -45,10 +45,18 @@ public sealed class WaveInAudioInput : IAudioInput
     private readonly object _gate = new();
     private IntPtr _handle;
     private Thread? _pump;
+    private SynchronizationContext? _context;
     private volatile bool _running;
 
     public AudioFormat Format => AudioFormat.Speech16kMono;
 
+    /// <summary>When true, <see cref="DataAvailable"/> and <see cref="Error"/> are posted to the <see cref="SynchronizationContext"/> current at <see cref="Start"/> (the UI thread); when false (default) they are raised on the capture thread.</summary>
+    public bool MarshalToCapturingContext { get; set; }
+
+    /// <summary>Raised when capture fails after it started (for example a buffer cannot be re-queued); call <see cref="Stop"/> afterwards.</summary>
+    public event Action<Exception>? Error;
+
+    /// <summary>Raised for each captured chunk, on the capture thread unless <see cref="MarshalToCapturingContext"/> is set.</summary>
     public event Action<byte[]>? DataAvailable;
 
     public void Start()
@@ -66,24 +74,75 @@ public sealed class WaveInAudioInput : IAudioInput
                 AvgBytesPerSec = (uint)Format.BytesPerSecond
             };
             var result = waveInOpen(out _handle, WaveMapper, ref format, _signal.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, CallbackEvent);
-            if (result != MmsyserrNoError) throw new InvalidOperationException($"No microphone is available (error {result}).");
-
-            var size = Marshal.SizeOf<WaveHdr>();
-            var bufferSize = Format.BytesPerSecond / 20;
-            for (var i = 0; i < BufferCount; i++)
+            if (result != MmsyserrNoError)
             {
-                _buffers[i] = Marshal.AllocHGlobal(bufferSize);
-                _headers[i] = Marshal.AllocHGlobal(size);
-                Marshal.StructureToPtr(new WaveHdr { Data = _buffers[i], BufferLength = (uint)bufferSize }, _headers[i], false);
-                waveInPrepareHeader(_handle, _headers[i], size);
-                waveInAddBuffer(_handle, _headers[i], size);
+                _handle = IntPtr.Zero;
+                throw new InvalidOperationException($"No microphone is available (error {result}).");
             }
 
+            try
+            {
+                var size = Marshal.SizeOf<WaveHdr>();
+                var bufferSize = Format.BytesPerSecond / 20;
+                for (var i = 0; i < BufferCount; i++)
+                {
+                    _buffers[i] = Marshal.AllocHGlobal(bufferSize);
+                    _headers[i] = Marshal.AllocHGlobal(size);
+                    Marshal.StructureToPtr(new WaveHdr { Data = _buffers[i], BufferLength = (uint)bufferSize }, _headers[i], false);
+                    Check(waveInPrepareHeader(_handle, _headers[i], size), "prepare a buffer");
+                    Check(waveInAddBuffer(_handle, _headers[i], size), "queue a buffer");
+                }
+
+                Check(waveInStart(_handle), "start capture");
+            }
+            catch
+            {
+                ReleaseResources();
+                throw;
+            }
+
+            _context = MarshalToCapturingContext ? SynchronizationContext.Current : null;
             _running = true;
             _pump = new Thread(Pump) { IsBackground = true, Name = "Microphone capture" };
             _pump.Start();
-            waveInStart(_handle);
         }
+    }
+
+    private static void Check(uint result, string step)
+    {
+        if (result != MmsyserrNoError) throw new InvalidOperationException($"Microphone could not {step} (error {result}).");
+    }
+
+    private void Raise(Action action)
+    {
+        var context = _context;
+        if (context == null) action();
+        else context.Post(_ => action(), null);
+    }
+
+    // Caller holds _gate.
+    private void ReleaseResources()
+    {
+        var size = Marshal.SizeOf<WaveHdr>();
+        if (_handle != IntPtr.Zero) waveInReset(_handle);
+        for (var i = 0; i < BufferCount; i++)
+        {
+            if (_headers[i] != IntPtr.Zero)
+            {
+                if (_handle != IntPtr.Zero) waveInUnprepareHeader(_handle, _headers[i], size);
+                Marshal.FreeHGlobal(_headers[i]);
+                _headers[i] = IntPtr.Zero;
+            }
+
+            if (_buffers[i] != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(_buffers[i]);
+                _buffers[i] = IntPtr.Zero;
+            }
+        }
+
+        if (_handle != IntPtr.Zero) waveInClose(_handle);
+        _handle = IntPtr.Zero;
     }
 
     private void Pump()
@@ -100,12 +159,20 @@ public sealed class WaveInAudioInput : IAudioInput
                 {
                     var data = new byte[header.BytesRecorded];
                     Marshal.Copy(header.Data, data, 0, data.Length);
-                    DataAvailable?.Invoke(data);
+                    Raise(() => DataAvailable?.Invoke(data));
                 }
 
+                uint requeue;
                 lock (_gate)
                 {
-                    if (_running) waveInAddBuffer(_handle, _headers[i], size);
+                    requeue = _running ? waveInAddBuffer(_handle, _headers[i], size) : MmsyserrNoError;
+                }
+
+                if (requeue != MmsyserrNoError)
+                {
+                    var error = new InvalidOperationException($"Microphone could not queue a buffer (error {requeue}).");
+                    Raise(() => Error?.Invoke(error));
+                    return;
                 }
             }
         }
@@ -128,18 +195,8 @@ public sealed class WaveInAudioInput : IAudioInput
         pump?.Join(500);
         lock (_gate)
         {
-            var size = Marshal.SizeOf<WaveHdr>();
-            for (var i = 0; i < BufferCount; i++)
-            {
-                if (_headers[i] == IntPtr.Zero) continue;
-                waveInUnprepareHeader(_handle, _headers[i], size);
-                Marshal.FreeHGlobal(_headers[i]);
-                Marshal.FreeHGlobal(_buffers[i]);
-                _headers[i] = _buffers[i] = IntPtr.Zero;
-            }
-
-            waveInClose(_handle);
-            _handle = IntPtr.Zero;
+            ReleaseResources();
+            _context = null;
         }
     }
 

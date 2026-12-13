@@ -53,14 +53,16 @@ flowchart TD
 
 ## 3. Built-In Themes
 
-EnterpriseUI ships with 6 production-ready themes, each with Light and Dark modes:
+EnterpriseUI ships with 6 theme families, each with Light and Dark modes, plus a High Contrast theme. See [ThemeFamilies.md](ThemeFamilies.md) for palettes, metrics and the mapping strategy.
 
-1. **Fluent** (`BuiltInThemes.CreateFluent`): Microsoft Fluent Design 2 / Windows 11 style.
-2. **Material** (`BuiltInThemes.CreateMaterial`): Google Material Design 3 elevation system.
-3. **Bootstrap** (`BuiltInThemes.CreateBootstrap`): Bootstrap 5.3+ web standards.
-4. **Office** (`BuiltInThemes.CreateOffice`): Microsoft 365 / Office desktop look and feel.
-5. **Modern** (`BuiltInThemes.CreateModern`): Contemporary slate/indigo SaaS aesthetic.
-6. **Default** (`BuiltInThemes.CreateDefault`): Neutral enterprise standard.
+1. **Fluent** (`BuiltInThemes.CreateFluent`): Windows 11 style, rounded, airy. This is also the default (`CreateDefault`).
+2. **Material** (`BuiltInThemes.CreateMaterial`): indigo accent, elevation shadows, generous padding.
+3. **Ribbon** (`BuiltInThemes.CreateRibbon`): desktop-productivity look, square corners, compact controls, deep-blue accent on a grey canvas.
+4. **Horizon** (`BuiltInThemes.CreateHorizon`): flat, soft blue-grey, light borders, small corner radius.
+5. **Glacier** (`BuiltInThemes.CreateGlacier`): light-blue, defined borders, slightly rounded, blue-tinted elevation.
+6. **Slate** (`BuiltInThemes.CreateSlate`): neutral graphite, teal accent with a violet second accent, tinted header, 6 px corners.
+7. **Aqua** (`CreateAqua`), **Crystal** (`CreateCrystal`), **Metro** (`CreateMetro`): pill/glossy, gradient and square-flat styles. See `docs/Themes/ThemeFamilies.md` for the shape, fill and line tokens (`button-shape`, `button-fill`, `grid-lines`, ...) that every family sets.
+7. **HighContrast** (`BuiltInThemes.CreateHighContrast`): black and white variants with square corners and no shadows.
 
 ---
 
@@ -112,7 +114,7 @@ Create bespoke brand themes with full token inheritance:
 
 ```csharp
 var customCorporateTheme = ThemeBuilder.Create("AcmeCorporate")
-    .BasedOn(ThemeType.Modern)
+    .BasedOn(ThemeType.Horizon)
     .WithColorScheme(ColorScheme.Light)
     .WithPrimaryColor("#ff6600", hover: "#e65c00", active: "#cc5200")
     .WithFontFamily("'Inter', 'Segoe UI', sans-serif")
@@ -127,7 +129,33 @@ ThemeManager.Instance.ApplyTheme(customCorporateTheme);
 
 ---
 
-## 7. Theme Designer Application
+## 7. Accents, Density and Windows Sync
+
+Accents and density apply on top of any theme without registering new themes. `ThemeManager.CurrentTheme` is the result; `ThemeManager.BaseTheme` is the theme as registered.
+
+```csharp
+var manager = ThemeManager.Instance;
+manager.SetAccent("Teal");                 // swatch name from ThemeAccents.Swatches, or "#0f9d58"
+manager.SetDensity(ThemeDensity.Compact);  // scales control-height, control-padding-x/y and font-size-base
+manager.ApplyTheme("Ribbon-Dark");         // accent and density stay
+manager.SetAccent(null);                   // back to the family's own colors
+```
+
+- An accent replaces `primary`, `primary-hover`, `primary-active` and `primary-text`. It is moved toward black (light) or white (dark) until it reaches 3.6:1 against the surface, so focus rings, sort glyphs and selection stay visible. High contrast themes ignore it.
+- `ThemeBuilder.WithAccent`, `WithSecondaryAccent` and `WithDensity` build the same result into a custom theme; explicit `WithToken` calls win.
+- Optional tokens `header-back`, `hover-back`, `selection-back`, `focus-ring` and `accent-secondary` override what controls otherwise derive from `primary` and `surface`. Slate sets `header-back` and `accent-secondary`.
+- `Chrome.Radius` and `Chrome.RadiusLarge` (WinForms) read `border-radius` and `border-radius-lg`, so Ribbon and High Contrast paint square corners and Slate 6 px. Buttons and surface panels follow the theme until `CornerRadius` is set.
+- Primary buttons paint hover and pressed from `primary-hover` and `primary-active`.
+- `EnterpriseThemeEngine.GetColor` resolves `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()` (over the theme surface); `GetPixels` and `GetControlHeight` read length tokens.
+
+```csharp
+// Follow the Windows app light/dark mode (and optionally the accent color) from the UI thread at startup.
+WindowsThemeSync.Enable(followDarkMode: true, followAccent: false);
+```
+
+---
+
+## 8. Theme Designer Application
 
 The `EnterpriseUI.ThemeDesigner` tooling package provides programmatic and UI capabilities to:
 - Visually adjust token colors, typography, and metrics.

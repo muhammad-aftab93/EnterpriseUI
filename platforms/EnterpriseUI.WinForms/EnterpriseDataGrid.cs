@@ -212,6 +212,34 @@ public partial class EnterpriseDataGrid<TItem> : Control, IThemeableControl, INo
     public IDataSource<TItem>? CustomDataSource { get => _engine.CustomDataSource; set => _engine.CustomDataSource = value; }
     public TItem? SelectedItem { get => _engine.SelectedItem; set => _engine.SelectedItem = value; }
     public IReadOnlyList<TItem> SelectedItems => _engine.SelectedItems;
+
+    /// <summary>Keeps selected rows and the focused row when paging, sorting, filtering, grouping or reloading (row selection modes).</summary>
+    [DefaultValue(true)]
+    public bool PersistSelection { get => _engine.PersistSelection; set => _engine.PersistSelection = value; }
+
+    /// <summary>Property path that identifies a row, for example "Id". Set it when the data source returns new objects on every read (server paging); otherwise rows are matched by reference.</summary>
+    [DefaultValue(null)]
+    public string? SelectionKeyField { get => _engine.SelectionKeyField; set => _engine.SelectionKeyField = value; }
+
+    /// <summary>Number of selected rows across all pages.</summary>
+    [Browsable(false)]
+    public int SelectedCount => _engine.SelectedCount;
+
+    public bool IsSelected(TItem item) => _engine.IsSelected(item);
+
+    /// <summary>True when rows are selected that are not on the page that is shown.</summary>
+    [Browsable(false)]
+    public bool HasSelectionOffPage => _engine.HasSelectionOffPage;
+    public void SelectItems(IEnumerable<TItem> items, bool append = false) { _engine.SelectItems(items, append); Invalidate(); }
+    public void ClearSelectedItems() { _engine.ClearSelectedItems(); Invalidate(); }
+    public Task SelectAllRecordsAsync(CancellationToken cancellationToken = default) => _engine.SelectAllRecordsAsync(cancellationToken);
+    public Task SelectAllAsync(CancellationToken cancellationToken = default) => _engine.SelectAllAsync(cancellationToken);
+    public void SelectPage() { _engine.SelectPage(); Invalidate(); }
+    public void DeselectPage() { _engine.DeselectPage(); Invalidate(); }
+
+    /// <summary>Header checkbox state: true when every row of the page is selected, null when some are, false when none.</summary>
+    [Browsable(false)]
+    public bool? PageSelectionState => _engine.PageSelectionState;
     public IReadOnlyList<TItem> RenderedItems => _engine.RenderedItems;
 
     public event EventHandler? DataWindowChanged { add => _engine.DataWindowChanged += value; remove => _engine.DataWindowChanged -= value; }
@@ -328,6 +356,14 @@ public partial class EnterpriseDataGrid<TItem> : Control, IThemeableControl, INo
     private float DpiScale => DeviceDpi / 96f;
     private int S(double logical) => (int)Math.Round(logical * DpiScale);
 
+    // Layout and hit-testing run in left-to-right (logical) coordinates; painting and child controls mirror them through Mx in RTL.
+    private bool IsRtl => Rtl.On(this);
+    private Rectangle Mx(Rectangle r) => IsRtl ? Rtl.Mirror(r, ClientSize.Width) : r;
+    private int MxX(int x) => IsRtl ? ClientSize.Width - x : x;
+    private int MxLine(int x) => IsRtl ? ClientSize.Width - 1 - x : x;
+    private Point Lp(Point p) => IsRtl ? new Point(ClientSize.Width - 1 - p.X, p.Y) : p;
+    private MouseEventArgs Lm(MouseEventArgs e) => IsRtl ? new MouseEventArgs(e.Button, e.Clicks, ClientSize.Width - 1 - e.X, e.Y, e.Delta) : e;
+
     private Frame ComputeFrame()
     {
         var ordered = GridColumnLayout.OrderVisible(_engine.Columns);
@@ -413,7 +449,7 @@ public partial class EnterpriseDataGrid<TItem> : Control, IThemeableControl, INo
             _firstRow = Math.Clamp(_firstRow, 0, maxFirst);
             _horizontalOffset = (int)Math.Round(f.Layout.HorizontalOffset);
 
-            _vScroll.SetBounds(ClientSize.Width - _vScroll.Width, f.BodyTop, _vScroll.Width, Math.Max(0, f.BodyBottom - f.BodyTop));
+            _vScroll.SetBounds(IsRtl ? 0 : ClientSize.Width - _vScroll.Width, f.BodyTop, _vScroll.Width, Math.Max(0, f.BodyBottom - f.BodyTop));
             _vScroll.Minimum = 0;
             _vScroll.Maximum = Math.Max(0, _engine.TotalItemsCount - 1);
             _vScroll.LargeChange = f.FullRows;
@@ -421,7 +457,7 @@ public partial class EnterpriseDataGrid<TItem> : Control, IThemeableControl, INo
             _vScroll.Value = Math.Clamp(_firstRow, _vScroll.Minimum, Math.Max(_vScroll.Minimum, _vScroll.Maximum));
 
             var region = Math.Max(1, (int)(f.Layout.ScrollableRight - f.Layout.ScrollableLeft));
-            _hScroll.SetBounds(0, f.SummaryTop + f.SummaryH, Math.Max(0, ClientSize.Width - (_vScroll.Visible ? _vScroll.Width : 0)), _hScroll.Height);
+            _hScroll.SetBounds(IsRtl && _vScroll.Visible ? _vScroll.Width : 0, f.SummaryTop + f.SummaryH, Math.Max(0, ClientSize.Width - (_vScroll.Visible ? _vScroll.Width : 0)), _hScroll.Height);
             _hScroll.Minimum = 0;
             _hScroll.LargeChange = region;
             _hScroll.SmallChange = S(24);
@@ -559,14 +595,33 @@ public partial class EnterpriseDataGrid<TItem> : Control, IThemeableControl, INo
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
-        CloseEditor(commit: false);
+        CloseEditor(commit: true);
         UpdateScrollBars();
     }
 
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        SyncPopupDirection();
         UpdateScrollBars();
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        CloseEditor(commit: false);
+        SyncPopupDirection();
+        UpdateScrollBars();
+        Invalidate();
+    }
+
+    // Context menus are not children, so they do not inherit the grid's direction.
+    private void SyncPopupDirection()
+    {
+        var direction = IsRtl ? RightToLeft.Yes : RightToLeft.No;
+        _headerContextMenu.RightToLeft = direction;
+        _bodyContextMenu.RightToLeft = direction;
+        _filterDropDown.RightToLeft = direction;
     }
 
     protected override void OnDpiChangedAfterParent(EventArgs e)
@@ -697,16 +752,23 @@ public partial class EnterpriseDataGrid<TItem> : Control, IThemeableControl, INo
         return value is bool ? GridColumnType.Boolean : GridColumnType.Text;
     }
 
-    private static TextFormatFlags FlagsFor(ColumnTextAlignment alignment)
+    // Left and Right mean start and end of the reading order, so they swap sides in RTL.
+    private TextFormatFlags FlagsFor(ColumnTextAlignment alignment)
     {
+        var rtl = IsRtl;
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+        if (rtl) flags |= TextFormatFlags.RightToLeft;
         return alignment switch
         {
             ColumnTextAlignment.Center => flags | TextFormatFlags.HorizontalCenter,
-            ColumnTextAlignment.Right => flags | TextFormatFlags.Right,
-            _ => flags | TextFormatFlags.Left
+            ColumnTextAlignment.Right => flags | (rtl ? TextFormatFlags.Left : TextFormatFlags.Right),
+            _ => flags | (rtl ? TextFormatFlags.Right : TextFormatFlags.Left)
         };
     }
+
+    private TextFormatFlags StartText => FlagsFor(ColumnTextAlignment.Left);
+
+    private TextFormatFlags Reading(TextFormatFlags flags) => IsRtl ? flags | TextFormatFlags.RightToLeft : flags;
 
     private static int ColumnIndexOf(Frame f, GridColumn column) => f.Ordered.IndexOf(column);
 

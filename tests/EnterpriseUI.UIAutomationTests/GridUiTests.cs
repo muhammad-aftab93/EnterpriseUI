@@ -586,6 +586,34 @@ public class KeyboardAndSelectionTests
     }
 
     [Fact]
+    public void ControlCCopiesRowsSelectedOnOtherPagesInDisplayOrder()
+    {
+        RunSta(() =>
+        {
+            using var grid = CreateGrid(60, g =>
+            {
+                g.SelectionMode = GridSelectionMode.MultipleRows;
+                g.PagingMode = GridPagingMode.Client;
+                g.PageSize = 10;
+            });
+            grid.Selection.Click(1, 0);
+            grid.Key(Keys.PageDown | Keys.Control);
+            PumpUntil(() => grid.PageIndex == 1);
+            grid.Selection.Click(0, 0, ctrl: true);
+            Assert.True(grid.HasSelectionOffPage);
+
+            Clipboard.Clear();
+            grid.Key(Keys.C | Keys.Control);
+            PumpUntil(() => Clipboard.ContainsText());
+
+            var lines = Clipboard.GetText().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r')).ToArray();
+            Assert.Equal(3, lines.Length);
+            Assert.StartsWith("2\t", lines[1]);
+            Assert.StartsWith("11\t", lines[2]);
+        });
+    }
+
+    [Fact]
     public void ControlCCopiesTheSelectedRowsWithHeadersAndTypeAheadFindsRows()
     {
         RunSta(() =>
@@ -635,6 +663,41 @@ public class PagingGroupingAndEditingTests
             Assert.Equal(11, first.Id);
             using var bitmap = grid.Render();
             Assert.NotEqual(Pixel(bitmap, grid.S(90), y), Pixel(bitmap, grid.S(90), y - grid.S(60)));
+        });
+    }
+
+    [Fact]
+    public void CheckedRowsSurvivePagingAndSortingAndShowInTheHeaderAndPager()
+    {
+        RunSta(() =>
+        {
+            using var grid = CreateGrid(95, g =>
+            {
+                g.SelectionMode = GridSelectionMode.CheckboxRow;
+                g.PagingMode = GridPagingMode.Client;
+                g.PageSize = 10;
+            });
+            var y = grid.S(32) + grid.S(15);
+
+            grid.Click(grid.S(14), y);
+            grid.Click(grid.S(14), y + grid.S(30));
+            grid.Key(Keys.PageDown | Keys.Control);
+            PumpUntil(() => grid.PageIndex == 1);
+
+            Assert.Empty(grid.SelectedIndices);
+            Assert.Equal(2, grid.SelectedCount);
+            grid.Click(grid.S(14), y);
+            Assert.Equal(3, grid.SelectedCount);
+
+            grid.SortBy("Id", ListSortDirection.Descending);
+            PumpUntil(() => grid.TryGetItemAt(0, out var top) && top.Id == 95);
+            Assert.Equal(3, grid.SelectedCount);
+            Assert.Equal(new[] { 1, 2, 11 }, grid.SelectedItems.Select(i => i.Id).OrderBy(i => i).ToArray());
+
+            // Sorting returns to the first page; Select All adds that page to the rows checked elsewhere.
+            Assert.Equal(0, grid.PageIndex);
+            grid.Key(Keys.A | Keys.Control);
+            Assert.Equal(13, grid.SelectedCount);
         });
     }
 

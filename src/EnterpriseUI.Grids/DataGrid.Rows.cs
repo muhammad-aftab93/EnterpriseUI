@@ -190,7 +190,7 @@ public partial class DataGrid<TItem>
             BuildRows();
             _hasResult = true;
             _isLoading = false;
-            RaiseDataWindowChanged();
+            RaiseDataWindowChanged(freshData: true);
             return;
         }
 
@@ -213,7 +213,7 @@ public partial class DataGrid<TItem>
 
         _hasResult = true;
         _isLoading = false;
-        RaiseDataWindowChanged();
+        RaiseDataWindowChanged(freshData: true);
 
         if (RunningTotalColumns().Any())
         {
@@ -284,6 +284,7 @@ public partial class DataGrid<TItem>
 
     private void BuildRows()
     {
+        MarkSearchStale(rowsReady: true);
         _groupNodes.Clear();
         _detailNodes.Clear();
         var rows = new List<RowRef>(_materialized.Length + 16);

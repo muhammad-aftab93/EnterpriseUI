@@ -19,10 +19,10 @@ Controls, models, and services have different platform coverage. Consult the com
 ### 1. Million-Row Virtualized DataGrid (Light & Dark Themes)
 Constant-memory `O(1)` viewport virtualization over 1,000,000 records with multi-column sorting, hierarchical grouping, stacked header bands, inline conditional data bars, master-detail expansion, and live 8-format code generation.
 
-#### Light Theme (`Windows-Light` / `Fluent-Light`)
+#### Light Theme (`Fluent-Light`)
 ![DataGrid - Light Theme](docs/Screenshots/DataGrid%20-%20Light.png)
 
-#### Dark Theme (`Fluent-Dark` / `Obsidian-Dark`)
+#### Dark Theme (`Fluent-Dark`)
 ![DataGrid - Dark Theme](docs/Screenshots/DataGrid%20-%20Dark.png)
 
 ---

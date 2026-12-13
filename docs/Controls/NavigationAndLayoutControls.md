@@ -1,6 +1,6 @@
 # Navigation, Menus, Containers and Docking
 
-All controls below live in `EnterpriseUI.WinForms`, follow the active theme, scale with DPI, support the keyboard and expose accessible names, roles and states. The library builds for `net8.0-windows` and .NET Framework 4.8.
+All controls below live in `EnterpriseUI.WinForms`, follow the active theme, scale with DPI and run on `net8.0-windows` and .NET Framework 4.8. Painted controls (navigation pane, nav bar, breadcrumb, binding navigator, sparkline, page view, panorama, dock host) support the keyboard and expose accessible items; see [Known limitations](#known-limitations) for the exceptions.
 
 | Control | Purpose |
 | :--- | :--- |
@@ -37,6 +37,12 @@ var style = resolver.Resolve(button);
 ## Design time
 
 Panels, the navigation pane, page view, divider, sparkline and customizable layout have smart tags (`EnterpriseUI.WinForms.Design`) for their main properties.
+
+## Known limitations
+
+- Right-to-left is mirrored in the navigation pane, compact nav bar, breadcrumb, page view, panorama, dock host (including its splitters, tab strips and floating windows), split panel, customizable layout, divider and group panel: layout, painting, arrow keys and drop-down menus follow `RightToLeft`. Right-to-left visual quality has not been verified on screen.
+- `EnterpriseCustomizableLayout` moves (Ctrl+arrows), resizes (Shift+arrows), hides (Delete) and restores (Insert) items from the keyboard in customization mode and exposes its items as accessible children; `EnterpriseDockHost` exposes its splitters as accessible separators whose value is the panel size.
+- Only MSAA is implemented. UI Automation pattern providers are not possible here: the `AccessibleObject` pattern APIs are internal in .NET 8. Screen reader behavior is not verified.
 
 ## Demonstrations
 

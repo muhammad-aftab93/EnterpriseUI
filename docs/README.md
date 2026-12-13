@@ -34,6 +34,7 @@ Welcome to the comprehensive technical documentation for the **EnterpriseUI Comp
 - [Navigation, Menus, Containers and Docking](Controls/NavigationAndLayoutControls.md)
 - [Data Management Controls (List, Tree, PropertyGrid, DataEntry, CardView, Pivot, TreeMap, HeatMap and more)](Controls/DataManagementControls.md)
 - [Interactive Controls (AIPrompt, Buttons, Carousel, Chat, InlineAIAssistant, Label, ProgressBar, Rating, Rotator, SmartPaste, SpeechToText, StepProgressBar, TrackBar, WaitingBar, VirtualKeyboard, Callout, NotifyIcon)](Controls/InteractiveControls.md)
+- [Button](Controls/Button.md): [feature comparison with a commercial reference button](Controls/ButtonFeatureComparison.md), [migration guide](Controls/ButtonMigrationGuide.md), [architecture and sequence diagrams](Controls/ButtonArchitecture.md), [implementation review](Controls/ButtonImplementationReview.md)
 - [EnterpriseRibbonBar Navigation](Controls/UnifiedControlsCatalog.md#21-ribbonbar-navigation)
 - [EnterpriseDockManager & Layout System](Controls/UnifiedControlsCatalog.md#22-dockmanager-layout)
 - [EnterpriseScheduler & RFC 5545 Recurrence Engine](Controls/UnifiedControlsCatalog.md#23-scheduler-scheduling)
@@ -44,7 +45,7 @@ Welcome to the comprehensive technical documentation for the **EnterpriseUI Comp
 
 ### 6. Theming & Design Tokens
 - [Design Token Architecture & Inventory](Themes/ThemingEngineAndTokens.md)
-- [Built-In Themes (Fluent, Material, Bootstrap, Office, Modern)](Themes/ThemingEngineAndTokens.md#3-built-in-themes)
+- [Built-In Themes (Fluent, Material, Ribbon, Horizon, Glacier, Slate)](Themes/ThemingEngineAndTokens.md#3-built-in-themes)
 - [CSS Variable Architecture](Themes/ThemingEngineAndTokens.md#4-css-variable-compilation)
 - [Runtime Theme Switching & ThemeBuilder](Themes/ThemingEngineAndTokens.md#5-runtime-theme-hot-reloading)
 - [Theme Designer Application](Themes/ThemingEngineAndTokens.md#7-theme-designer-application)

@@ -2,32 +2,12 @@ using EnterpriseUI.Abstractions.Theming;
 
 namespace EnterpriseUI.Theming.Themes;
 
+/// <summary>
+/// Built-in theme families: Fluent, Material, Ribbon, Horizon, Glacier, Slate, Aqua, Crystal and Metro (each with light and dark variants) and HighContrast.
+/// Palettes and metrics are defined as design tokens; see docs/Themes/ThemeFamilies.md for the mapping strategy and limits.
+/// </summary>
 public static class BuiltInThemes
 {
-    public static Theme CreateStudio(ColorScheme scheme = ColorScheme.Light) => CreateProfile("Studio", scheme, 30, 8, "#0067C0", "#75B6FF", "#F6F7F9", "#202020", "#C9CDD3");
-    public static Theme CreateModernOffice(ColorScheme scheme = ColorScheme.Light) => CreateProfile("ModernOffice", scheme, 36, 12, "#087F75", "#66D4C7", "#FFFFFF", "#24272B", "#CBD2D8");
-    public static Theme CreateCompactBusiness(ColorScheme scheme = ColorScheme.Light) => CreateProfile("CompactBusiness", scheme, 26, 6, "#245E9A", "#8FC3ED", "#F8FAFB", "#23272C", "#B8C2CC");
-
-    private static Theme CreateProfile(string name, ColorScheme scheme, int height, int padding, string lightPrimary, string darkPrimary, string lightSurface, string darkSurface, string border)
-    {
-        if (scheme is not (ColorScheme.Light or ColorScheme.Dark))
-            throw new ArgumentOutOfRangeException(nameof(scheme), scheme, "This theme profile supports only light and dark variants.");
-        var dark = scheme == ColorScheme.Dark;
-        return ThemeBuilder.Create(name + (dark ? "-Dark" : "-Light"))
-            .BasedOn(CreateFluent(scheme))
-            .WithPrimaryColor(dark ? darkPrimary : lightPrimary, dark ? "#B5E1FF" : "#124D79", dark ? "#5B99C8" : "#103B60", dark ? "#101820" : "#FFFFFF")
-            .WithToken(DesignTokens.Surface, dark ? darkSurface : lightSurface)
-            .WithToken(DesignTokens.SurfaceAlt, dark ? "#30363D" : "#EEF2F5")
-            .WithToken(DesignTokens.BorderColor, dark ? "#646F7A" : border)
-            .WithToken(DesignTokens.FontFamily, "'Segoe UI', sans-serif")
-            .WithToken(DesignTokens.FontSizeBase, "13px")
-            .WithToken(DesignTokens.ControlHeight, height + "px")
-            .WithToken(DesignTokens.ControlPaddingX, padding + "px")
-            .WithToken(DesignTokens.ControlPaddingY, "4px")
-            .WithToken(DesignTokens.BorderRadius, name == "CompactBusiness" ? "2px" : "4px")
-            .Build();
-    }
-
     public static Theme CreateFluent(ColorScheme scheme = ColorScheme.Light)
     {
         var isDark = scheme == ColorScheme.Dark;
@@ -74,252 +54,455 @@ public static class BuiltInThemes
             [DesignTokens.TransitionTiming] = "cubic-bezier(0.1, 0.9, 0.2, 1.0)"
         };
 
+        ApplyStyle(tokens, "rounded", "flat", 1, false, "box", "rounded", "flat", false, "horizontal", "rounded", "underline", "thin", "pill", 0.12);
+
+
         return new Theme(isDark ? "Fluent-Dark" : "Fluent-Light", ThemeType.Fluent, scheme, tokens);
     }
 
+    /// <summary>Indigo, flat, elevation-based family with generous control padding.</summary>
     public static Theme CreateMaterial(ColorScheme scheme = ColorScheme.Light)
     {
         var isDark = scheme == ColorScheme.Dark;
         var tokens = new Dictionary<string, string>
         {
-            [DesignTokens.Primary] = isDark ? "#d0bcff" : "#6750a4",
-            [DesignTokens.PrimaryHover] = isDark ? "#e8def8" : "#7d5260",
-            [DesignTokens.PrimaryActive] = isDark ? "#c4adfc" : "#4f378b",
-            [DesignTokens.PrimaryText] = isDark ? "#381e72" : "#ffffff",
+            [DesignTokens.Primary] = isDark ? "#9fa8da" : "#3f51b5",
+            [DesignTokens.PrimaryHover] = isDark ? "#b3bbe3" : "#303f9f",
+            [DesignTokens.PrimaryActive] = isDark ? "#8c97d2" : "#283593",
+            [DesignTokens.PrimaryText] = isDark ? "#1a237e" : "#ffffff",
 
-            [DesignTokens.Secondary] = isDark ? "#ccc2dc" : "#625b71",
-            [DesignTokens.SecondaryHover] = isDark ? "#e8def8" : "#7a7289",
-            [DesignTokens.SecondaryText] = isDark ? "#332d41" : "#ffffff",
+            [DesignTokens.Secondary] = isDark ? "#4a4a4a" : "#eeeeee",
+            [DesignTokens.SecondaryHover] = isDark ? "#555555" : "#e0e0e0",
+            [DesignTokens.SecondaryText] = isDark ? "#ffffff" : "#212121",
 
             [DesignTokens.Success] = "#4caf50",
             [DesignTokens.Warning] = "#ff9800",
             [DesignTokens.Danger] = "#f44336",
             [DesignTokens.Info] = "#2196f3",
 
-            [DesignTokens.Background] = isDark ? "#141218" : "#fef7ff",
-            [DesignTokens.Surface] = isDark ? "#211f26" : "#f7f2fa",
-            [DesignTokens.SurfaceAlt] = isDark ? "#2b2930" : "#ece6f0",
-            [DesignTokens.BorderColor] = isDark ? "#938f99" : "#79747e",
-            [DesignTokens.BorderColorHover] = isDark ? "#cac4d0" : "#49454f",
+            [DesignTokens.Background] = isDark ? "#303030" : "#fafafa",
+            [DesignTokens.Surface] = isDark ? "#424242" : "#ffffff",
+            [DesignTokens.SurfaceAlt] = isDark ? "#4a4a4a" : "#f5f5f5",
+            [DesignTokens.BorderColor] = isDark ? "#616161" : "#e0e0e0",
+            [DesignTokens.BorderColorHover] = isDark ? "#9e9e9e" : "#9e9e9e",
 
             [DesignTokens.FontFamily] = "'Roboto', 'Segoe UI', -apple-system, sans-serif",
             [DesignTokens.FontSizeBase] = "14px",
             [DesignTokens.FontSizeSm] = "12px",
             [DesignTokens.FontSizeLg] = "16px",
-            [DesignTokens.TextColor] = isDark ? "#e6e1e5" : "#1d1b20",
-            [DesignTokens.TextMuted] = isDark ? "#938f99" : "#49454f",
+            [DesignTokens.TextColor] = isDark ? "#ffffff" : "#212121",
+            [DesignTokens.TextMuted] = isDark ? "#bdbdbd" : "#757575",
 
-            [DesignTokens.BorderRadius] = "8px",
-            [DesignTokens.BorderRadiusSm] = "4px",
-            [DesignTokens.BorderRadiusLg] = "16px",
-            [DesignTokens.ControlHeight] = "40px",
+            [DesignTokens.BorderRadius] = "4px",
+            [DesignTokens.BorderRadiusSm] = "2px",
+            [DesignTokens.BorderRadiusLg] = "8px",
+            [DesignTokens.ControlHeight] = "36px",
             [DesignTokens.ControlPaddingX] = "16px",
             [DesignTokens.ControlPaddingY] = "8px",
 
-            [DesignTokens.ShadowSm] = "0px 1px 3px 1px rgba(0, 0, 0, 0.15)",
-            [DesignTokens.ShadowMd] = "0px 2px 6px 2px rgba(0, 0, 0, 0.15)",
-            [DesignTokens.ShadowLg] = "0px 4px 8px 3px rgba(0, 0, 0, 0.15)",
-            [DesignTokens.TransitionDuration] = "200ms",
-            [DesignTokens.TransitionTiming] = "cubic-bezier(0.2, 0.0, 0, 1.0)"
+            [DesignTokens.ShadowSm] = "0 1px 3px rgba(0,0,0,0.2), 0 1px 1px rgba(0,0,0,0.14)",
+            [DesignTokens.ShadowMd] = "0 3px 5px -1px rgba(0,0,0,0.2), 0 6px 10px rgba(0,0,0,0.14)",
+            [DesignTokens.ShadowLg] = "0 8px 10px -5px rgba(0,0,0,0.2), 0 16px 24px 2px rgba(0,0,0,0.14)",
+            [DesignTokens.TransitionDuration] = "250ms",
+            [DesignTokens.TransitionTiming] = "cubic-bezier(0.4, 0, 0.2, 1)"
         };
+
+        ApplyStyle(tokens, "rounded", "flat", 1, true, "underline", "rounded", "flat", false, "horizontal", "rectangle", "underline", "thin", "square", 0.12);
+
 
         return new Theme(isDark ? "Material-Dark" : "Material-Light", ThemeType.Material, scheme, tokens);
     }
 
-    public static Theme CreateBootstrap(ColorScheme scheme = ColorScheme.Light)
+    /// <summary>Desktop-productivity family: square corners, compact controls, deep-blue accent on a grey canvas.</summary>
+    public static Theme CreateRibbon(ColorScheme scheme = ColorScheme.Light)
     {
         var isDark = scheme == ColorScheme.Dark;
         var tokens = new Dictionary<string, string>
         {
-            [DesignTokens.Primary] = isDark ? "#3d8bfd" : "#0d6efd",
-            [DesignTokens.PrimaryHover] = isDark ? "#0b5ed7" : "#0b5ed7",
-            [DesignTokens.PrimaryActive] = isDark ? "#0a58ca" : "#0a58ca",
-            [DesignTokens.PrimaryText] = "#ffffff",
+            [DesignTokens.Primary] = isDark ? "#5b9bd5" : "#2b579a",
+            [DesignTokens.PrimaryHover] = isDark ? "#78aee0" : "#3e6db5",
+            [DesignTokens.PrimaryActive] = isDark ? "#3f7fc0" : "#1e3e6f",
+            [DesignTokens.PrimaryText] = isDark ? "#0b0b0b" : "#ffffff",
 
-            [DesignTokens.Secondary] = isDark ? "#828a91" : "#6c757d",
-            [DesignTokens.SecondaryHover] = isDark ? "#5c636a" : "#5a6268",
-            [DesignTokens.SecondaryText] = "#ffffff",
+            [DesignTokens.Secondary] = isDark ? "#444444" : "#e6e6e6",
+            [DesignTokens.SecondaryHover] = isDark ? "#505050" : "#d4d4d4",
+            [DesignTokens.SecondaryText] = isDark ? "#f0f0f0" : "#444444",
 
-            [DesignTokens.Success] = "#198754",
-            [DesignTokens.Warning] = "#ffc107",
-            [DesignTokens.Danger] = "#dc3545",
-            [DesignTokens.Info] = "#0dcaf0",
+            [DesignTokens.Success] = "#217346",
+            [DesignTokens.Warning] = "#d83b01",
+            [DesignTokens.Danger] = "#a4262c",
+            [DesignTokens.Info] = "#2b579a",
 
-            [DesignTokens.Background] = isDark ? "#212529" : "#ffffff",
-            [DesignTokens.Surface] = isDark ? "#2b3035" : "#f8f9fa",
-            [DesignTokens.SurfaceAlt] = isDark ? "#343a40" : "#e9ecef",
-            [DesignTokens.BorderColor] = isDark ? "#495057" : "#dee2e6",
-            [DesignTokens.BorderColorHover] = isDark ? "#6c757d" : "#ced4da",
+            [DesignTokens.Background] = isDark ? "#2d2d2d" : "#e6e6e6",
+            [DesignTokens.Surface] = isDark ? "#383838" : "#ffffff",
+            [DesignTokens.SurfaceAlt] = isDark ? "#444444" : "#f3f3f3",
+            [DesignTokens.BorderColor] = isDark ? "#5a5a5a" : "#c6c6c6",
+            [DesignTokens.BorderColorHover] = isDark ? "#8a8a8a" : "#ababab",
 
-            [DesignTokens.FontFamily] = "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-            [DesignTokens.FontSizeBase] = "14px",
-            [DesignTokens.FontSizeSm] = "12px",
-            [DesignTokens.FontSizeLg] = "16px",
-            [DesignTokens.TextColor] = isDark ? "#dee2e6" : "#212529",
-            [DesignTokens.TextMuted] = isDark ? "#adb5bd" : "#6c757d",
-
-            [DesignTokens.BorderRadius] = "6px",
-            [DesignTokens.BorderRadiusSm] = "4px",
-            [DesignTokens.BorderRadiusLg] = "8px",
-            [DesignTokens.ControlHeight] = "36px",
-            [DesignTokens.ControlPaddingX] = "12px",
-            [DesignTokens.ControlPaddingY] = "6px",
-
-            [DesignTokens.ShadowSm] = "0 .125rem .25rem rgba(0,0,0,.075)",
-            [DesignTokens.ShadowMd] = "0 .5rem 1rem rgba(0,0,0,.15)",
-            [DesignTokens.ShadowLg] = "0 1rem 3rem rgba(0,0,0,.175)",
-            [DesignTokens.TransitionDuration] = "150ms",
-            [DesignTokens.TransitionTiming] = "ease-in-out"
-        };
-
-        return new Theme(isDark ? "Bootstrap-Dark" : "Bootstrap-Light", ThemeType.Bootstrap, scheme, tokens);
-    }
-
-    public static Theme CreateOffice(ColorScheme scheme = ColorScheme.Light)
-    {
-        var isDark = scheme == ColorScheme.Dark;
-        var tokens = new Dictionary<string, string>
-        {
-            [DesignTokens.Primary] = isDark ? "#2886de" : "#185abd", // Office Blue
-            [DesignTokens.PrimaryHover] = isDark ? "#3a96ec" : "#104a9e",
-            [DesignTokens.PrimaryActive] = isDark ? "#176ac2" : "#0d3b80",
-            [DesignTokens.PrimaryText] = "#ffffff",
-
-            [DesignTokens.Secondary] = isDark ? "#3b3a39" : "#e1dfdd",
-            [DesignTokens.SecondaryHover] = isDark ? "#484644" : "#d2d0ce",
-            [DesignTokens.SecondaryText] = isDark ? "#ffffff" : "#323130",
-
-            [DesignTokens.Success] = "#107c41", // Excel Green
-            [DesignTokens.Warning] = "#d83b01", // Office Warm
-            [DesignTokens.Danger] = "#a80000",
-            [DesignTokens.Info] = "#185abd",
-
-            [DesignTokens.Background] = isDark ? "#1e1e1e" : "#f3f2f1",
-            [DesignTokens.Surface] = isDark ? "#252423" : "#ffffff",
-            [DesignTokens.SurfaceAlt] = isDark ? "#2d2c2c" : "#faf9f8",
-            [DesignTokens.BorderColor] = isDark ? "#3b3a39" : "#e1dfdd",
-            [DesignTokens.BorderColorHover] = isDark ? "#605e5c" : "#a19f9d",
-
-            [DesignTokens.FontFamily] = "'Segoe UI', 'Segoe UI Web', Tahoma, Geneva, Verdana, sans-serif",
-            [DesignTokens.FontSizeBase] = "13px",
+            [DesignTokens.FontFamily] = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
+            [DesignTokens.FontSizeBase] = "12px",
             [DesignTokens.FontSizeSm] = "11px",
-            [DesignTokens.FontSizeLg] = "15px",
-            [DesignTokens.TextColor] = isDark ? "#f3f2f1" : "#323130",
-            [DesignTokens.TextMuted] = isDark ? "#a19f9d" : "#605e5c",
+            [DesignTokens.FontSizeLg] = "14px",
+            [DesignTokens.TextColor] = isDark ? "#f0f0f0" : "#444444",
+            [DesignTokens.TextMuted] = isDark ? "#b0b0b0" : "#666666",
 
-            [DesignTokens.BorderRadius] = "2px",
-            [DesignTokens.BorderRadiusSm] = "1px",
-            [DesignTokens.BorderRadiusLg] = "4px",
-            [DesignTokens.ControlHeight] = "28px",
+            [DesignTokens.BorderRadius] = "0px",
+            [DesignTokens.BorderRadiusSm] = "0px",
+            [DesignTokens.BorderRadiusLg] = "2px",
+            [DesignTokens.ControlHeight] = "24px",
             [DesignTokens.ControlPaddingX] = "8px",
-            [DesignTokens.ControlPaddingY] = "4px",
+            [DesignTokens.ControlPaddingY] = "3px",
 
-            [DesignTokens.ShadowSm] = "0 1.6px 3.6px 0 rgba(0,0,0,.132)",
-            [DesignTokens.ShadowMd] = "0 3.2px 7.2px 0 rgba(0,0,0,.132)",
-            [DesignTokens.ShadowLg] = "0 6.4px 14.4px 0 rgba(0,0,0,.132)",
+            [DesignTokens.ShadowSm] = "0 1px 2px rgba(0,0,0,0.18)",
+            [DesignTokens.ShadowMd] = "0 2px 6px rgba(0,0,0,0.22)",
+            [DesignTokens.ShadowLg] = "0 4px 12px rgba(0,0,0,0.26)",
             [DesignTokens.TransitionDuration] = "100ms",
             [DesignTokens.TransitionTiming] = "ease"
         };
 
-        return new Theme(isDark ? "Office-Dark" : "Office-Light", ThemeType.Office, scheme, tokens);
+        ApplyStyle(tokens, "rectangle", "flat", 1, false, "box", "rectangle", "flat", true, "both", "rectangle", "rectangle", "square", "square", 0.10);
+
+
+        return new Theme(isDark ? "Ribbon-Dark" : "Ribbon-Light", ThemeType.Ribbon, scheme, tokens);
     }
 
-    public static Theme CreateModern(ColorScheme scheme = ColorScheme.Light)
+    /// <summary>Flat, soft blue-grey family with light borders and small corner radius.</summary>
+    public static Theme CreateHorizon(ColorScheme scheme = ColorScheme.Light)
     {
         var isDark = scheme == ColorScheme.Dark;
         var tokens = new Dictionary<string, string>
         {
-            [DesignTokens.Primary] = isDark ? "#6366f1" : "#4f46e5", // Indigo Modern
-            [DesignTokens.PrimaryHover] = isDark ? "#818cf8" : "#4338ca",
-            [DesignTokens.PrimaryActive] = isDark ? "#4f46e5" : "#3730a3",
-            [DesignTokens.PrimaryText] = "#ffffff",
+            [DesignTokens.Primary] = isDark ? "#4aa3f0" : "#1e88e5",
+            [DesignTokens.PrimaryHover] = isDark ? "#6bb5f3" : "#1976d2",
+            [DesignTokens.PrimaryActive] = isDark ? "#2f8fe0" : "#1565c0",
+            [DesignTokens.PrimaryText] = isDark ? "#08141f" : "#ffffff",
 
-            [DesignTokens.Secondary] = isDark ? "#1e293b" : "#f1f5f9",
-            [DesignTokens.SecondaryHover] = isDark ? "#334155" : "#e2e8f0",
-            [DesignTokens.SecondaryText] = isDark ? "#f8fafc" : "#0f172a",
+            [DesignTokens.Secondary] = isDark ? "#2f3a46" : "#eef2f6",
+            [DesignTokens.SecondaryHover] = isDark ? "#3a4755" : "#e1e8ef",
+            [DesignTokens.SecondaryText] = isDark ? "#e6edf3" : "#2c3e50",
 
-            [DesignTokens.Success] = "#10b981",
-            [DesignTokens.Warning] = "#f59e0b",
-            [DesignTokens.Danger] = "#ef4444",
-            [DesignTokens.Info] = "#06b6d4",
+            [DesignTokens.Success] = "#2e9e5b",
+            [DesignTokens.Warning] = "#f0a30a",
+            [DesignTokens.Danger] = "#d9534f",
+            [DesignTokens.Info] = "#2fa4e7",
 
-            [DesignTokens.Background] = isDark ? "#0b0f19" : "#f8fafc",
-            [DesignTokens.Surface] = isDark ? "#111827" : "#ffffff",
-            [DesignTokens.SurfaceAlt] = isDark ? "#1f2937" : "#f1f5f9",
-            [DesignTokens.BorderColor] = isDark ? "#1f2937" : "#e2e8f0",
-            [DesignTokens.BorderColorHover] = isDark ? "#374151" : "#cbd5e1",
+            [DesignTokens.Background] = isDark ? "#1f262d" : "#f4f6f8",
+            [DesignTokens.Surface] = isDark ? "#27303a" : "#ffffff",
+            [DesignTokens.SurfaceAlt] = isDark ? "#2f3a46" : "#f7f9fb",
+            [DesignTokens.BorderColor] = isDark ? "#3d4a58" : "#d5dde5",
+            [DesignTokens.BorderColorHover] = isDark ? "#566679" : "#aab6c3",
 
-            [DesignTokens.FontFamily] = "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
-            [DesignTokens.FontSizeBase] = "14px",
-            [DesignTokens.FontSizeSm] = "12px",
-            [DesignTokens.FontSizeLg] = "16px",
-            [DesignTokens.TextColor] = isDark ? "#f3f4f6" : "#0f172a",
-            [DesignTokens.TextMuted] = isDark ? "#9ca3af" : "#64748b",
+            [DesignTokens.FontFamily] = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
+            [DesignTokens.FontSizeBase] = "12px",
+            [DesignTokens.FontSizeSm] = "11px",
+            [DesignTokens.FontSizeLg] = "14px",
+            [DesignTokens.TextColor] = isDark ? "#e6edf3" : "#2c3e50",
+            [DesignTokens.TextMuted] = isDark ? "#9aa7b4" : "#5f6e7d",
 
-            [DesignTokens.BorderRadius] = "6px",
-            [DesignTokens.BorderRadiusSm] = "4px",
-            [DesignTokens.BorderRadiusLg] = "12px",
-            [DesignTokens.ControlHeight] = "36px",
-            [DesignTokens.ControlPaddingX] = "14px",
-            [DesignTokens.ControlPaddingY] = "7px",
+            [DesignTokens.BorderRadius] = "3px",
+            [DesignTokens.BorderRadiusSm] = "2px",
+            [DesignTokens.BorderRadiusLg] = "6px",
+            [DesignTokens.ControlHeight] = "28px",
+            [DesignTokens.ControlPaddingX] = "10px",
+            [DesignTokens.ControlPaddingY] = "4px",
 
-            [DesignTokens.ShadowSm] = "0 1px 2px 0 rgb(0 0 0 / 0.05)",
-            [DesignTokens.ShadowMd] = "0 4px 6px -1px rgb(0 0 0 / 0.1)",
-            [DesignTokens.ShadowLg] = "0 10px 15px -3px rgb(0 0 0 / 0.1)",
+            [DesignTokens.ShadowSm] = "0 1px 2px rgba(44,62,80,0.10)",
+            [DesignTokens.ShadowMd] = "0 3px 8px rgba(44,62,80,0.14)",
+            [DesignTokens.ShadowLg] = "0 8px 20px rgba(44,62,80,0.18)",
+            [DesignTokens.TransitionDuration] = "120ms",
+            [DesignTokens.TransitionTiming] = "ease-out"
+        };
+
+        ApplyStyle(tokens, "rounded", "flat", 1, false, "box", "rounded", "flat", true, "horizontal", "bar", "underline", "thin", "rounded", 0.12);
+
+
+        return new Theme(isDark ? "Horizon-Dark" : "Horizon-Light", ThemeType.Horizon, scheme, tokens);
+    }
+
+    /// <summary>Light-blue family with defined borders, slightly rounded corners and blue-tinted elevation.</summary>
+    public static Theme CreateGlacier(ColorScheme scheme = ColorScheme.Light)
+    {
+        var isDark = scheme == ColorScheme.Dark;
+        var tokens = new Dictionary<string, string>
+        {
+            [DesignTokens.Primary] = isDark ? "#5fa0e6" : "#2f6db5",
+            [DesignTokens.PrimaryHover] = isDark ? "#7db4ee" : "#3d7dc8",
+            [DesignTokens.PrimaryActive] = isDark ? "#4a8ad0" : "#245a9a",
+            [DesignTokens.PrimaryText] = isDark ? "#0a1726" : "#ffffff",
+
+            [DesignTokens.Secondary] = isDark ? "#243447" : "#dfe9f5",
+            [DesignTokens.SecondaryHover] = isDark ? "#2d4157" : "#cfdff0",
+            [DesignTokens.SecondaryText] = isDark ? "#e3ecf7" : "#1d3557",
+
+            [DesignTokens.Success] = "#2e8b57",
+            [DesignTokens.Warning] = "#e09b00",
+            [DesignTokens.Danger] = "#c9372c",
+            [DesignTokens.Info] = "#2f6db5",
+
+            [DesignTokens.Background] = isDark ? "#16202c" : "#e9f0f8",
+            [DesignTokens.Surface] = isDark ? "#1d2a3a" : "#ffffff",
+            [DesignTokens.SurfaceAlt] = isDark ? "#243447" : "#f2f7fc",
+            [DesignTokens.BorderColor] = isDark ? "#3b5573" : "#9db7d5",
+            [DesignTokens.BorderColorHover] = isDark ? "#5f82aa" : "#6f95c3",
+
+            [DesignTokens.FontFamily] = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
+            [DesignTokens.FontSizeBase] = "12px",
+            [DesignTokens.FontSizeSm] = "11px",
+            [DesignTokens.FontSizeLg] = "14px",
+            [DesignTokens.TextColor] = isDark ? "#e3ecf7" : "#1f2d3d",
+            [DesignTokens.TextMuted] = isDark ? "#98aac2" : "#53677f",
+
+            [DesignTokens.BorderRadius] = "4px",
+            [DesignTokens.BorderRadiusSm] = "2px",
+            [DesignTokens.BorderRadiusLg] = "6px",
+            [DesignTokens.ControlHeight] = "26px",
+            [DesignTokens.ControlPaddingX] = "8px",
+            [DesignTokens.ControlPaddingY] = "4px",
+
+            [DesignTokens.ShadowSm] = "0 1px 2px rgba(31,69,120,0.18)",
+            [DesignTokens.ShadowMd] = "0 3px 7px rgba(31,69,120,0.22)",
+            [DesignTokens.ShadowLg] = "0 7px 16px rgba(31,69,120,0.26)",
             [DesignTokens.TransitionDuration] = "150ms",
-            [DesignTokens.TransitionTiming] = "cubic-bezier(0.4, 0, 0.2, 1)"
+            [DesignTokens.TransitionTiming] = "ease-in-out"
         };
 
-        return new Theme(isDark ? "Modern-Dark" : "Modern-Light", ThemeType.Modern, scheme, tokens);
+        ApplyStyle(tokens, "rounded", "gradient", 1, false, "box", "rounded", "gradient", true, "both", "rounded", "rounded", "rounded", "rounded", 0.18);
+
+
+        return new Theme(isDark ? "Glacier-Dark" : "Glacier-Light", ThemeType.Glacier, scheme, tokens);
     }
 
-    public static Theme CreateWindows(ColorScheme scheme = ColorScheme.Light)
+    /// <summary>Neutral graphite family with a teal accent and a violet second accent, tinted header and selection, medium radius.</summary>
+    public static Theme CreateSlate(ColorScheme scheme = ColorScheme.Light)
     {
         var isDark = scheme == ColorScheme.Dark;
         var tokens = new Dictionary<string, string>
         {
-            [DesignTokens.Primary] = isDark ? "#4cc2ff" : "#005fb8",
-            [DesignTokens.PrimaryHover] = isDark ? "#6dd0ff" : "#004f99",
-            [DesignTokens.PrimaryActive] = isDark ? "#3bb0f0" : "#003f7a",
-            [DesignTokens.PrimaryText] = isDark ? "#000000" : "#ffffff",
+            [DesignTokens.Primary] = isDark ? "#2dd4bf" : "#0f766e",
+            [DesignTokens.PrimaryHover] = isDark ? "#5eead4" : "#115e59",
+            [DesignTokens.PrimaryActive] = isDark ? "#14b8a6" : "#134e4a",
+            [DesignTokens.PrimaryText] = isDark ? "#042f2e" : "#ffffff",
+            [DesignTokens.AccentSecondary] = isDark ? "#a78bfa" : "#6d28d9",
 
-            [DesignTokens.Secondary] = isDark ? "#2d2d2d" : "#e5e5e5",
-            [DesignTokens.SecondaryHover] = isDark ? "#383838" : "#d9d9d9",
-            [DesignTokens.SecondaryText] = isDark ? "#ffffff" : "#1b1b1b",
+            [DesignTokens.Secondary] = isDark ? "#334155" : "#e2e8f0",
+            [DesignTokens.SecondaryHover] = isDark ? "#475569" : "#cbd5e1",
+            [DesignTokens.SecondaryText] = isDark ? "#f1f5f9" : "#0f172a",
 
-            [DesignTokens.Success] = "#0f7b0f",
-            [DesignTokens.Warning] = "#9d5d00",
-            [DesignTokens.Danger] = "#c42b1c",
-            [DesignTokens.Info] = "#005fb8",
+            [DesignTokens.Success] = isDark ? "#4ade80" : "#15803d",
+            [DesignTokens.Warning] = isDark ? "#fbbf24" : "#d97706",
+            [DesignTokens.Danger] = isDark ? "#f87171" : "#dc2626",
+            [DesignTokens.Info] = isDark ? "#38bdf8" : "#0369a1",
 
-            [DesignTokens.Background] = isDark ? "#1c1c1c" : "#f9f9f9",
-            [DesignTokens.Surface] = isDark ? "#282828" : "#ffffff",
-            [DesignTokens.SurfaceAlt] = isDark ? "#323232" : "#f3f3f3",
-            [DesignTokens.BorderColor] = isDark ? "rgba(255, 255, 255, 0.07)" : "rgba(0, 0, 0, 0.06)",
-            [DesignTokens.BorderColorHover] = isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.12)",
+            [DesignTokens.Background] = isDark ? "#0b1120" : "#f1f5f9",
+            [DesignTokens.Surface] = isDark ? "#111827" : "#ffffff",
+            [DesignTokens.SurfaceAlt] = isDark ? "#182234" : "#f8fafc",
+            [DesignTokens.HeaderBack] = isDark ? "#1e293b" : "#eaf0f6",
+            [DesignTokens.BorderColor] = isDark ? "#334155" : "#cbd5e1",
+            [DesignTokens.BorderColorHover] = isDark ? "#64748b" : "#94a3b8",
 
-            [DesignTokens.FontFamily] = "'Segoe UI Variable Text', 'Segoe UI', sans-serif",
-            [DesignTokens.FontSizeBase] = "14px",
+            [DesignTokens.FontFamily] = "'Segoe UI Variable', 'Segoe UI', Inter, -apple-system, sans-serif",
+            [DesignTokens.FontSizeBase] = "13px",
             [DesignTokens.FontSizeSm] = "12px",
-            [DesignTokens.FontSizeLg] = "16px",
-            [DesignTokens.TextColor] = isDark ? "#ffffff" : "#1b1b1b",
-            [DesignTokens.TextMuted] = isDark ? "#a0a0a0" : "#5d5d5d",
+            [DesignTokens.FontSizeLg] = "15px",
+            [DesignTokens.TextColor] = isDark ? "#e2e8f0" : "#0f172a",
+            [DesignTokens.TextMuted] = isDark ? "#94a3b8" : "#475569",
 
             [DesignTokens.BorderRadius] = "6px",
             [DesignTokens.BorderRadiusSm] = "4px",
-            [DesignTokens.BorderRadiusLg] = "8px",
-            [DesignTokens.ControlHeight] = "32px",
+            [DesignTokens.BorderRadiusLg] = "10px",
+            [DesignTokens.ControlHeight] = "30px",
             [DesignTokens.ControlPaddingX] = "12px",
-            [DesignTokens.ControlPaddingY] = "6px",
+            [DesignTokens.ControlPaddingY] = "5px",
 
-            [DesignTokens.ShadowSm] = "0 2px 4px rgba(0,0,0,0.04)",
-            [DesignTokens.ShadowMd] = "0 4px 8px rgba(0,0,0,0.08)",
-            [DesignTokens.ShadowLg] = "0 8px 16px rgba(0,0,0,0.12)",
-            [DesignTokens.TransitionDuration] = "167ms",
-            [DesignTokens.TransitionTiming] = "cubic-bezier(0, 0, 0, 1)"
+            [DesignTokens.ShadowSm] = isDark ? "0 1px 2px rgba(0,0,0,0.40)" : "0 1px 2px rgba(15,23,42,0.08)",
+            [DesignTokens.ShadowMd] = isDark ? "0 4px 10px rgba(0,0,0,0.45)" : "0 4px 10px rgba(15,23,42,0.10)",
+            [DesignTokens.ShadowLg] = isDark ? "0 10px 24px rgba(0,0,0,0.50)" : "0 10px 24px rgba(15,23,42,0.14)",
+            [DesignTokens.TransitionDuration] = "140ms",
+            [DesignTokens.TransitionTiming] = "cubic-bezier(0.2, 0, 0, 1)"
         };
 
-        return new Theme(isDark ? "Windows-Dark" : "Windows-Light", ThemeType.Windows, scheme, tokens);
+        ApplyStyle(tokens, "rounded", "flat", 1, false, "filled", "rounded", "flat", false, "horizontal", "rounded", "pill", "thin", "pill", 0.12);
+
+
+        return new Theme(isDark ? "Slate-Dark" : "Slate-Light", ThemeType.Slate, scheme, tokens);
+    }
+
+    /// <summary>Glossy, rounded family with pill buttons, light-cyan canvas and gel-like gradients on buttons, headers and selection.</summary>
+    public static Theme CreateAqua(ColorScheme scheme = ColorScheme.Light)
+    {
+        var isDark = scheme == ColorScheme.Dark;
+        var tokens = new Dictionary<string, string>
+        {
+            [DesignTokens.Primary] = isDark ? "#58b7e6" : "#1f7fb8",
+            [DesignTokens.PrimaryHover] = isDark ? "#7ac6ec" : "#2c93d0",
+            [DesignTokens.PrimaryActive] = isDark ? "#3fa3d6" : "#17679a",
+            [DesignTokens.PrimaryText] = isDark ? "#04202e" : "#ffffff",
+
+            [DesignTokens.Secondary] = isDark ? "#223a49" : "#dcebf5",
+            [DesignTokens.SecondaryHover] = isDark ? "#2b4759" : "#c9e0f0",
+            [DesignTokens.SecondaryText] = isDark ? "#e1f0f9" : "#14394f",
+
+            [DesignTokens.Success] = isDark ? "#4cc38a" : "#2e8b57",
+            [DesignTokens.Warning] = isDark ? "#f2b632" : "#e0a100",
+            [DesignTokens.Danger] = isDark ? "#f0776c" : "#c73b30",
+            [DesignTokens.Info] = isDark ? "#58b7e6" : "#1f7fb8",
+
+            [DesignTokens.Background] = isDark ? "#101c24" : "#dbe8f1",
+            [DesignTokens.Surface] = isDark ? "#172733" : "#ffffff",
+            [DesignTokens.SurfaceAlt] = isDark ? "#1e3342" : "#eef5fa",
+            [DesignTokens.HeaderBack] = isDark ? "#24394a" : "#e4eff7",
+            [DesignTokens.BorderColor] = isDark ? "#37576b" : "#8eb2c9",
+            [DesignTokens.BorderColorHover] = isDark ? "#5c88a3" : "#5f93b3",
+
+            [DesignTokens.FontFamily] = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
+            [DesignTokens.FontSizeBase] = "12px",
+            [DesignTokens.FontSizeSm] = "11px",
+            [DesignTokens.FontSizeLg] = "14px",
+            [DesignTokens.TextColor] = isDark ? "#e3f0f8" : "#16303f",
+            [DesignTokens.TextMuted] = isDark ? "#9ab4c4" : "#4f6a7c",
+
+            [DesignTokens.BorderRadius] = "8px",
+            [DesignTokens.BorderRadiusSm] = "4px",
+            [DesignTokens.BorderRadiusLg] = "10px",
+            [DesignTokens.ControlHeight] = "28px",
+            [DesignTokens.ControlPaddingX] = "12px",
+            [DesignTokens.ControlPaddingY] = "4px",
+
+            [DesignTokens.ShadowSm] = "0 1px 2px rgba(20,70,100,0.22)",
+            [DesignTokens.ShadowMd] = "0 3px 7px rgba(20,70,100,0.26)",
+            [DesignTokens.ShadowLg] = "0 7px 16px rgba(20,70,100,0.30)",
+            [DesignTokens.TransitionDuration] = "150ms",
+            [DesignTokens.TransitionTiming] = "ease-in-out"
+        };
+
+        ApplyStyle(tokens, "pill", "glossy", 1, false, "box", "rounded", "glossy", true, "both", "rounded", "rounded", "rounded", "pill", 0.24);
+
+        return new Theme(isDark ? "Aqua-Dark" : "Aqua-Light", ThemeType.Aqua, scheme, tokens);
+    }
+
+    /// <summary>Silver glass family with an orange accent, rounded buttons with a vertical gradient and gradient headers.</summary>
+    public static Theme CreateCrystal(ColorScheme scheme = ColorScheme.Light)
+    {
+        var isDark = scheme == ColorScheme.Dark;
+        var tokens = new Dictionary<string, string>
+        {
+            [DesignTokens.Primary] = isDark ? "#f0913d" : "#c2570c",
+            [DesignTokens.PrimaryHover] = isDark ? "#f4a55e" : "#d6671a",
+            [DesignTokens.PrimaryActive] = isDark ? "#e07a22" : "#a34709",
+            [DesignTokens.PrimaryText] = isDark ? "#1d1003" : "#ffffff",
+
+            [DesignTokens.Secondary] = isDark ? "#3b4048" : "#e4e6e9",
+            [DesignTokens.SecondaryHover] = isDark ? "#474d57" : "#d3d6db",
+            [DesignTokens.SecondaryText] = isDark ? "#eceff3" : "#2b2f36",
+
+            [DesignTokens.Success] = isDark ? "#52c27a" : "#2f8f4e",
+            [DesignTokens.Warning] = isDark ? "#f2b632" : "#d99000",
+            [DesignTokens.Danger] = isDark ? "#f0776c" : "#c0392b",
+            [DesignTokens.Info] = isDark ? "#6fa8e8" : "#2d6cb0",
+
+            [DesignTokens.Background] = isDark ? "#23262b" : "#dfe2e6",
+            [DesignTokens.Surface] = isDark ? "#2d3138" : "#ffffff",
+            [DesignTokens.SurfaceAlt] = isDark ? "#363b43" : "#f3f4f6",
+            [DesignTokens.HeaderBack] = isDark ? "#3f454e" : "#e9ebee",
+            [DesignTokens.BorderColor] = isDark ? "#555c68" : "#a9afb8",
+            [DesignTokens.BorderColorHover] = isDark ? "#8a93a1" : "#7d8592",
+
+            [DesignTokens.FontFamily] = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
+            [DesignTokens.FontSizeBase] = "12px",
+            [DesignTokens.FontSizeSm] = "11px",
+            [DesignTokens.FontSizeLg] = "14px",
+            [DesignTokens.TextColor] = isDark ? "#eceff3" : "#23272e",
+            [DesignTokens.TextMuted] = isDark ? "#aab1bc" : "#575f6b",
+
+            [DesignTokens.BorderRadius] = "5px",
+            [DesignTokens.BorderRadiusSm] = "3px",
+            [DesignTokens.BorderRadiusLg] = "8px",
+            [DesignTokens.ControlHeight] = "26px",
+            [DesignTokens.ControlPaddingX] = "10px",
+            [DesignTokens.ControlPaddingY] = "4px",
+
+            [DesignTokens.ShadowSm] = "0 1px 2px rgba(30,34,40,0.20)",
+            [DesignTokens.ShadowMd] = "0 3px 7px rgba(30,34,40,0.24)",
+            [DesignTokens.ShadowLg] = "0 7px 16px rgba(30,34,40,0.28)",
+            [DesignTokens.TransitionDuration] = "150ms",
+            [DesignTokens.TransitionTiming] = "ease-in-out"
+        };
+
+        ApplyStyle(tokens, "rounded", "gradient", 1, false, "box", "rounded", "gradient", true, "both", "rounded", "rounded", "rounded", "rounded", 0.16);
+
+        return new Theme(isDark ? "Crystal-Dark" : "Crystal-Light", ThemeType.Crystal, scheme, tokens);
+    }
+
+    /// <summary>Flat, square, tile-like family: no corner radius, thick borders, bold accent blocks and no grid lines.</summary>
+    public static Theme CreateMetro(ColorScheme scheme = ColorScheme.Light)
+    {
+        var isDark = scheme == ColorScheme.Dark;
+        var tokens = new Dictionary<string, string>
+        {
+            [DesignTokens.Primary] = isDark ? "#3aa0f0" : "#0063b1",
+            [DesignTokens.PrimaryHover] = isDark ? "#5db4f5" : "#1e78c4",
+            [DesignTokens.PrimaryActive] = isDark ? "#2a8bd8" : "#004e8c",
+            [DesignTokens.PrimaryText] = isDark ? "#001a2e" : "#ffffff",
+
+            [DesignTokens.Secondary] = isDark ? "#3a3a3a" : "#e6e6e6",
+            [DesignTokens.SecondaryHover] = isDark ? "#4a4a4a" : "#d6d6d6",
+            [DesignTokens.SecondaryText] = isDark ? "#f2f2f2" : "#1a1a1a",
+
+            [DesignTokens.Success] = isDark ? "#6ccb5f" : "#107c10",
+            [DesignTokens.Warning] = isDark ? "#f7a23b" : "#ca5010",
+            [DesignTokens.Danger] = isDark ? "#ff6b6b" : "#c50f1f",
+            [DesignTokens.Info] = isDark ? "#3aa0f0" : "#0063b1",
+
+            [DesignTokens.Background] = isDark ? "#1f1f1f" : "#f2f2f2",
+            [DesignTokens.Surface] = isDark ? "#2b2b2b" : "#ffffff",
+            [DesignTokens.SurfaceAlt] = isDark ? "#333333" : "#f7f7f7",
+            [DesignTokens.HeaderBack] = isDark ? "#383838" : "#f2f2f2",
+            [DesignTokens.BorderColor] = isDark ? "#555555" : "#c8c8c8",
+            [DesignTokens.BorderColorHover] = isDark ? "#8c8c8c" : "#7a7a7a",
+
+            [DesignTokens.FontFamily] = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
+            [DesignTokens.FontSizeBase] = "12px",
+            [DesignTokens.FontSizeSm] = "11px",
+            [DesignTokens.FontSizeLg] = "14px",
+            [DesignTokens.TextColor] = isDark ? "#f2f2f2" : "#1a1a1a",
+            [DesignTokens.TextMuted] = isDark ? "#b0b0b0" : "#5c5c5c",
+
+            [DesignTokens.BorderRadius] = "0px",
+            [DesignTokens.BorderRadiusSm] = "0px",
+            [DesignTokens.BorderRadiusLg] = "0px",
+            [DesignTokens.ControlHeight] = "30px",
+            [DesignTokens.ControlPaddingX] = "14px",
+            [DesignTokens.ControlPaddingY] = "5px",
+
+            [DesignTokens.ShadowSm] = "none",
+            [DesignTokens.ShadowMd] = "0 2px 6px rgba(0,0,0,0.20)",
+            [DesignTokens.ShadowLg] = "0 6px 14px rgba(0,0,0,0.24)",
+            [DesignTokens.TransitionDuration] = "100ms",
+            [DesignTokens.TransitionTiming] = "ease-out"
+        };
+
+        ApplyStyle(tokens, "rectangle", "flat", 2, false, "box", "rectangle", "flat", false, "none", "rectangle", "rectangle", "thin", "square", 0);
+
+        return new Theme(isDark ? "Metro-Dark" : "Metro-Light", ThemeType.Metro, scheme, tokens);
+    }
+
+    private static void ApplyStyle(IDictionary<string, string> tokens, string buttonShape, string buttonFill, double buttonBorder, bool elevation, string input,
+        string check, string headerFill, bool headerSeparators, string gridLines, string selection, string tabs, string scrollbar, string progress, double gradient)
+    {
+        tokens[DesignTokens.ButtonShape] = buttonShape;
+        tokens[DesignTokens.ButtonFill] = buttonFill;
+        tokens[DesignTokens.ButtonBorderWidth] = buttonBorder.ToString(System.Globalization.CultureInfo.InvariantCulture) + "px";
+        tokens[DesignTokens.ButtonElevation] = elevation ? "raised" : "none";
+        tokens[DesignTokens.InputStyle] = input;
+        tokens[DesignTokens.CheckShape] = check;
+        tokens[DesignTokens.HeaderFill] = headerFill;
+        tokens[DesignTokens.HeaderSeparator] = headerSeparators ? "line" : "none";
+        tokens[DesignTokens.GridLines] = gridLines;
+        tokens[DesignTokens.SelectionShape] = selection;
+        tokens[DesignTokens.TabShape] = tabs;
+        tokens[DesignTokens.ScrollbarShape] = scrollbar;
+        tokens[DesignTokens.ProgressShape] = progress;
+        tokens[DesignTokens.GradientStrength] = gradient.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     public static Theme CreateHighContrast(bool isDark = true)
@@ -368,6 +551,9 @@ public static class BuiltInThemes
             [DesignTokens.TransitionTiming] = "step-start"
         };
 
+        ApplyStyle(tokens, "rectangle", "flat", 2, false, "box", "rectangle", "flat", true, "both", "rectangle", "rectangle", "square", "square", 0);
+
+
         return new Theme(isDark ? "HighContrast-Black" : "HighContrast-White", ThemeType.HighContrast, scheme, tokens);
     }
 
@@ -376,4 +562,3 @@ public static class BuiltInThemes
         return CreateFluent(scheme);
     }
 }
-

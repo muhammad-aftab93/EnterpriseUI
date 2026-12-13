@@ -156,6 +156,7 @@ public static class GridFeatureCatalog
 
         // ---- Selection
         I("Selection", "Row, checkbox, cell, range, column selection", "Seven modes with mouse, keyboard and drag gestures", 1, "M", "grid-selection", "Selection", Engine + "; " + Ui),
+        I("Selection", "Selection kept across pages, sorting and filtering", "Rows are tracked by item or SelectionKeyField; header checkbox per page, Select All Pages, selected count in the pager", 1, "M", "grid-selection", "Selection", Engine + "; " + Ui),
         I("Selection", "Keyboard navigation and focus cell", "Arrows, Home/End, PageUp/Down, Ctrl variants, Tab in editing", 1, "M", "grid-selection", "Selection", Ui + "; " + A11y),
         I("Selection", "Clipboard copy", "Ctrl+C for rows, ranges and columns; copy modes", 2, "S", "grid-selection", "Selection", Ui),
 
@@ -172,7 +173,7 @@ public static class GridFeatureCatalog
         I("Accessibility", "Keyboard-only operation", "Every action has a key path; documented key map", 1, "M", "grid-accessibility", "Accessibility", A11y),
 
         // ---- Themes
-        I("Themes", "Fluent, Office, Material, Bootstrap, Windows, Modern; light and dark", "All grid colors come from theme tokens", 1, "M", "grid-theming", "Theming", A11y + "; UnitTests/ThemingTests"),
+        I("Themes", "Fluent, Material, Ribbon, Horizon, Glacier, Slate; light and dark", "All grid colors come from theme tokens", 1, "M", "grid-theming", "Theming", A11y + "; UnitTests/ThemingTests"),
         I("Themes", "Live theme switching", "Palette cache invalidated and repaint on ThemeChanged", 1, "S", "grid-theming", "Theming", Ui),
 
         // ---- Enterprise and tooling

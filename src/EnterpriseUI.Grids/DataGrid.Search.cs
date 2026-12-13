@@ -30,7 +30,11 @@ public sealed class GridSearchOptions
 }
 
 /// <summary>A cell containing the search text. <see cref="RowIndex"/> counts all displayed rows across pages.</summary>
-public sealed record GridSearchMatch(int RowIndex, string Field, int Start, int Length);
+public sealed record GridSearchMatch(int RowIndex, string Field, int Start, int Length)
+{
+    /// <summary>The row object that contains the match, used to keep the current match when the view is reordered.</summary>
+    internal object? Source { get; init; }
+}
 
 public sealed class GridSearchResult
 {
@@ -51,6 +55,49 @@ public sealed class GridSearchResult
 public partial class DataGrid<TItem>
 {
     private int _searchVersion;
+    private int _searchRunning;
+    private bool _searchStale;
+    private bool _searchRowsReady = true;
+    private GridSearchMatch? _matchToRestore;
+
+    /// <summary>Match row numbers describe the displayed rows, so they are recomputed once the rows of a new sort, filter, expansion or reload are in place.</summary>
+    private void MarkSearchStale(bool rowsReady)
+    {
+        if (SearchResult == null || _searchRunning > 0) return;
+        _searchStale = true;
+        _searchRowsReady = rowsReady;
+    }
+
+    private void RefreshStaleSearch(bool freshData)
+    {
+        if (freshData) _searchRowsReady = true;
+        if (!_searchStale || !_searchRowsReady || SearchResult is not { } current) return;
+
+        _searchStale = false;
+        _matchToRestore = CurrentMatchIndex >= 0 && CurrentMatchIndex < current.MatchCount ? current.Matches[CurrentMatchIndex] : null;
+        _ = SearchSafeAsync(current.Text);
+    }
+
+    private int FindMatchToRestore(IReadOnlyList<GridSearchMatch> matches)
+    {
+        var wanted = _matchToRestore;
+        _matchToRestore = null;
+        if (wanted?.Source == null) return -1;
+
+        object KeyOf(object source) => source is TItem item ? PickKey(item) : source;
+        var wantedKey = KeyOf(wanted.Source);
+        for (var i = 0; i < matches.Count; i++)
+        {
+            var match = matches[i];
+            if (match.Source != null && match.Start == wanted.Start && string.Equals(match.Field, wanted.Field, StringComparison.OrdinalIgnoreCase)
+                && SelectionKeyComparer.Instance.Equals(KeyOf(match.Source), wantedKey))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
 
     public GridSearchOptions SearchOptions { get; set; } = new();
 
@@ -128,7 +175,42 @@ public partial class DataGrid<TItem>
         var columns = GridColumnLayout.OrderVisible(Columns).Where(c => c.Searchable).ToList();
         var matches = new List<GridSearchMatch>();
         var truncated = false;
+        var viewChanged = false;
 
+        _searchRunning++;
+        try
+        {
+            viewChanged = await CollectMatchesAsync(options, text, comparison, columns, matches, cancellationToken).ConfigureAwait(true);
+        }
+        finally
+        {
+            _searchRunning--;
+        }
+
+        truncated = matches.Count >= options.MaxMatches;
+
+        if (version != _searchVersion)
+        {
+            return new GridSearchResult(text, Array.Empty<GridSearchMatch>(), false);
+        }
+
+        if (viewChanged)
+        {
+            RaiseDataWindowChanged();
+        }
+
+        var result = new GridSearchResult(text, matches, truncated);
+        SearchResult = result;
+        _searchStale = false;
+        CurrentMatchIndex = FindMatchToRestore(matches);
+        SearchResultChanged?.Invoke(this, EventArgs.Empty);
+        Announce(matches.Count == 0 ? "No matches found" : $"{matches.Count:N0} match{(matches.Count == 1 ? string.Empty : "es")} found", assertive: false);
+        return result;
+    }
+
+    private async Task<bool> CollectMatchesAsync(GridSearchOptions options, string text, StringComparison comparison, IReadOnlyList<GridColumn> columns, List<GridSearchMatch> matches, CancellationToken cancellationToken)
+    {
+        var truncated = false;
         var hierarchical = EnableMasterDetail && options.IncludeHierarchy && DetailRelations.Count > 0;
         var viewChanged = false;
         if (hierarchical)
@@ -181,22 +263,7 @@ public partial class DataGrid<TItem>
             }
         }
 
-        if (version != _searchVersion)
-        {
-            return new GridSearchResult(text, Array.Empty<GridSearchMatch>(), false);
-        }
-
-        if (viewChanged)
-        {
-            RaiseDataWindowChanged();
-        }
-
-        var result = new GridSearchResult(text, matches, truncated);
-        SearchResult = result;
-        CurrentMatchIndex = -1;
-        SearchResultChanged?.Invoke(this, EventArgs.Empty);
-        Announce(matches.Count == 0 ? "No matches found" : $"{matches.Count:N0} match{(matches.Count == 1 ? string.Empty : "es")} found", assertive: false);
-        return result;
+        return viewChanged;
     }
 
     private bool AddCellMatches(List<GridSearchMatch> matches, int rowIndex, object? rowObject, IReadOnlyList<GridColumn> columns, string term, StringComparison comparison, int max)
@@ -206,7 +273,7 @@ public partial class DataGrid<TItem>
             if (!CellMatches(rowObject, column, term, comparison, out var cellText)) continue;
             foreach (var (start, length) in FindRanges(cellText, term, comparison == StringComparison.OrdinalIgnoreCase))
             {
-                matches.Add(new GridSearchMatch(rowIndex, column.Field, start, length));
+                matches.Add(new GridSearchMatch(rowIndex, column.Field, start, length) { Source = rowObject });
                 if (matches.Count >= max) return true;
             }
         }
@@ -426,7 +493,14 @@ public partial class DataGrid<TItem>
     public void FocusRow(int absoluteRow, int column = 0)
     {
         if (absoluteRow < 0) return;
-        if (IsPaged) GoToPage(absoluteRow / _pageSize);
+        if (IsPaged && absoluteRow / _pageSize != _pageIndex)
+        {
+            // The page is not loaded yet; the click is applied when its rows arrive.
+            _pendingClick = (absoluteRow % _pageSize, column);
+            if (GoToPage(absoluteRow / _pageSize)) return;
+            _pendingClick = null;
+        }
+
         var local = IsPaged ? absoluteRow % _pageSize : absoluteRow;
         Selection.Click(local, column);
         ScrollToRowRequested?.Invoke(this, local);

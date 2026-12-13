@@ -44,6 +44,9 @@ public class EnterpriseNotifyIcon : Component
     private ContextMenuStrip? _menu;
     private int _maxToasts = 3;
     private int _toastWidth = 340;
+    private Screen? _stackScreen;
+    private IDisposable? _keys;
+    private ToastWindow? _keyboardToast;
 
     public EnterpriseNotifyIcon()
     {
@@ -122,6 +125,12 @@ public class EnterpriseNotifyIcon : Component
     [DefaultValue(ToastPlacement.BottomRight)]
     public ToastPlacement ToastPlacement { get; set; } = ToastPlacement.BottomRight;
 
+    /// <summary>Reading direction of toasts; Inherit follows the UI culture.</summary>
+    [DefaultValue(RightToLeft.Inherit)]
+    public RightToLeft RightToLeft { get; set; } = RightToLeft.Inherit;
+
+    internal bool IsRightToLeft => RightToLeft == RightToLeft.Inherit ? System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft : RightToLeft == RightToLeft.Yes;
+
     [DefaultValue(340)]
     public int ToastWidth
     {
@@ -186,9 +195,26 @@ public class EnterpriseNotifyIcon : Component
 
         var toast = new ToastWindow(this, notification, ControlColors.FromTheme(ThemeManager.Instance.CurrentTheme));
         _toasts.Add(toast);
+        _keys ??= PopupDismissFilter.Attach(() => Rectangle.Empty, () => _keyboardToast?.BeginClose(ToastCloseReason.CloseButton), null, OnToastKey);
         while (_toasts.Count(t => !t.IsClosing) > _maxToasts) _toasts.First(t => !t.IsClosing).BeginClose(ToastCloseReason.Overflow);
         toast.Open();
         LayoutToasts();
+    }
+
+    // Ctrl+Shift+T focuses the newest toast (again: the next older one, then back to the app); Tab/arrows/Enter/Space/Esc work inside it.
+    private bool OnToastKey(Keys key)
+    {
+        var live = _toasts.Where(t => !t.IsClosing).ToList();
+        if (key == Keys.T && (Control.ModifierKeys & (Keys.Control | Keys.Shift)) == (Keys.Control | Keys.Shift))
+        {
+            if (live.Count == 0) return false;
+            var index = _keyboardToast == null ? live.Count - 1 : live.IndexOf(_keyboardToast) - 1;
+            _keyboardToast?.LeaveKeyboard();
+            _keyboardToast = index >= 0 && live[index].EnterKeyboard() ? live[index] : null;
+            return true;
+        }
+
+        return _keyboardToast is { IsClosing: false } toast && toast.HandleKey(key);
     }
 
     private void CloseToastFor(AppNotification notification, ToastCloseReason reason) => _toasts.FirstOrDefault(t => t.Notification == notification)?.BeginClose(reason);
@@ -214,13 +240,22 @@ public class EnterpriseNotifyIcon : Component
     internal void ToastFinished(ToastWindow toast, ToastCloseReason reason)
     {
         _toasts.Remove(toast);
+        if (ReferenceEquals(_keyboardToast, toast)) _keyboardToast = null;
+        if (_toasts.Count == 0)
+        {
+            _keys?.Dispose();
+            _keys = null;
+            _stackScreen = null;
+        }
+
         ToastClosed?.Invoke(this, new NotifyToastEventArgs(toast.Notification));
         LayoutToasts();
     }
 
     private void LayoutToasts()
     {
-        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
+        if (_stackScreen == null || _toasts.Count <= 1) _stackScreen = Screen.FromPoint(Control.MousePosition);
+        var wa = _stackScreen.WorkingArea;
         var margin = 12;
         var spacing = 10;
         var bottom = ToastPlacement is ToastPlacement.BottomRight or ToastPlacement.BottomLeft;
@@ -290,6 +325,8 @@ public class EnterpriseNotifyIcon : Component
         if (disposing)
         {
             foreach (var toast in _toasts.ToArray()) toast.BeginClose(ToastCloseReason.Programmatic, immediate: true);
+            _keys?.Dispose();
+            _keys = null;
             _icon.Visible = false;
             _icon.Dispose();
             _renderedIcon?.Dispose();
@@ -308,20 +345,25 @@ internal sealed class ToastWindow : LayeredPopupForm
     private readonly ValueAnimator _fade = new();
     private readonly ValueAnimator _slide = new();
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 50 };
+    private readonly ToolTip _tip = new() { AutoPopDelay = 30000 };
     private readonly float _scale;
     private Point _from, _to;
     private int _direction = 1;
     private double _remaining;
     private bool _hover;
+    private bool _keyboard;
     private bool _finished;
     private ToastCloseReason _reason;
     private bool _placed;
+    private readonly bool _rtl;
 
     public ToastWindow(EnterpriseNotifyIcon owner, AppNotification notification, ControlColors colors)
     {
         _owner = owner;
         Notification = notification;
         _colors = colors;
+        _rtl = owner.IsRightToLeft;
+        RightToLeft = _rtl ? RightToLeft.Yes : RightToLeft.No;
         _scale = DeviceDpi / 96f;
         _font = new Font("Segoe UI", 10f);
         Font = _font;
@@ -332,9 +374,14 @@ internal sealed class ToastWindow : LayeredPopupForm
             Severity = notification.Severity,
             Actions = notification.Actions,
             ShowClose = true,
+            RightToLeft = _rtl,
             MaxMessageLines = 4
         };
         BodySize = _content.Measure(S(owner.ToastWidth));
+        AccessibleRole = AccessibleRole.Alert;
+        AccessibleName = notification.Title;
+        AccessibleDescription = notification.Message;
+        if (_content.MessageTruncated) _tip.SetToolTip(this, notification.Message);
         _remaining = notification.Timeout.TotalMilliseconds;
         _fade.Updated += (_, _) => Update();
         _slide.Updated += (_, _) => Update();
@@ -345,6 +392,44 @@ internal sealed class ToastWindow : LayeredPopupForm
     public Size BodySize { get; }
     public bool IsClosing { get; private set; }
 
+    public bool EnterKeyboard()
+    {
+        if (!_content.MoveFocus(1)) return false;
+        _keyboard = true;
+        Draw();
+        return true;
+    }
+
+    public void LeaveKeyboard()
+    {
+        _keyboard = false;
+        _content.Focus = default;
+        if (!_finished) Draw();
+    }
+
+    public bool HandleKey(Keys key)
+    {
+        if (!_keyboard || IsClosing) return false;
+        switch (Rtl.FlipArrow(key, _rtl))
+        {
+            case Keys.Tab: _content.MoveFocus((ModifierKeys & Keys.Shift) != 0 ? -1 : 1); break;
+            case Keys.Right or Keys.Down: _content.MoveFocus(1); break;
+            case Keys.Left or Keys.Up: _content.MoveFocus(-1); break;
+            case Keys.Enter or Keys.Space:
+                switch (_content.Focus.Kind)
+                {
+                    case PopupHitKind.Close: BeginClose(ToastCloseReason.CloseButton); break;
+                    case PopupHitKind.Action: _owner.ToastAction(this, Notification.Actions[_content.Focus.Index].Id); break;
+                    default: _owner.ToastClicked(this); break;
+                }
+
+                return true;
+            default: return false;
+        }
+
+        Draw();
+        return true;
+    }
     private int S(double v) => (int)Math.Round(v * _scale);
     private int Shadow => S(14);
 
@@ -352,6 +437,7 @@ internal sealed class ToastWindow : LayeredPopupForm
     {
         Draw();
         Show();
+        AccessibilityNotifyClients(AccessibleEvents.SystemAlert, -1);
         _fade.AnimateTo(1, 200);
         if (Notification.Timeout > TimeSpan.Zero) _tick.Start();
     }
@@ -391,7 +477,7 @@ internal sealed class ToastWindow : LayeredPopupForm
 
     private void OnTick()
     {
-        if (IsClosing || _hover) return;
+        if (IsClosing || _hover || _keyboard) return;
         _remaining -= _tick.Interval;
         if (_remaining <= 0)
         {
@@ -420,12 +506,13 @@ internal sealed class ToastWindow : LayeredPopupForm
                     fg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                     _content.Paint(fg, face.Size);
                     using var stripe = new SolidBrush(_content.Accent);
-                    fg.FillRectangle(stripe, 0, 0, S(4), face.Height);
+                    fg.FillRectangle(stripe, _rtl ? face.Width - S(4) : 0, 0, S(4), face.Height);
                     if (Notification.Timeout > TimeSpan.Zero)
                     {
                         var fraction = Math.Clamp(_remaining / Notification.Timeout.TotalMilliseconds, 0, 1);
                         using var bar = new SolidBrush(Color.FromArgb(150, _content.Accent));
-                        fg.FillRectangle(bar, 0, face.Height - S(2), (int)(face.Width * fraction), S(2));
+                        var barWidth = (int)(face.Width * fraction);
+                        fg.FillRectangle(bar, _rtl ? face.Width - barWidth : 0, face.Height - S(2), barWidth, S(2));
                     }
                 }
 
@@ -507,6 +594,7 @@ internal sealed class ToastWindow : LayeredPopupForm
         if (disposing)
         {
             _tick.Dispose();
+            _tip.Dispose();
             _fade.Dispose();
             _slide.Dispose();
             _content.Dispose();

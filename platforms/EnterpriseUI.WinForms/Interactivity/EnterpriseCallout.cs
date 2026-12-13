@@ -79,6 +79,14 @@ public class EnterpriseCalloutControl : Component
     [DefaultValue(true)]
     public bool ShowShadow { get; set; } = true;
 
+    /// <summary>Reading direction; Inherit follows the target control, or the UI culture when there is none.</summary>
+    [DefaultValue(RightToLeft.Inherit)]
+    public RightToLeft RightToLeft { get; set; } = RightToLeft.Inherit;
+
+    internal bool IsRightToLeft => RightToLeft != RightToLeft.Inherit
+        ? RightToLeft == RightToLeft.Yes
+        : _target is { IsDisposed: false } ? _target.RightToLeft == RightToLeft.Yes : System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+
     [DefaultValue(12)]
     public int ShadowBlur { get; set; } = 12;
 
@@ -153,10 +161,33 @@ public class EnterpriseCalloutControl : Component
 
     private void Open(Rectangle anchor)
     {
-        _window = new CalloutWindow(this, anchor, _target?.DeviceDpi ?? 96);
+        _window = new CalloutWindow(this, anchor, _target?.DeviceDpi ?? DpiFor(anchor));
         _window.Open();
         Opened?.Invoke(this, EventArgs.Empty);
     }
+
+    private static int DpiFor(Rectangle anchor)
+    {
+        var center = new Point(anchor.X + anchor.Width / 2, anchor.Y + anchor.Height / 2);
+        foreach (Form form in Application.OpenForms)
+            if (form.IsHandleCreated && form.Bounds.Contains(center)) return form.DeviceDpi;
+        try
+        {
+            var monitor = MonitorFromPoint(center, 2);
+            if (monitor != IntPtr.Zero && GetDpiForMonitor(monitor, 0, out var dpiX, out _) == 0 && dpiX > 0) return (int)dpiX;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+        }
+
+        return Form.ActiveForm?.DeviceDpi ?? 96;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(Point pt, uint flags);
+
+    [System.Runtime.InteropServices.DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr monitor, int dpiType, out uint dpiX, out uint dpiY);
 
     public void Close() => Close(CalloutCloseReason.Programmatic);
 
@@ -239,16 +270,23 @@ internal sealed class CalloutWindow : LayeredPopupForm
     private CalloutCloseReason _reason;
     private bool _closing;
     private bool _finished;
+    private bool _keyboard;
+    private readonly bool _rtl;
 
     public CalloutWindow(EnterpriseCalloutControl owner, Rectangle anchor, int targetDpi)
     {
         _owner = owner;
         _anchor = anchor;
+        _rtl = owner.IsRightToLeft;
+        RightToLeft = _rtl ? RightToLeft.Yes : RightToLeft.No;
         _colors = ControlColors.FromTheme(ThemeManager.Instance.CurrentTheme);
         _scale = targetDpi / 96f;
         var font = new Font("Segoe UI", 9f * _scale);
         _font = font;
         Font = font;
+        AccessibleRole = AccessibleRole.Alert;
+        AccessibleName = string.IsNullOrEmpty(owner.Title) ? owner.Message : owner.Title;
+        AccessibleDescription = string.IsNullOrEmpty(owner.Title) ? null : owner.Message;
         _content = new PopupContent(font, _colors, _scale)
         {
             Title = owner.Title,
@@ -258,7 +296,8 @@ internal sealed class CalloutWindow : LayeredPopupForm
             Icon = owner.Icon,
             Severity = owner.Severity,
             Actions = owner.Actions.ToArray(),
-            ShowClose = owner.ShowCloseButton
+            ShowClose = owner.ShowCloseButton,
+            RightToLeft = _rtl
         };
         _fade.Updated += (_, _) => OnFade();
         _autoClose.Tick += (_, _) => BeginClose(CalloutCloseReason.Timeout);
@@ -275,7 +314,8 @@ internal sealed class CalloutWindow : LayeredPopupForm
         Layout();
         Draw(0);
         Show();
-        _dismiss = PopupDismissFilter.Attach(() => Bounds, _owner.CloseOnEscape ? () => BeginClose(CalloutCloseReason.Escape) : null, _owner.CloseOnClickOutside ? () => BeginClose(CalloutCloseReason.ClickOutside) : null);
+        AccessibilityNotifyClients(AccessibleEvents.SystemAlert, -1);
+        _dismiss = PopupDismissFilter.Attach(() => Bounds, _owner.CloseOnEscape ? () => BeginClose(CalloutCloseReason.Escape) : null, _owner.CloseOnClickOutside ? () => BeginClose(CalloutCloseReason.ClickOutside) : null, OnKey);
         _fade.AnimateTo(1, 140);
         if (_owner.AutoCloseInterval > 0)
         {
@@ -311,7 +351,9 @@ internal sealed class CalloutWindow : LayeredPopupForm
                 CalloutPlacement.Right => _anchor.Right + gap + arrow + size.Width <= wa.Right,
                 _ => _anchor.Left - gap - arrow - size.Width >= wa.Left
             };
-            placement = new[] { CalloutPlacement.Bottom, CalloutPlacement.Top, CalloutPlacement.Right, CalloutPlacement.Left }.FirstOrDefault(Fits);
+            placement = (_rtl
+                ? new[] { CalloutPlacement.Bottom, CalloutPlacement.Top, CalloutPlacement.Left, CalloutPlacement.Right }
+                : new[] { CalloutPlacement.Bottom, CalloutPlacement.Top, CalloutPlacement.Right, CalloutPlacement.Left }).FirstOrDefault(Fits);
             if (placement == CalloutPlacement.Auto) placement = CalloutPlacement.Bottom;
         }
 
@@ -473,7 +515,7 @@ internal sealed class CalloutWindow : LayeredPopupForm
         if (_closing) return;
         _content.Hover = default;
         Draw((byte)(255 * _fade.Value));
-        if (_owner.AutoCloseInterval > 0) _autoClose.Start();
+        if (_owner.AutoCloseInterval > 0 && !_keyboard) _autoClose.Start();
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -482,6 +524,11 @@ internal sealed class CalloutWindow : LayeredPopupForm
         if (e.Button != MouseButtons.Left || _closing) return;
         var local = new Point(e.X - (_body.X - _surface.X), e.Y - (_body.Y - _surface.Y));
         var hit = _content.HitTest(local);
+        ActivateHit(hit);
+    }
+
+    private void ActivateHit(PopupHit hit)
+    {
         switch (hit.Kind)
         {
             case PopupHitKind.Close: BeginClose(CalloutCloseReason.CloseButton); break;
@@ -492,6 +539,48 @@ internal sealed class CalloutWindow : LayeredPopupForm
             case PopupHitKind.Link when hit.Href != null: _owner.RaiseLink(hit.Href); break;
             case PopupHitKind.Body when _owner.CloseOnBodyClick: BeginClose(CalloutCloseReason.BodyClick); break;
         }
+    }
+
+    // F6 enters keyboard navigation (the popup never takes focus); Tab/arrows move, Enter/Space activate, F6 or Esc leaves.
+    private bool OnKey(Keys key)
+    {
+        if (_closing || _finished) return false;
+        if (key == Keys.F6)
+        {
+            if (_keyboard)
+            {
+                _keyboard = false;
+                _content.Focus = default;
+                if (_owner.AutoCloseInterval > 0) _autoClose.Start();
+            }
+            else if (_content.MoveFocus(1))
+            {
+                _keyboard = true;
+                _autoClose.Stop();
+            }
+            else return false;
+
+            Draw((byte)(255 * _fade.Value));
+            return true;
+        }
+
+        if (!_keyboard) return false;
+        switch (Rtl.FlipArrow(key, _rtl))
+        {
+            case Keys.Tab:
+                _content.MoveFocus((ModifierKeys & Keys.Shift) != 0 ? -1 : 1);
+                break;
+            case Keys.Right or Keys.Down: _content.MoveFocus(1); break;
+            case Keys.Left or Keys.Up: _content.MoveFocus(-1); break;
+            case Keys.Enter or Keys.Space:
+                ActivateHit(_content.Focus);
+                if (_closing || _finished) return true;
+                break;
+            default: return false;
+        }
+
+        Draw((byte)(255 * _fade.Value));
+        return true;
     }
 
     protected override void Dispose(bool disposing)

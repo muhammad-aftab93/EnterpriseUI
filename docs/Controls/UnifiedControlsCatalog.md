@@ -223,3 +223,12 @@ var aiAssistant = new EnterpriseAIAssistant();
 
 await aiAssistant.SendPromptAsync("Summarize the top 5 customers with overdue accounts.");
 ```
+
+---
+
+### 2.8 WinForms specialized controls
+
+- **Namespace**: `EnterpriseUI.WinForms`
+- **`EnterpriseBarcodeControl`**: real encoders, not look-alike drawings. Code 128 (subsets B and C, checksum), QR Code Model 2 (versions 1-40, numeric, alphanumeric and byte modes; the encoder supports levels L, M, Q and H, the control draws level M) and Data Matrix ECC200 (ASCII encodation, square symbols 10x10 to 144x144) live in `Code128Encoder.cs`, `QrCodeEncoder.cs` and `DataMatrixEncoder.cs`. A payload that does not fit sets `EncodingError` and draws a placeholder. The symbols have not been scanned with a real reader.
+- **`EnterpriseSyntaxEditorControl`**: a read-only code viewer, not an editor. It shows a line-number gutter and colorized tokens, scrolls (wheel, arrows, Page Up/Down, Home/End), selects whole lines (click, drag, Shift+arrows, Ctrl+A), copies them (Ctrl+C) and folds brace regions (gutter click, Enter/Space, Left/Right).
+- **Right-to-left**: the gauge, map and diagram canvases are not mirrored on purpose; the chart and scheduler are. Right-to-left visual quality has not been verified on screen.

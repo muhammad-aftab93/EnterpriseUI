@@ -101,7 +101,7 @@ public partial class EnterpriseDataGrid<TItem>
     public GridCommitResult CommitTransaction() => _engine.CommitTransaction();
     public int RollbackTransaction() => _engine.RollbackTransaction();
     public GridRowEditSession<TItem> BeginRowEdit(TItem item) => _engine.BeginRowEdit(item);
-    public bool MoveRows(IEnumerable<TItem> items, TItem? before) => _engine.MoveRows(items, before);
+    public bool MoveRows(IEnumerable<TItem> items, TItem? before, TItem? after = default) => _engine.MoveRows(items, before, after);
     public int TransferRows(IEnumerable<TItem> items, EnterpriseDataGrid<TItem> target, int? targetIndex = null, bool copy = false, Func<TItem, TItem>? clone = null)
     {
         ArgumentNullException.ThrowIfNull(target);

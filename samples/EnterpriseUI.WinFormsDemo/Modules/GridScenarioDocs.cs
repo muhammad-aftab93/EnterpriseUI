@@ -67,11 +67,11 @@ internal static class GridScenarioDocs
             "If an edit silently does nothing the column is ReadOnly, calculated, or EditMode is None. If an invalid value appears to be accepted, RejectInvalidEdits is false.",
             "Put rules on columns, use Batch mode for review-and-save flows, show validation text next to the grid, and keep undo available."),
         ["grid-selection"] = new(
-            "GridSelectionModel tracks rows, cell ranges and columns by display position and implements the mouse and keyboard gestures. The engine maps display rows to items for SelectedItems.",
-            "Selection stores row indexes and ranges, not item copies, so selecting a million rows is a range, not a million objects.",
-            "Selection is exposed as selected state on rows and cells; the focus cell has its own ring; the checkbox column has an accessible header toggle for select all.",
-            "Selection resets when the query or page changes because display positions change; keep identity with SelectedItems before changing the query.",
-            "Use CheckboxRow for bulk actions, CellRange for spreadsheet-like use, and read SelectedItems instead of indexes in application code."),
+            "GridSelectionModel tracks rows, cell ranges and columns by display position and implements the mouse and keyboard gestures. In the row modes the engine also remembers the selected items themselves (by reference, or by SelectionKeyField), so the selection survives paging, sorting, filtering, grouping and reloads and SelectedItems covers every page. Ctrl+C copies selected rows from every page in display order, and dragging moves all of them. The focused cell, selected columns and cell ranges stay on their columns when columns are moved, pinned or hidden.",
+            "Display rows are rebuilt from the remembered items after every load, which costs one pass over the loaded window. A selection of a million rows is a set of the item references.",
+            "Selection is exposed as selected state on rows and cells; the focus cell has its own ring; the checkbox column has an accessible header toggle that selects or clears the current page.",
+            "Set SelectionKeyField (for example Id) when the data source returns new objects on every read, such as server paging; otherwise rows are matched by reference. Cell, range and column modes still reset when the query changes. PersistSelection = false restores the old reset behavior.",
+            "Use CheckboxRow for bulk actions, read SelectedItems and SelectedCount instead of indexes, and use SelectAllRecordsAsync or the Select All Pages menu item for every record across pages."),
         ["grid-exporting"] = new(
             "GridExporter builds an ExportDocument (sheets, columns, bands, rows, summaries) from the grid and ExportService streams it through an IExportProvider. Providers: csv, json, xml, html, xlsx, excelxml, pdf.",
             "Rows are streamed once; CSV and JSON use constant memory and xlsx writes worksheet XML directly. 300,000 rows export to CSV in under a second on a development machine.",

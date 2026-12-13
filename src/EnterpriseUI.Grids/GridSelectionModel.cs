@@ -24,6 +24,7 @@ public sealed class GridSelectionModel
     private readonly HashSet<int> _columns = new();
     private readonly List<GridCellRange> _ranges = new();
     private GridSelectionMode _mode = GridSelectionMode.SingleRow;
+    private bool _replaced;
 
     public event EventHandler? Changed;
     public event EventHandler? FocusChanged;
@@ -36,6 +37,7 @@ public sealed class GridSelectionModel
             if (_mode == value) return;
             _mode = value;
             ClearSelectionCore();
+            _replaced = true;
             RaiseChanged();
         }
     }
@@ -52,6 +54,24 @@ public sealed class GridSelectionModel
     public IReadOnlyList<GridCellRange> CellRanges => _ranges;
 
     public bool HasSelection => _rows.Count > 0 || _columns.Count > 0 || _ranges.Count > 0;
+
+    /// <summary>True when the last change replaced the whole selection (plain click, clear, mode change) rather than adding to or removing from it.</summary>
+    public bool LastChangeReplacedSelection => _replaced;
+
+    /// <summary>Sets the selected rows directly (row modes); with <paramref name="silent"/> no <see cref="Changed"/> event is raised. Returns true when the set changed.</summary>
+    public bool SetRows(IEnumerable<int> rows, bool silent = false, bool replaced = false)
+    {
+        var next = new HashSet<int>(rows.Where(r => r >= 0 && r < RowCount));
+        if (_ranges.Count == 0 && _columns.Count == 0 && _rows.SetEquals(next)) return false;
+
+        _rows.Clear();
+        foreach (var row in next) _rows.Add(row);
+        _columns.Clear();
+        _ranges.Clear();
+        _replaced = replaced;
+        if (!silent) RaiseChanged();
+        return true;
+    }
 
     /// <summary>Tells the model the current extent; focus beyond it is pulled back and selected rows beyond it are dropped.</summary>
     public void SetBounds(int rowCount, int columnCount)
@@ -71,6 +91,73 @@ public sealed class GridSelectionModel
             FocusedColumn = column;
             FocusChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>
+    /// Keeps the focused column, selected columns and cell ranges on the same columns after the visible columns were reordered, pinned, shown or hidden.
+    /// <paramref name="newIndexOfOld"/> gives, for each old column index, its new index or -1 when the column is gone.
+    /// </summary>
+    public void RemapColumns(IReadOnlyList<int> newIndexOfOld, int newColumnCount)
+    {
+        int Map(int old) => old >= 0 && old < newIndexOfOld.Count ? newIndexOfOld[old] : -1;
+
+        var changed = false;
+        var mapped = _columns.Select(Map).Where(c => c >= 0).ToList();
+        if (mapped.Count != _columns.Count || !mapped.All(_columns.Contains))
+        {
+            _columns.Clear();
+            foreach (var column in mapped) _columns.Add(column);
+            changed = true;
+        }
+
+        var ranges = new List<GridCellRange>();
+        foreach (var range in _ranges)
+        {
+            var columns = new SortedSet<int>();
+            for (var c = range.ColumnFrom; c <= range.ColumnTo; c++)
+            {
+                var next = Map(c);
+                if (next >= 0) columns.Add(next);
+            }
+
+            // Columns that are no longer next to each other become separate ranges over the same rows.
+            int? start = null, previous = null;
+            foreach (var column in columns)
+            {
+                if (start == null) start = column;
+                else if (column != previous + 1)
+                {
+                    ranges.Add(new GridCellRange(range.RowFrom, range.RowTo, start.Value, previous!.Value));
+                    start = column;
+                }
+                previous = column;
+            }
+
+            if (start != null) ranges.Add(new GridCellRange(range.RowFrom, range.RowTo, start.Value, previous!.Value));
+        }
+
+        if (!ranges.SequenceEqual(_ranges))
+        {
+            _ranges.Clear();
+            _ranges.AddRange(ranges);
+            changed = true;
+        }
+
+        ColumnCount = Math.Max(0, newColumnCount);
+        if (AnchorColumn >= 0)
+        {
+            var anchor = Map(AnchorColumn);
+            AnchorColumn = anchor >= 0 ? anchor : Math.Min(AnchorColumn, Math.Max(0, ColumnCount - 1));
+        }
+
+        if (changed) RaiseChanged();
+
+        if (FocusedColumn < 0) return;
+        var focus = Map(FocusedColumn);
+        focus = focus >= 0 ? focus : Math.Min(FocusedColumn, ColumnCount - 1);
+        if (focus == FocusedColumn) return;
+        FocusedColumn = focus;
+        FocusChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public bool IsRowSelected(int row) => _rows.Contains(row);
@@ -140,6 +227,7 @@ public sealed class GridSelectionModel
     {
         if (!HasSelection) return;
         ClearSelectionCore();
+        _replaced = true;
         RaiseChanged();
     }
 
@@ -254,6 +342,7 @@ public sealed class GridSelectionModel
         _rows.Clear();
         if (_mode != GridSelectionMode.Column) _ranges.Clear();
         AnchorRow = Math.Max(0, FocusedRow);
+        _replaced = true;
         return FinishChange(before.Length == _columns.Count && before.All(_columns.Contains) ? false : true);
     }
 
@@ -269,6 +358,7 @@ public sealed class GridSelectionModel
         if (!_rows.Remove(row)) _rows.Add(row);
         AnchorRow = row;
         SetFocus(row, FocusedColumn);
+        _replaced = false;
         RaiseChanged();
         return true;
     }
@@ -282,6 +372,7 @@ public sealed class GridSelectionModel
                 if (RowCount == 0) return false;
                 _rows.Clear();
                 for (var r = 0; r < RowCount; r++) _rows.Add(r);
+                _replaced = false;
                 RaiseChanged();
                 return true;
 
@@ -344,6 +435,13 @@ public sealed class GridSelectionModel
             return changed;
         }
 
+        if (_mode == GridSelectionMode.CheckboxRow)
+        {
+            // Arrow keys only move the focus; checks change with the checkbox or Space.
+            SetFocus(row, column);
+            return false;
+        }
+
         return Click(row, column);
     }
 
@@ -357,6 +455,7 @@ public sealed class GridSelectionModel
         _rows.Clear();
         _ranges.Clear();
         _columns.Clear();
+        _replaced = true;
         for (var r = low; r <= high; r++) _rows.Add(r);
         if (!keepAnchor)
         {
@@ -369,6 +468,7 @@ public sealed class GridSelectionModel
     private bool AddRowRange(int from, int to)
     {
         var before = _rows.Count;
+        _replaced = false;
         for (var r = Math.Min(from, to); r <= Math.Max(from, to); r++) _rows.Add(r);
         return FinishChange(_rows.Count != before);
     }
@@ -377,6 +477,7 @@ public sealed class GridSelectionModel
     {
         _rows.Remove(row);
         AnchorRow = row;
+        _replaced = false;
         RaiseChanged();
         return true;
     }
@@ -386,6 +487,7 @@ public sealed class GridSelectionModel
         var before = _ranges.ToArray();
         _rows.Clear();
         _columns.Clear();
+        _replaced = true;
         if (!keepOthers) _ranges.Clear();
         _ranges.Add(range);
         AnchorRow = anchorRow;

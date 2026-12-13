@@ -16,6 +16,7 @@ public static class EnterpriseMenuBuilder
         ArgumentNullException.ThrowIfNull(root);
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A menu path is required.", nameof(path));
         var segments = path.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0) throw new ArgumentException("A menu path needs at least one segment.", nameof(path));
         var items = root;
         ToolStripMenuItem? current = null;
         for (var i = 0; i < segments.Length; i++)
@@ -161,6 +162,7 @@ public class EnterpriseContextMenu : ContextMenuStrip, IThemeableControl
     protected override void OnOpening(CancelEventArgs e)
     {
         EnterpriseMenuRenderer.Apply(this);
+        if (SourceControl is { } source) RightToLeft = source.RightToLeft;
         base.OnOpening(e);
     }
 
@@ -360,7 +362,7 @@ public class EnterpriseCommandBarControl : EnterpriseContainerBase
 
     private void ShowCustomizeMenu(ToolStrip strip, Point location)
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { RightToLeft = strip.RightToLeft };
         EnterpriseMenuRenderer.Apply(menu);
         foreach (var item in strip.Items.OfType<ToolStripItem>().Where(i => i is not ToolStripSeparator && !string.IsNullOrEmpty(i.Text)).ToList())
         {
@@ -376,6 +378,6 @@ public class EnterpriseCommandBarControl : EnterpriseContainerBase
             ApplyRows();
         }));
         menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
-        menu.Show(strip, location);
+        menu.Show(strip, location, strip.RightToLeft == RightToLeft.Yes ? ToolStripDropDownDirection.BelowLeft : ToolStripDropDownDirection.BelowRight);
     }
 }

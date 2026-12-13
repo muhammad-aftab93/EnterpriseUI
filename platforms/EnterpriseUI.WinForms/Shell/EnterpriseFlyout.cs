@@ -22,6 +22,7 @@ public class EnterpriseFlyout : Form
     private readonly EventHandler<Abstractions.Theming.ITheme> _themeHandler;
     private Control? _host;
     private Form? _hostForm;
+    private Control? _returnFocus;
     private EnterpriseFlyoutEdge _edge = EnterpriseFlyoutEdge.Right;
     private int _extent = 340;
     private int _duration = 200;
@@ -31,6 +32,7 @@ public class EnterpriseFlyout : Form
     private bool _opening;
     private bool _closing;
     private bool _open;
+    private bool _autoRtl;
 
     public EnterpriseFlyout()
     {
@@ -56,6 +58,45 @@ public class EnterpriseFlyout : Form
         };
         ThemeManager.Instance.ThemeChanged += _themeHandler;
         ApplyTheme();
+        ApplyRtl();
+    }
+
+    /// <summary>The slide geometry is physical, so system window mirroring is not supported; RightToLeft Yes mirrors the header and content instead.</summary>
+    [Browsable(false)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [DefaultValue(false)]
+    public override bool RightToLeftLayout
+    {
+        get => false;
+        set { }
+    }
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        ApplyRtl();
+    }
+
+    private void ApplyRtl()
+    {
+        var rtl = Rtl.On(this);
+        _closeGlyph.Dock = rtl ? DockStyle.Left : DockStyle.Right;
+        _title.Padding = rtl ? new Padding(0, 0, 16, 0) : new Padding(16, 0, 0, 0);
+    }
+
+    private void SyncRtl(Control host)
+    {
+        var hostRtl = Rtl.On(host);
+        if (hostRtl && RightToLeft != RightToLeft.Yes)
+        {
+            RightToLeft = RightToLeft.Yes;
+            _autoRtl = true;
+        }
+        else if (!hostRtl && _autoRtl)
+        {
+            RightToLeft = RightToLeft.Inherit;
+            _autoRtl = false;
+        }
     }
 
     /// <summary>Panel that receives the flyout's controls.</summary>
@@ -132,6 +173,8 @@ public class EnterpriseFlyout : Form
         _opening = true;
         _host = host;
         _hostForm = host.FindForm();
+        SyncRtl(host);
+        _returnFocus = ShellNative.FocusedControl();
         FlyoutOpening?.Invoke(this, EventArgs.Empty);
         if (_hostForm != null)
         {
@@ -236,17 +279,27 @@ public class EnterpriseFlyout : Form
         _closing = false;
         _open = false;
         _opened = false;
-        if (_host != null) _host.SizeChanged -= OnHostChanged;
-        if (_hostForm != null)
-        {
-            _hostForm.LocationChanged -= OnHostChanged;
-            _hostForm.SizeChanged -= OnHostChanged;
-        }
-
+        DetachHost();
         if (_scrim.IsVisible) _scrim.Hide();
         Owner = null;
         Hide();
+        var focus = _returnFocus;
+        _returnFocus = null;
+        if (focus is { IsDisposed: false, CanFocus: true })
+        {
+            _hostForm?.Activate();
+            focus.Focus();
+        }
+
         FlyoutClosed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void DetachHost()
+    {
+        if (_host != null) _host.SizeChanged -= OnHostChanged;
+        if (_hostForm == null) return;
+        _hostForm.LocationChanged -= OnHostChanged;
+        _hostForm.SizeChanged -= OnHostChanged;
     }
 
     private void OnHostChanged(object? sender, EventArgs e)
@@ -284,6 +337,7 @@ public class EnterpriseFlyout : Form
     {
         if (disposing)
         {
+            DetachHost();
             ThemeManager.Instance.ThemeChanged -= _themeHandler;
             _slide.Dispose();
             _scrim.Dispose();

@@ -188,7 +188,7 @@ public sealed class GridBuilder<TItem> : IDisposable
     {
         foreach (var band in bands)
         {
-            if (string.Equals(band.Title, title, StringComparison.Ordinal)) return band;
+            if (string.Equals(band.Title, title, StringComparison.OrdinalIgnoreCase)) return band;
             var nested = FindBand(band.ChildBands, title);
             if (nested != null) return nested;
         }

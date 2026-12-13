@@ -232,11 +232,17 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
         DisposeCards();
     }
 
-    private void UpdateAutoTimer() => _autoTimer.Enabled = _autoPlay && !DesignMode && IsHandleCreated && _items.Count > 1;
+    private void UpdateAutoTimer() => _autoTimer.Enabled = _autoPlay && !DesignMode && IsHandleCreated && Visible && _items.Count > 1;
 
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        UpdateAutoTimer();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
         UpdateAutoTimer();
     }
 
@@ -315,7 +321,7 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         _hit.Clear();
         var c = Colors;
@@ -406,7 +412,7 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
     {
         var state = g.Save();
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        using (var clip = Chrome.RoundedRect(bounds, Chrome.CornerRadius + 2))
+        using (var clip = Chrome.RoundedRect(bounds, Chrome.Radius + 2))
         {
             g.SetClip(clip);
             if (attributes == null) g.DrawImage(bmp, bounds);
@@ -417,7 +423,7 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
         if (selected)
         {
             using var ring = new Pen(Focused ? Colors.FocusRing : Colors.Primary, Focused ? 3f : 2f);
-            using var path = Chrome.RoundedRect(Rectangle.Inflate(bounds, 1, 1), Chrome.CornerRadius + 2);
+            using var path = Chrome.RoundedRect(Rectangle.Inflate(bounds, 1, 1), Chrome.Radius + 2);
             g.DrawPath(ring, path);
         }
     }
@@ -651,12 +657,32 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
         if (!IsHovered) _chrome.AnimateTo(0, 200);
     }
 
-    protected override AccessibleObject CreateAccessibilityInstance() => new ValueAccessibleObject(this, () =>
+    protected override AccessibleObject CreateAccessibilityInstance() => new InteractivePartsAccessibleObject(this, () =>
     {
         if (_items.Count == 0) return "Empty";
         var item = _items[SelectedIndex];
         return $"Item {SelectedIndex + 1} of {_items.Count}: {item}";
-    });
+    }, ItemParts);
+
+    private IReadOnlyList<InteractivePart> ItemParts()
+    {
+        var selected = SelectedIndex;
+        var parts = new List<InteractivePart>(_items.Count);
+        for (var i = 0; i < _items.Count; i++)
+        {
+            var index = i;
+            var item = _items[i];
+            var bounds = _hit.FirstOrDefault(p => p.Index == index)?.Bounds ?? Rectangle.Empty;
+            var state = AccessibleStates.Selectable | (i == selected ? AccessibleStates.Selected : AccessibleStates.None);
+            parts.Add(new InteractivePart(item.ToString() ?? $"Item {i + 1}", AccessibleRole.ListItem, bounds, index == selected ? "Activate" : "Select", () =>
+            {
+                if (index == SelectedIndex) ItemActivated?.Invoke(this, index);
+                else SelectedIndex = index;
+            }, state, (item as CarouselItem)?.Subtitle));
+        }
+
+        return parts;
+    }
 
     protected override void Dispose(bool disposing)
     {

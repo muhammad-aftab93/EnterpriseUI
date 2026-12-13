@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -173,6 +173,24 @@ public static class EnterpriseControlRegistry
         new("EnterpriseVirtualKeyboardControl", "Forms, Dialogs & Media", "docs/Controls/InteractiveControls.md", "QWERTY, numeric, symbol and custom layouts, shift and caps lock, key repeat, types into a control or the focused window", "interactive-virtualkeyboard"),
         new("ValidationProviderControl", "Forms, Dialogs & Media", "docs/Controls/UnifiedControlsCatalog.md", "Declarative validation rules attachable to any control with error icons", "dataentry-filter-cards-suite"),
         new("ShortcutsManager", "Forms, Dialogs & Media", "docs/Controls/UnifiedControlsCatalog.md", "Global and local keyboard chord/shortcut dispatcher (Ctrl+K, Ctrl+S)", "navigation-forms-overlays-suite"),
+        // 10b. Controls that complete the common WinForms suite catalog (WinForms platform implementations)
+        new("EnterpriseMaskedEditBoxControl", "Editors & Pickers", "docs/Controls/UnifiedControlsCatalog.md", "Input mask with prompt character, completion state, rejected-input event, error border", "editors-parity-suite"),
+        new("EnterpriseSpinEditorControl", "Editors & Pickers", "docs/Controls/UnifiedControlsCatalog.md", "Numeric up-down with min/max, step, decimals, thousands separator, prefix and suffix, hold-to-repeat buttons, wheel and arrow keys", "editors-parity-suite"),
+        new("EnterpriseTimeSpanPickerControl", "Editors & Pickers", "docs/Controls/UnifiedControlsCatalog.md", "Duration editor: typed d.hh:mm:ss or 1d 2h 30m, pop-up with days, hours, minutes and seconds, range and step", "editors-parity-suite"),
+        new("EnterpriseColorBoxControl", "Editors & Pickers", "docs/Controls/UnifiedControlsCatalog.md", "Swatch and hex editor, palette pop-up, recent colors, full color dialog, no-color value", "editors-parity-suite"),
+        new("EnterpriseCalculatorDropDownControl", "Editors & Pickers", "docs/Controls/UnifiedControlsCatalog.md", "Numeric editor whose pop-up is a calculator; typed expressions are evaluated", "editors-parity-suite"),
+        new("EnterpriseAutoCompleteBoxControl", "Editors & Pickers", "docs/Controls/UnifiedControlsCatalog.md", "Suggestion pop-up with prefix or contains matching, tokenized chips, delimiter and Enter commit, custom entries", "editors-parity-suite"),
+        new("EnterpriseCheckedDropDownListControl", "Editors & Pickers", "docs/Controls/UnifiedControlsCatalog.md", "Drop-down list with check boxes, select-all row, summary text, DisplayMember", "editors-parity-suite"),
+        new("EnterpriseMultiColumnComboBoxControl", "Editors & Pickers", "docs/Controls/UnifiedControlsCatalog.md", "Combo box with a columned pop-up, type to filter, keyboard selection, DisplayMember and ValueMember", "editors-parity-suite"),
+        new("EnterpriseCalendarControl", "Scheduling & Project Management", "docs/Controls/UnifiedControlsCatalog.md", "Month calendar with selected date, min and max, blackout dates, week numbers, first day of week, keyboard navigation", "editors-parity-suite"),
+        new("EnterpriseWizardViewControl", "Navigation, Layout & Docking", "docs/Controls/UnifiedControlsCatalog.md", "Welcome, standard and completion pages, step indicator, per-step validation, cancelable page changes", "editors-parity-suite"),
+        new("EnterpriseValidationProvider", "Forms, Dialogs & Media", "docs/Controls/UnifiedControlsCatalog.md", "Required, length, pattern, range and custom rules on any control, themed error icon, validate on change", "editors-parity-suite"),
+        new("EnterpriseSpellCheckDialog", "Documents & Code Editors", "docs/Controls/UnifiedControlsCatalog.md", "Walks through misspelled words of a text box: ignore, change, change all, add to dictionary", "documents-parity-suite"),
+        new("EnterprisePdfViewerControl", "Documents & Code Editors", "docs/Controls/UnifiedControlsCatalog.md", "Opens text PDFs, page navigation, zoom and fit, text search with highlights", "documents-parity-suite"),
+        new("EnterpriseRichTextEditorControl", "Documents & Code Editors", "docs/Controls/UnifiedControlsCatalog.md", "Formatting toolbar, alignment, bullets, undo, find, word count, spell check, RTF and RichTextDocument conversion", "documents-parity-suite"),
+        new("EnterpriseSpreadsheetViewControl", "Documents & Code Editors", "docs/Controls/UnifiedControlsCatalog.md", "Cell grid with formulas, ranges, number formats, sheets, copy and paste, undo, CSV import and export", "documents-parity-suite"),
+        new("EnterpriseImageEditorControl", "Forms, Dialogs & Media", "docs/Controls/UnifiedControlsCatalog.md", "Open and save images, rotate, flip, crop, brightness, contrast, grayscale, sepia, invert, zoom, undo", "documents-parity-suite"),
+        new("EnterpriseWebCamControl", "Forms, Dialogs & Media", "docs/Controls/UnifiedControlsCatalog.md", "Live video view over a pluggable frame source, snapshot, frame recording, mirror and overlay", "documents-parity-suite"),
         new("EnterpriseControlSpy", "Developer Tools", "docs/Tools/DeveloperTools.md", "Inspect a live control tree and edit selected control properties", "developer-control-spy"),
         new("EnterpriseFormConverter", "Developer Tools", "docs/Tools/DeveloperTools.md", "Convert form types while preserving window settings and child controls", "developer-form-converter"),
         new("EnterpriseElementHierarchyEditor", "Developer Tools", "docs/Tools/DeveloperTools.md", "Navigate nested controls and edit their properties", "developer-element-hierarchy"),

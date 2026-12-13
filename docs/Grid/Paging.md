@@ -29,7 +29,7 @@ Paging sits between the query result and the row window; sorting, filtering and 
 
 ## Usage guide
 
-Set PagingMode and PageSize; use GoToPage, NextPage and PageChanged. Selection and detail expansion reset when the page changes.
+Set PagingMode and PageSize; use GoToPage, NextPage and PageChanged. Selected rows and expanded details are kept across pages, sorting and filtering (PersistSelection).
 
 ## Examples
 

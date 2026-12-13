@@ -36,13 +36,42 @@ internal static class ChoicePopup
 
         list.ItemClick += (_, i) => Pick(i);
         list.ItemActivate += (_, i) => Pick(i);
-        drop.Closed += (_, _) => owner.BeginInvoke(new Action(() =>
+        drop.Closed += (_, _) =>
         {
-            drop.Dispose();
-            list.Dispose();
-        }));
-        drop.Show(owner.PointToScreen(new Point(anchor.Left, anchor.Bottom + 1)));
+            if (owner.IsDisposed || owner.Disposing || !owner.IsHandleCreated)
+            {
+                drop.Dispose();
+                list.Dispose();
+                return;
+            }
+
+            try
+            {
+                owner.BeginInvoke(new Action(() =>
+                {
+                    drop.Dispose();
+                    list.Dispose();
+                }));
+            }
+            catch (InvalidOperationException)
+            {
+                drop.Dispose();
+                list.Dispose();
+            }
+        };
+        drop.Show(PopupLocation(owner, anchor, drop.GetPreferredSize(Size.Empty)));
         list.Focus();
         return drop;
+    }
+
+    /// <summary>Screen location for a pop-up of <paramref name="size"/> under <paramref name="anchor"/> (owner client coordinates); flips above or shifts when it would leave the monitor's working area.</summary>
+    internal static Point PopupLocation(Control owner, Rectangle anchor, Size size)
+    {
+        var below = owner.PointToScreen(new Point(owner.RightToLeft == RightToLeft.Yes ? anchor.Right - size.Width : anchor.Left, anchor.Bottom + 1));
+        var aboveY = owner.PointToScreen(new Point(0, anchor.Top)).Y - size.Height - 1;
+        var area = Screen.FromControl(owner).WorkingArea;
+        var y = below.Y + size.Height > area.Bottom && aboveY >= area.Top ? aboveY : below.Y;
+        var x = Math.Max(area.Left, Math.Min(below.X, area.Right - size.Width));
+        return new Point(x, Math.Max(area.Top, y));
     }
 }

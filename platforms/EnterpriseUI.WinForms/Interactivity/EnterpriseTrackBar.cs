@@ -265,6 +265,13 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
     }
 
     private bool Horizontal => _orientation == Orientation.Horizontal;
+    private bool Mirrored => Horizontal && RightToLeft == RightToLeft.Yes;
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
+    }
     private int ThumbSize => S(18);
     private int EdgeMargin => ThumbSize / 2 + S(4);
     private bool TicksAbove => _ticks is TrackTickStyle.TopLeft or TrackTickStyle.Both;
@@ -287,7 +294,7 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
     private PointF ThumbCenter(double value)
     {
         var fraction = _scale.ToFraction(value);
-        var main = Horizontal ? LineStart + fraction * LineLength : LineStart + (1 - fraction) * LineLength;
+        var main = Horizontal ? LineStart + (Mirrored ? 1 - fraction : fraction) * LineLength : LineStart + (1 - fraction) * LineLength;
         return Horizontal ? new PointF((float)main, CrossCenter) : new PointF(CrossCenter, (float)main);
     }
 
@@ -295,7 +302,7 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
     {
         var main = Horizontal ? p.X - grabOffset : p.Y - grabOffset;
         var fraction = (main - LineStart) / (double)LineLength;
-        return _scale.FromFraction(Horizontal ? fraction : 1 - fraction);
+        return _scale.FromFraction(Horizontal ? (Mirrored ? 1 - fraction : fraction) : 1 - fraction);
     }
 
     private double ThumbValue(int index) => index == 0 ? _low : _high;
@@ -307,7 +314,7 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
         var ph = ThumbCenter(_high);
         var dl = Horizontal ? Math.Abs(p.X - pl.X) : Math.Abs(p.Y - pl.Y);
         var dh = Horizontal ? Math.Abs(p.X - ph.X) : Math.Abs(p.Y - ph.Y);
-        if (Math.Abs(dl - dh) < 0.5) return Horizontal ? (p.X > pl.X ? 1 : 0) : (p.Y < pl.Y ? 1 : 0);
+        if (Math.Abs(dl - dh) < 0.5) return Horizontal ? ((p.X > pl.X) != Mirrored ? 1 : 0) : (p.Y < pl.Y ? 1 : 0);
         return dl < dh ? 0 : 1;
     }
 
@@ -432,8 +439,10 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
         var index = _mode == TrackSelectionMode.Single ? 1 : _activeThumb;
         switch (e.KeyCode)
         {
-            case Keys.Left or Keys.Down: Nudge(-1, false); break;
-            case Keys.Right or Keys.Up: Nudge(1, false); break;
+            case Keys.Left: Nudge(Mirrored ? 1 : -1, false); break;
+            case Keys.Down: Nudge(-1, false); break;
+            case Keys.Right: Nudge(Mirrored ? -1 : 1, false); break;
+            case Keys.Up: Nudge(1, false); break;
             case Keys.PageDown: Nudge(-1, true); break;
             case Keys.PageUp: Nudge(1, true); break;
             case Keys.Home: SetThumb(index, _scale.Minimum); ValueCommitted?.Invoke(this, EventArgs.Empty); break;
@@ -461,13 +470,22 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
         null,
         text =>
         {
-            if (double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var parsed)) Value = parsed;
+            var styles = NumberStyles.Float;
+            var parts = text.Split(new[] { " to " }, 2, StringSplitOptions.None);
+            if (_mode == TrackSelectionMode.Range && parts.Length == 2)
+            {
+                if (!double.TryParse(parts[0], styles, CultureInfo.CurrentCulture, out var low) || !double.TryParse(parts[1], styles, CultureInfo.CurrentCulture, out var high)) return;
+                // Widen first so the minimum gap never blocks the other thumb.
+                if (low > _high) { ValueHigh = high; ValueLow = low; }
+                else { ValueLow = low; ValueHigh = high; }
+            }
+            else if (double.TryParse(text, styles, CultureInfo.CurrentCulture, out var parsed)) Value = parsed;
         });
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Parent?.BackColor ?? Colors.Surface);
         var c = Colors;
         var thickness = Math.Max(3, S(4));
@@ -480,9 +498,10 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
             : new Rectangle(cross - thickness / 2, (int)Math.Min(a.Y, b.Y), thickness, (int)Math.Abs(b.Y - a.Y));
 
         var groove = Horizontal ? new Rectangle(LineStart, cross - thickness / 2, LineLength, thickness) : new Rectangle(cross - thickness / 2, LineStart, thickness, LineLength);
-        Chrome.FillRounded(g, groove, Chrome.Blend(c.Border, c.Muted, c.HighContrast ? 0 : 0.35), thickness / 2);
+        var grooveRadius = c.HighContrast || Chrome.Style.Progress == EnterpriseUI.Theming.ProgressShape.Square ? 0 : thickness / 2;
+        Chrome.FillRounded(g, groove, Chrome.Blend(c.Border, c.Muted, c.HighContrast ? 0 : 0.35), grooveRadius);
         var selected = Segment(start, end);
-        if (selected.Width > 0 && selected.Height > 0) Chrome.FillRounded(g, selected, Enabled ? c.Primary : c.Disabled, thickness / 2);
+        if (selected.Width > 0 && selected.Height > 0) Chrome.FillRounded(g, selected, Enabled ? c.Primary : c.Disabled, grooveRadius);
 
         PaintTicks(g, c, cross);
 
@@ -531,8 +550,19 @@ public class EnterpriseTrackBarControl : EnterpriseControlBase
         var grow = 1 + 0.15 * _thumbHover[index].Value;
         var size = (float)(ThumbSize * grow);
         var rect = new RectangleF(center.X - size / 2, center.Y - size / 2, size, size);
-        using (var shadow = new SolidBrush(Color.FromArgb(c.HighContrast ? 0 : 38, 0, 0, 0))) g.FillEllipse(shadow, rect.X, rect.Y + 1.5f, rect.Width, rect.Height);
         var dragging = _dragThumb == index;
+        var thumbRadius = c.HighContrast ? 0 : S(Chrome.ButtonRadius);
+        if (thumbRadius < size / 2f)
+        {
+            var box = Rectangle.Round(rect);
+            Chrome.FillRounded(g, new Rectangle(box.X, box.Y + 1, box.Width, box.Height), Color.FromArgb(c.HighContrast ? 0 : 38, 0, 0, 0), thumbRadius);
+            Chrome.FillRounded(g, box, !Enabled ? Chrome.Blend(c.Surface, c.Border, 0.4) : dragging ? c.Primary : c.Surface, thumbRadius);
+            Chrome.DrawRoundedBorder(g, box, Enabled ? c.Primary : c.Disabled, thumbRadius, S(2));
+            if (Focused && Enabled && (_mode == TrackSelectionMode.Single || _activeThumb == index)) Chrome.DrawRoundedBorder(g, Rectangle.Inflate(box, 3, 3), c.FocusRing, thumbRadius + 3, 2f);
+            return;
+        }
+
+        using (var shadow = new SolidBrush(Color.FromArgb(c.HighContrast ? 0 : 38, 0, 0, 0))) g.FillEllipse(shadow, rect.X, rect.Y + 1.5f, rect.Width, rect.Height);
         using (var brush = new SolidBrush(!Enabled ? Chrome.Blend(c.Surface, c.Border, 0.4) : dragging ? c.Primary : c.Surface)) g.FillEllipse(brush, rect);
         using (var pen = new Pen(Enabled ? c.Primary : c.Disabled, S(2))) g.DrawEllipse(pen, rect.X + 1, rect.Y + 1, rect.Width - 2, rect.Height - 2);
         if (Focused && Enabled && (_mode == TrackSelectionMode.Single || _activeThumb == index))

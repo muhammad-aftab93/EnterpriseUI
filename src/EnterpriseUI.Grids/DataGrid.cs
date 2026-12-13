@@ -77,12 +77,7 @@ public partial class DataGrid<TItem> : ObservableObject, IDataBoundControl<TItem
 
     public DataGrid()
     {
-        Selection.Changed += (_, _) =>
-        {
-            OnPropertyChanged(nameof(SelectedItem));
-            OnPropertyChanged(nameof(SelectedItems));
-            SelectionChanged?.Invoke(this, EventArgs.Empty);
-        };
+        Selection.Changed += (_, _) => OnModelSelectionChanged();
     }
 
     // Grid options & columns
@@ -353,6 +348,7 @@ public partial class DataGrid<TItem> : ObservableObject, IDataBoundControl<TItem
 
             if (kind == LoadKind.Data)
             {
+                MarkSearchStale(rowsReady: false);
                 (_boundDataSource as IInvalidatableDataSource)?.Invalidate();
                 _hierarchy.Clear();
                 _runningTotals.Clear();
@@ -370,6 +366,7 @@ public partial class DataGrid<TItem> : ObservableObject, IDataBoundControl<TItem
             if (version == _refreshVersion)
             {
                 _lastError = null;
+                if (kind == LoadKind.Data) PruneRemovedPicks();
             }
         }
         finally
@@ -474,7 +471,7 @@ public partial class DataGrid<TItem> : ObservableObject, IDataBoundControl<TItem
             _windowStart = total == 0 ? 0 : start;
             _hasResult = true;
             _isLoading = false;
-            RaiseDataWindowChanged();
+            RaiseDataWindowChanged(freshData: true);
 
             if (!IsWindowSatisfied() && version == _refreshVersion)
             {
@@ -509,28 +506,60 @@ public partial class DataGrid<TItem> : ObservableObject, IDataBoundControl<TItem
     }
 
     /// <summary>Restarts from the first row because a sort, filter, group or source change invalidates the scroll position.</summary>
-    private void ResetAndRefresh(LoadKind kind = LoadKind.Query)
+    private void ResetAndRefresh(LoadKind kind = LoadKind.Query, bool resetGroups = false)
     {
         _wantedFirstRow = 0;
         _verticalOffset = 0;
         _pageIndex = 0;
         _infiniteLoaded = PageSize;
-        _detailExpansions.Clear();
-        _treeToggles.Clear();
-        _groupToggles.Clear();
-        Selection.Clear();
+        // Expansion is keyed by item or group path, so it stays valid across sorting and filtering; a new source or new grouping invalidates it.
+        if (kind == LoadKind.Data)
+        {
+            _detailExpansions.Clear();
+            _treeToggles.Clear();
+        }
+
+        if (resetGroups || kind == LoadKind.Data) _groupToggles.Clear();
+        ResetSelectionForViewChange(clearAll: kind == LoadKind.Data);
+        MarkSearchStale(rowsReady: false);
         QueryChanged?.Invoke(this, EventArgs.Empty);
         _ = RefreshSafeAsync(kind);
     }
 
-    private void RaiseDataWindowChanged()
+    private void RaiseDataWindowChanged(bool freshData = false)
     {
-        Selection.SetBounds(TotalItemsCount, GridColumnLayout.OrderVisible(Columns).Count);
+        // Collapsing groups or removing rows can leave the stored page past the last one.
+        if (IsMaterialized && IsPaged && _pageIndex >= PageCount)
+        {
+            _pageIndex = PageCount - 1;
+            OnPagingChanged();
+        }
+
+        _selectionSync++;
+        try
+        {
+            Selection.SetBounds(TotalItemsCount, GridColumnLayout.OrderVisible(Columns).Count);
+            ProjectPickedToModel();
+            if (freshData) RestorePendingFocus();
+        }
+        finally
+        {
+            _selectionSync--;
+        }
+
+        if (freshData && _pendingClick is { } click)
+        {
+            _pendingClick = null;
+            Selection.Click(click.Row, click.Column);
+            ScrollToRowRequested?.Invoke(this, click.Row);
+        }
+
         UpdateViewport(_horizontalOffset, _verticalOffset, ViewportWidth, ViewportHeight);
         OnPropertyChanged(nameof(RenderedItems));
         OnPropertyChanged(nameof(TotalItemsCount));
         OnPropertyChanged(nameof(TotalRecordCount));
         DataWindowChanged?.Invoke(this, EventArgs.Empty);
+        RefreshStaleSearch(freshData);
     }
 
     public void UpdateViewport(double horizontalOffset, double verticalOffset, double viewportWidth, double viewportHeight)
@@ -627,6 +656,7 @@ public partial class DataGrid<TItem> : ObservableObject, IDataBoundControl<TItem
         }
 
         Interlocked.Increment(ref _refreshVersion);
+        _picked.Clear();
         Selection.Clear();
         _detailExpansions.Clear();
         _treeToggles.Clear();

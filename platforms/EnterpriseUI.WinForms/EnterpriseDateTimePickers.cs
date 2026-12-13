@@ -116,9 +116,47 @@ internal sealed class TimeSelectorPanel : EnterpriseControlBase
         var column = _columns[columnIndex];
         if (row < 0 || row >= column.Items.Count) return;
         _active = columnIndex;
-        if (_apply(Compose(column.Part, column.Items[row].Value))) EnsureVisible(column, row);
+        if (_apply(Compose(column.Part, column.Items[row].Value)))
+        {
+            EnsureVisible(column, row);
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+        }
+
         Invalidate();
     }
+
+    private void ApplyNow()
+    {
+        var now = TimeOnly.FromDateTime(DateTime.Now);
+        if (_apply(now)) foreach (var col in _columns) CenterOnSelection(col);
+        Invalidate();
+    }
+
+    private IReadOnlyList<AccessiblePart> AccessibleParts()
+    {
+        var parts = new List<AccessiblePart>(_columns.Count + 2);
+        for (var i = 0; i < _columns.Count; i++)
+        {
+            var column = _columns[i];
+            var selected = SelectedIndex(column);
+            parts.Add(new AccessiblePart
+            {
+                Name = column.Part switch { Part.Hour => "Hour", Part.Minute => "Minute", Part.Second => "Second", _ => "AM/PM" },
+                Bounds = ColumnRect(i),
+                Role = AccessibleRole.List,
+                Value = selected >= 0 ? column.Items[selected].Label : null,
+                State = AccessibleStates.Focusable | (i == _active && Focused ? AccessibleStates.Focused : AccessibleStates.None),
+                DefaultAction = null
+            });
+        }
+
+        parts.Add(new AccessiblePart { Name = "Now", Bounds = FooterButton(0), Invoke = ApplyNow });
+        parts.Add(new AccessiblePart { Name = "Done", Bounds = FooterButton(1), Invoke = _done });
+        return parts;
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() =>
+        new PartsAccessibleObject(this, AccessibleParts, null, () => _current()?.ToString(CultureInfo.CurrentCulture));
 
     private void EnsureVisible(Column column, int row)
     {
@@ -209,19 +247,14 @@ internal sealed class TimeSelectorPanel : EnterpriseControlBase
             if (e.Clicks > 1) _done();
             else Select(column, row);
         }
-        else if (FooterButton(0).Contains(e.Location))
-        {
-            var now = TimeOnly.FromDateTime(DateTime.Now);
-            if (_apply(now)) foreach (var col in _columns) CenterOnSelection(col);
-            Invalidate();
-        }
+        else if (FooterButton(0).Contains(e.Location)) ApplyNow();
         else if (FooterButton(1).Contains(e.Location)) _done();
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Colors.Surface);
         using var borderPen = new Pen(Colors.Border);
         g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
@@ -244,8 +277,8 @@ internal sealed class TimeSelectorPanel : EnterpriseControlBase
                 var allowed = _isAllowed(Compose(column.Part, column.Items[row].Value));
                 var isSelected = row == selected;
                 var hot = _hot.X == i && _hot.Y == row && allowed;
-                if (isSelected) Chrome.FillRounded(g, cell, Colors.Primary, Chrome.CornerRadius);
-                else if (hot) Chrome.FillRounded(g, cell, Colors.HoverBack, Chrome.CornerRadius);
+                if (isSelected) Chrome.FillRounded(g, cell, Colors.Primary, Chrome.Radius);
+                else if (hot) Chrome.FillRounded(g, cell, Colors.HoverBack, Chrome.Radius);
                 var color = isSelected ? Colors.PrimaryText : allowed ? Colors.Text : Colors.Disabled;
                 Chrome.DrawText(g, column.Items[row].Label, Font, cell, color, ContentAlignment.MiddleCenter);
                 if (i == _active && Focused && isSelected) Chrome.DrawFocusRing(g, cell, Colors);
@@ -263,7 +296,7 @@ internal sealed class TimeSelectorPanel : EnterpriseControlBase
 
     private void DrawFooterButton(Graphics g, Rectangle rect, string text, bool hot)
     {
-        if (hot) Chrome.FillRounded(g, rect, Colors.HoverBack, Chrome.CornerRadius);
+        if (hot) Chrome.FillRounded(g, rect, Colors.HoverBack, Chrome.Radius);
         Chrome.DrawText(g, text, Font, rect, Colors.Primary, ContentAlignment.MiddleCenter);
     }
 }
@@ -303,10 +336,16 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
     private int WeekWidth => _weekNumbers ? S(32) : 0;
     private int GridLeft => Padding2 + WeekWidth;
     private int GridTop => HeaderHeight + DayNamesHeight;
-    private Rectangle PreviousRect => new(Padding2, 2, S(36), HeaderHeight - 4);
-    private Rectangle NextRect => new(Width - Padding2 - S(36), 2, S(36), HeaderHeight - 4);
+    private Rectangle PreviousRect => Rtl.Mirror(new Rectangle(Padding2, 2, S(36), HeaderHeight - 4), Width, Rtl.On(this));
+    private Rectangle NextRect => Rtl.Mirror(new Rectangle(Width - Padding2 - S(36), 2, S(36), HeaderHeight - 4), Width, Rtl.On(this));
     private Rectangle TodayRect => new((Width - S(90)) / 2, Height - FooterHeight + S(5), S(90), FooterHeight - S(10));
-    private Rectangle CellRect(int index) => new(GridLeft + index % 7 * CellWidth, GridTop + index / 7 * RowHeight, CellWidth, RowHeight);
+    private Rectangle CellRect(int index) => Rtl.Mirror(new Rectangle(GridLeft + index % 7 * CellWidth, GridTop + index / 7 * RowHeight, CellWidth, RowHeight), Width, Rtl.On(this));
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        Invalidate();
+    }
 
     private int GridStartDayNumber => _view.DayNumber - (((int)_view.DayOfWeek - (int)_firstDay + 7) % 7);
 
@@ -324,12 +363,21 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
         return -1;
     }
 
+    /// <summary>Shows the month of <paramref name="date"/> and moves the keyboard cursor to it.</summary>
+    internal void GoTo(DateOnly date)
+    {
+        _cursor = date;
+        _view = new DateOnly(date.Year, date.Month, 1);
+        Invalidate();
+    }
+
     private void MoveView(int months)
     {
         try { _view = _view.AddMonths(months); }
         catch (ArgumentOutOfRangeException) { return; }
         _cursor = new DateOnly(_view.Year, _view.Month, Math.Min(_cursor.Day, DateTime.DaysInMonth(_view.Year, _view.Month)));
         Invalidate();
+        NotifyCursor();
     }
 
     private void MoveCursor(int days)
@@ -338,6 +386,7 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
         _cursor = DateOnly.FromDayNumber(number);
         _view = new DateOnly(_cursor.Year, _cursor.Month, 1);
         Invalidate();
+        NotifyCursor();
     }
 
     private void PickIfAllowed(DateOnly date)
@@ -345,15 +394,55 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
         if (_isAllowed(date)) _pick(date);
     }
 
+    private void NotifyCursor()
+    {
+        if (!IsHandleCreated) return;
+        var index = _cursor.DayNumber - GridStartDayNumber;
+        if (index is >= 0 and < 42) AccessibilityNotifyClients(AccessibleEvents.Focus, index + 1);
+    }
+
+    private IReadOnlyList<AccessiblePart> AccessibleParts()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var selected = _selected();
+        var parts = new List<AccessiblePart>(45);
+        for (var i = 0; i < 42; i++)
+        {
+            if (!TryCell(i, out var date)) continue;
+            var allowed = _isAllowed(date);
+            var state = AccessibleStates.Focusable | AccessibleStates.Selectable;
+            if (selected == date) state |= AccessibleStates.Selected;
+            if (Focused && _cursor == date) state |= AccessibleStates.Focused;
+            if (!allowed) state |= AccessibleStates.Unavailable;
+            parts.Add(new AccessiblePart { Name = date.ToString("D", culture), Bounds = CellRect(i), Role = AccessibleRole.Cell, State = state, DefaultAction = "Select", Invoke = () => { _cursor = date; PickIfAllowed(date); Invalidate(); } });
+        }
+
+        parts.Add(new AccessiblePart { Name = "Previous month", Bounds = PreviousRect, Invoke = () => MoveView(-1) });
+        parts.Add(new AccessiblePart { Name = "Next month", Bounds = NextRect, Invoke = () => MoveView(1) });
+        parts.Add(new AccessiblePart { Name = "Today", Bounds = TodayRect, Invoke = SelectToday });
+        return parts;
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() =>
+        new PartsAccessibleObject(this, AccessibleParts, null, () => _selected()?.ToString("D", CultureInfo.CurrentCulture));
+
+    private void SelectToday()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        if (_isAllowed(today)) _pick(today);
+        else { _cursor = today; _view = new DateOnly(today.Year, today.Month, 1); Invalidate(); NotifyCursor(); }
+    }
+
     protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End or Keys.Enter or Keys.Space || base.IsInputKey(keyData);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        var forward = Rtl.On(this) ? -1 : 1;
         switch (e.KeyCode)
         {
-            case Keys.Left: MoveCursor(-1); break;
-            case Keys.Right: MoveCursor(1); break;
+            case Keys.Left: MoveCursor(-forward); break;
+            case Keys.Right: MoveCursor(forward); break;
             case Keys.Up: MoveCursor(-7); break;
             case Keys.Down: MoveCursor(7); break;
             case Keys.PageUp: MoveView(e.Control ? -12 : -1); break;
@@ -401,9 +490,7 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
         if (NextRect.Contains(e.Location)) { MoveView(1); return; }
         if (TodayRect.Contains(e.Location))
         {
-            var today = DateOnly.FromDateTime(DateTime.Today);
-            if (_isAllowed(today)) _pick(today);
-            else { _cursor = today; _view = new DateOnly(today.Year, today.Month, 1); Invalidate(); }
+            SelectToday();
             return;
         }
 
@@ -419,23 +506,25 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Chrome.Prepare(g);
         g.Clear(Colors.Surface);
         using var borderPen = new Pen(Colors.Border);
         g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
 
         var culture = CultureInfo.CurrentCulture;
-        if (_hotChrome == 1) Chrome.FillRounded(g, PreviousRect, Colors.HoverBack, Chrome.CornerRadius);
-        if (_hotChrome == 2) Chrome.FillRounded(g, NextRect, Colors.HoverBack, Chrome.CornerRadius);
-        Chrome.DrawChevron(g, PreviousRect, ChevronDirection.Left, Colors.Text);
-        Chrome.DrawChevron(g, NextRect, ChevronDirection.Right, Colors.Text);
+        if (_hotChrome == 1) Chrome.FillRounded(g, PreviousRect, Colors.HoverBack, Chrome.Radius);
+        if (_hotChrome == 2) Chrome.FillRounded(g, NextRect, Colors.HoverBack, Chrome.Radius);
+        var rtl = Rtl.On(this);
+        Chrome.DrawChevron(g, PreviousRect, rtl ? ChevronDirection.Right : ChevronDirection.Left, Colors.Text);
+        Chrome.DrawChevron(g, NextRect, rtl ? ChevronDirection.Left : ChevronDirection.Right, Colors.Text);
         var title = _view.ToString("MMMM yyyy", culture);
-        TextRenderer.DrawText(g, title, BoldFont, new Rectangle(PreviousRect.Right, 0, NextRect.Left - PreviousRect.Right, HeaderHeight), Colors.Text, Chrome.TextFlags(ContentAlignment.MiddleCenter));
+        var titleInset = Padding2 + S(36);
+        TextRenderer.DrawText(g, title, BoldFont, new Rectangle(titleInset, 0, Math.Max(0, Width - titleInset * 2), HeaderHeight), Colors.Text, Chrome.TextFlags(ContentAlignment.MiddleCenter, rightToLeft: RightToLeft));
 
         for (var c = 0; c < 7; c++)
         {
             var name = culture.DateTimeFormat.GetShortestDayName((DayOfWeek)(((int)_firstDay + c) % 7));
-            Chrome.DrawText(g, name, Font, new Rectangle(GridLeft + c * CellWidth, HeaderHeight, CellWidth, DayNamesHeight), Colors.Muted, ContentAlignment.MiddleCenter);
+            Chrome.DrawText(g, name, Font, Rtl.Mirror(new Rectangle(GridLeft + c * CellWidth, HeaderHeight, CellWidth, DayNamesHeight), Width, rtl), Colors.Muted, ContentAlignment.MiddleCenter);
         }
 
         var selected = _selected();
@@ -443,19 +532,19 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
         for (var i = 0; i < 42; i++)
         {
             if (_weekNumbers && i % 7 == 0 && TryCell(i, out var weekDate))
-                Chrome.DrawText(g, ISOWeek.GetWeekOfYear(weekDate.ToDateTime(TimeOnly.MinValue)).ToString(CultureInfo.InvariantCulture), Font, new Rectangle(Padding2, GridTop + i / 7 * RowHeight, WeekWidth, RowHeight), Colors.Muted, ContentAlignment.MiddleCenter);
+                Chrome.DrawText(g, ISOWeek.GetWeekOfYear(weekDate.ToDateTime(TimeOnly.MinValue)).ToString(CultureInfo.InvariantCulture), Font, Rtl.Mirror(new Rectangle(Padding2, GridTop + i / 7 * RowHeight, WeekWidth, RowHeight), Width, rtl), Colors.Muted, ContentAlignment.MiddleCenter);
 
             if (!TryCell(i, out var date)) continue;
             var rect = Rectangle.Inflate(CellRect(i), -2, -2);
             var allowed = _isAllowed(date);
             var inMonth = date.Month == _view.Month;
             var isSelected = selected == date;
-            if (isSelected) Chrome.FillRounded(g, rect, Colors.Primary, Chrome.CornerRadius);
-            else if (_hot == i && allowed) Chrome.FillRounded(g, rect, Colors.HoverBack, Chrome.CornerRadius);
+            if (isSelected) Chrome.FillRounded(g, rect, Colors.Primary, Chrome.Radius);
+            else if (_hot == i && allowed) Chrome.FillRounded(g, rect, Colors.HoverBack, Chrome.Radius);
             if (date == today && !isSelected)
             {
                 using var ring = new Pen(Colors.Primary, 1.5f);
-                using var path = Chrome.RoundedRect(rect, Chrome.CornerRadius);
+                using var path = Chrome.RoundedRect(rect, Chrome.Radius);
                 g.DrawPath(ring, path);
             }
 
@@ -466,7 +555,7 @@ internal sealed class MonthGridPanel : EnterpriseControlBase
 
         var footerTop = Height - FooterHeight;
         g.DrawLine(borderPen, 1, footerTop, Width - 2, footerTop);
-        if (_hotChrome == 3) Chrome.FillRounded(g, TodayRect, Colors.HoverBack, Chrome.CornerRadius);
+        if (_hotChrome == 3) Chrome.FillRounded(g, TodayRect, Colors.HoverBack, Chrome.Radius);
         Chrome.DrawText(g, "Today", Font, TodayRect, Colors.Primary, ContentAlignment.MiddleCenter);
     }
 }
@@ -510,8 +599,11 @@ public class EnterpriseTimePickerControl : EnterpriseTimeEditorBase
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public EnterpriseTimePicker Model => _model;
 
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    [Category("Data")]
     public DateTime? Value { get => _model.Value; set => _model.Value = value; }
+
+    private bool ShouldSerializeValue() => _model.Value is not null;
+    private void ResetValue() => _model.Value = null;
 
     [Category("Behavior"), DefaultValue(false)]
     public bool Is24Hour { get => _model.Is24Hour; set { _model.Is24Hour = value; RefreshText(); } }
@@ -566,8 +658,11 @@ public class EnterpriseTimeOnlyPickerControl : EnterpriseTimeEditorBase
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public EnterpriseTimeOnlyPicker Model => _model;
 
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    [Category("Data")]
     public TimeOnly? Value { get => _model.Value; set => _model.Value = value; }
+
+    private bool ShouldSerializeValue() => _model.Value is not null;
+    private void ResetValue() => _model.Value = null;
 
     [Category("Behavior"), DefaultValue(TimeOnlyPrecision.Minutes)]
     public TimeOnlyPrecision Precision { get => _model.Precision; set { _model.Precision = value; RefreshText(); } }
@@ -582,11 +677,16 @@ public class EnterpriseTimeOnlyPickerControl : EnterpriseTimeEditorBase
         set => _model.MinuteStep = value is >= 1 and <= 30 && 60 % value == 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), "The step must divide 60 and be between 1 and 30.");
     }
 
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    [Category("Behavior")]
     public TimeOnly Minimum { get => _model.Minimum; set => _model.Minimum = value; }
 
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    [Category("Behavior")]
     public TimeOnly Maximum { get => _model.Maximum; set => _model.Maximum = value; }
+
+    private bool ShouldSerializeMinimum() => _model.Minimum != TimeOnly.MinValue;
+    private void ResetMinimum() => _model.Minimum = TimeOnly.MinValue;
+    private bool ShouldSerializeMaximum() => _model.Maximum != TimeOnly.MaxValue;
+    private void ResetMaximum() => _model.Maximum = TimeOnly.MaxValue;
 
     protected override TimeOnly? CurrentTime => _model.Value;
     protected override TimeOnly DefaultTime => _model.Minimum > new TimeOnly(12, 0) ? _model.Minimum : new TimeOnly(12, 0);
@@ -624,14 +724,21 @@ public class EnterpriseDateOnlyPickerControl : EnterpriseDropDownEditorBase
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public EnterpriseDateOnlyPicker Model => _model;
 
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    [Category("Data")]
     public DateOnly? Value { get => _model.Value; set => _model.Value = value; }
 
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    [Category("Behavior")]
     public DateOnly MinDate { get => _model.MinDate; set => _model.MinDate = value; }
 
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    [Category("Behavior")]
     public DateOnly MaxDate { get => _model.MaxDate; set => _model.MaxDate = value; }
+
+    private bool ShouldSerializeValue() => _model.Value is not null;
+    private void ResetValue() => _model.Value = null;
+    private bool ShouldSerializeMinDate() => _model.MinDate != DateOnly.MinValue;
+    private void ResetMinDate() => _model.MinDate = DateOnly.MinValue;
+    private bool ShouldSerializeMaxDate() => _model.MaxDate != DateOnly.MaxValue;
+    private void ResetMaxDate() => _model.MaxDate = DateOnly.MaxValue;
 
     [Category("Appearance"), DefaultValue("d")]
     public string Format { get => _model.Format; set { _model.Format = string.IsNullOrEmpty(value) ? "d" : value; RefreshText(); } }

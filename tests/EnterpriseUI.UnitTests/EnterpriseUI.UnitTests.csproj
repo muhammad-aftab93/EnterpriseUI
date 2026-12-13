@@ -28,6 +28,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The barcode encoders are pure and internal to the WinForms assembly, so they are compiled into this project directly. -->
+    <Compile Include="..\..\platforms\EnterpriseUI.WinForms\Controls\QrCodeEncoder.cs" Link="Barcode\QrCodeEncoder.cs" />
+    <Compile Include="..\..\platforms\EnterpriseUI.WinForms\Controls\DataMatrixEncoder.cs" Link="Barcode\DataMatrixEncoder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">

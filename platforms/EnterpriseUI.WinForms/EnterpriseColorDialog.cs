@@ -16,6 +16,7 @@ public sealed class EnterpriseColorDialog : Form
     private readonly NumericUpDown[] _channels = new NumericUpDown[4];
     private readonly TextBox _hex = new() { CharacterCasing = CharacterCasing.Upper, MaxLength = 9 };
     private readonly Panel _preview = new() { BorderStyle = BorderStyle.FixedSingle };
+    private readonly ErrorProvider _hexError = new();
     private readonly FlowLayoutPanel _palette = new() { AutoScroll = true, Dock = DockStyle.Fill, WrapContents = true };
     private bool _updating;
     private Color _selectedColor = Color.DodgerBlue;
@@ -136,7 +137,7 @@ public sealed class EnterpriseColorDialog : Form
     public IList<Color> CustomColors { get; } = new List<Color>();
     public string HexValue
     {
-        get => $"#{SelectedColor.R:X2}{SelectedColor.G:X2}{SelectedColor.B:X2}";
+        get => FormatHex(SelectedColor);
         set
         {
             if (!TryParseHex(value, out var color)) throw new ArgumentException("Enter a color as #RRGGBB or #AARRGGBB.", nameof(value));
@@ -262,7 +263,8 @@ public sealed class EnterpriseColorDialog : Form
         _channels[1].Value = color.G;
         _channels[2].Value = color.B;
         _channels[3].Value = color.A;
-        _hex.Text = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        _hex.Text = FormatHex(color);
+        _hexError.SetError(_hex, string.Empty);
         _preview.BackColor = color;
         _updating = false;
     }
@@ -320,9 +322,19 @@ public sealed class EnterpriseColorDialog : Form
 
     private void ApplyHex()
     {
-        if (TryParseHex(_hex.Text, out var color)) SelectedColor = color;
-        else UpdateEditorsFromColor(SelectedColor);
+        if (TryParseHex(_hex.Text, out var color))
+        {
+            _hexError.SetError(_hex, string.Empty);
+            SelectedColor = color;
+            if (_hex.Text != FormatHex(color)) _hex.Text = FormatHex(color);
+            return;
+        }
+
+        _hexError.SetError(_hex, "Enter a color as #RRGGBB or #AARRGGBB.");
     }
+
+    private static string FormatHex(Color color) =>
+        color.A == 255 ? $"#{color.R:X2}{color.G:X2}{color.B:X2}" : $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}";
 
     private static bool TryParseHex(string? value, out Color color)
     {
@@ -374,9 +386,42 @@ public sealed class EnterpriseColorDialog : Form
         value = maximum;
     }
 
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        ApplyReadingOrder();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyReadingOrder();
+    }
+
+    // Layout panels mirror their columns on their own; the left-anchored captions and the sliders need to follow.
+    private void ApplyReadingOrder()
+    {
+        var rtl = RightToLeft == RightToLeft.Yes;
+        foreach (var slider in new[] { _hue, _saturation, _brightness, _alpha }) slider.RightToLeftLayout = rtl;
+        AlignCaptions(this, rtl ? AnchorStyles.Right : AnchorStyles.Left);
+    }
+
+    private static void AlignCaptions(Control parent, AnchorStyles leading)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is Label { Anchor: AnchorStyles.Left or AnchorStyles.Right } caption && caption.Anchor != leading) caption.Anchor = leading;
+            AlignCaptions(child, leading);
+        }
+    }
+
     protected override void Dispose(bool disposing)
     {
-        if (disposing) ThemeManager.Instance.ThemeChanged -= _themeHandler;
+        if (disposing)
+        {
+            ThemeManager.Instance.ThemeChanged -= _themeHandler;
+            _hexError.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

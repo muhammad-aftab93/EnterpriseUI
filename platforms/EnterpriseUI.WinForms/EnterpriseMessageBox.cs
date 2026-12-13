@@ -53,6 +53,7 @@ public sealed class EnterpriseMessageBox : Form
         var extras = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
         _detailsButton.Click += (_, _) => ToggleDetails();
         _copyButton.Click += (_, _) => CopyMessageToClipboard();
+        _copyButton.Leave += (_, _) => _copyButton.Text = "Copy";
         extras.Controls.Add(_detailsButton);
         extras.Controls.Add(_copyButton);
         root.Controls.Add(extras, 0, 1);
@@ -198,8 +199,16 @@ public sealed class EnterpriseMessageBox : Form
     private void CopyMessageToClipboard()
     {
         if (string.IsNullOrEmpty(CopyText)) return;
-        try { Clipboard.SetText(CopyText); }
-        catch (ExternalException) { }
+        try
+        {
+            Clipboard.SetText(CopyText);
+            _copyButton.Text = "Copied";
+        }
+        catch (ExternalException)
+        {
+            _copyButton.Text = "Copy failed";
+            System.Media.SystemSounds.Beep.Play();
+        }
     }
 
     private void ApplyButtonStyle(Button button, bool isDefault)
@@ -230,6 +239,13 @@ public sealed class EnterpriseMessageBox : Form
         MessageBoxButtons.AbortRetryIgnore => DialogResult.Retry,
         _ => DialogResult.OK
     };
+
+    protected override void OnRightToLeftChanged(EventArgs e)
+    {
+        base.OnRightToLeftChanged(e);
+        // The layout panels mirror their columns; the icon's gap to the text has to move to the other side.
+        _icon.Margin = RightToLeft == RightToLeft.Yes ? new Padding(14, 0, 0, 0) : new Padding(0, 0, 14, 0);
+    }
 
     protected override void Dispose(bool disposing)
     {
