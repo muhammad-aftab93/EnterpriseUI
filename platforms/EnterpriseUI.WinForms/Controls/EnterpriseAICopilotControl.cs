@@ -75,6 +75,7 @@ public class EnterpriseAICopilotControl : UserControl, IThemeableControl
             Font = NewFont(10.5f, FontStyle.Bold),
             AutoSize = false,
             AutoEllipsis = true,
+            UseMnemonic = false,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft
         };

@@ -66,7 +66,7 @@ public class NavigationAndLayoutDemoView : UserControl
         var lblBcRender = new Label
         {
             Text = string.Join($" {_breadcrumbModel.Separator} ", _breadcrumbModel.Items.Select(i => i.Text)),
-            Location = new Point(230, 12),
+            Location = new Point(260, 12),
             AutoSize = true,
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
             ForeColor = Color.FromArgb(0, 102, 180)
@@ -108,6 +108,7 @@ public class NavigationAndLayoutDemoView : UserControl
         {
             var g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             int count = _stepModel.Steps.Count;
             int stepW = Math.Max(110, stepCanvas.Width / count);
             using var completeBrush = new SolidBrush(Color.FromArgb(16, 124, 65));
