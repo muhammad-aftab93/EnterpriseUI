@@ -246,9 +246,8 @@ public class EnterpriseSplashScreen : LayeredPopupForm
             using (var fg = Graphics.FromImage(face))
             {
                 fg.Clear(c.Surface);
-                fg.SmoothingMode = SmoothingMode.AntiAlias;
+                Chrome.PrepareOffscreen(fg);
                 fg.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                fg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                 using (var band = new LinearGradientBrush(new Rectangle(0, 0, face.Width, S(6) + 1), rtl ? Chrome.Blend(c.Primary, c.Surface, 0.55) : c.Primary, rtl ? c.Primary : Chrome.Blend(c.Primary, c.Surface, 0.55), LinearGradientMode.Horizontal))
                     fg.FillRectangle(band, 0, 0, face.Width, S(6));
                 var x = S(36);
@@ -264,11 +263,11 @@ public class EnterpriseSplashScreen : LayeredPopupForm
                 using var subFont = new Font("Segoe UI", (float)(11 * scale));
                 using var smallFont = new Font("Segoe UI", (float)(9 * scale));
                 var textWidth = face.Width - x - S(36);
-                Chrome.DrawText(fg, title, titleFont, Rtl.Mirror(new Rectangle(x, y, textWidth, titleFont.Height + S(4)), face.Width, rtl), c.Text, rightToLeft: direction);
-                if (subtitle.Length > 0) Chrome.DrawText(fg, subtitle, subFont, Rtl.Mirror(new Rectangle(x, y + titleFont.Height + S(6), textWidth, subFont.Height + S(4)), face.Width, rtl), c.Muted, rightToLeft: direction);
+                Chrome.DrawText(fg, title, titleFont, Rtl.Mirror(new Rectangle(x, y, textWidth, titleFont.Height + S(4)), face.Width, rtl), c.Text, rightToLeft: direction, back: c.Surface);
+                if (subtitle.Length > 0) Chrome.DrawText(fg, subtitle, subFont, Rtl.Mirror(new Rectangle(x, y + titleFont.Height + S(6), textWidth, subFont.Height + S(4)), face.Width, rtl), c.Muted, rightToLeft: direction, back: c.Surface);
 
                 var bottom = face.Height - S(28);
-                if (footer.Length > 0) Chrome.DrawText(fg, footer, smallFont, new Rectangle(S(36), bottom, face.Width - S(72), smallFont.Height), c.Muted, ContentAlignment.MiddleRight, rightToLeft: direction);
+                if (footer.Length > 0) Chrome.DrawText(fg, footer, smallFont, new Rectangle(S(36), bottom, face.Width - S(72), smallFont.Height), c.Muted, ContentAlignment.MiddleRight, rightToLeft: direction, back: c.Surface);
                 var barY = bottom - S(24);
                 if (showProgress)
                 {
@@ -278,7 +277,7 @@ public class EnterpriseSplashScreen : LayeredPopupForm
                     if (filled > 0) Chrome.FillRounded(fg, Rtl.Mirror(new Rectangle(track.X, track.Y, Math.Max(S(6), filled), track.Height), face.Width, rtl), c.Primary, S(3));
                 }
 
-                Chrome.DrawText(fg, status, smallFont, new Rectangle(S(36), barY - smallFont.Height - S(8), face.Width - S(72), smallFont.Height + S(2)), c.Muted, rightToLeft: direction);
+                Chrome.DrawText(fg, status, smallFont, new Rectangle(S(36), barY - smallFont.Height - S(8), face.Width - S(72), smallFont.Height + S(2)), c.Muted, rightToLeft: direction, back: c.Surface);
             }
 
             var state = g.Save();

@@ -334,8 +334,7 @@ public class EnterpriseDesktopAlertWindow : LayeredPopupForm
             using (var fg = Graphics.FromImage(face))
             {
                 fg.Clear(c.Surface);
-                fg.SmoothingMode = SmoothingMode.AntiAlias;
-                fg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                Chrome.PrepareOffscreen(fg);
                 PaintFace(fg, face.Size);
             }
 
@@ -358,13 +357,13 @@ public class EnterpriseDesktopAlertWindow : LayeredPopupForm
         var pad = S(14);
         var captionRight = _parts.Values.Min(r => rtl ? size.Width - r.Right : r.Left) - S(6);
         var caption = new Rectangle(pad, pad, Math.Max(0, captionRight - pad), Math.Max(_bold.Height, S(22)));
-        Chrome.DrawText(g, _model.CaptionText, _bold, Rtl.Mirror(caption, size.Width, rtl), c.Text, rightToLeft: direction);
+        Chrome.DrawText(g, _model.CaptionText, _bold, Rtl.Mirror(caption, size.Width, rtl), c.Text, rightToLeft: direction, back: c.Surface);
         PaintButtons(g, c);
-        if (_contentRect.Height > 0) TextRenderer.DrawText(g, _model.ContentText, _font, _contentRect, c.Text, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | (rtl ? TextFormatFlags.RightToLeft | TextFormatFlags.Right : 0));
+        if (_contentRect.Height > 0) TextRenderer.DrawText(g, _model.ContentText, _font, _contentRect, c.Text, c.Surface, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | (rtl ? TextFormatFlags.RightToLeft | TextFormatFlags.Right : 0));
         for (var i = 0; i < _actionBounds.Count; i++)
         {
             using var link = new Font(_bold, FontStyle.Bold | (i == _hotAction ? FontStyle.Underline : 0));
-            Chrome.DrawText(g, _actionBounds[i].Action.Text, link, _actionBounds[i].Bounds, c.Primary, rightToLeft: direction);
+            Chrome.DrawText(g, _actionBounds[i].Action.Text, link, _actionBounds[i].Bounds, c.Primary, rightToLeft: direction, back: c.Surface);
         }
 
         if (_model.AutoCloseDelaySeconds > 0 && !_model.IsPinned)

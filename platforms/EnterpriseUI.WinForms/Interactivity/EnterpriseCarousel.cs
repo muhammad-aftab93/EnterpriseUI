@@ -267,7 +267,7 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
         var bitmap = new Bitmap(size.Width, size.Height, PixelFormat.Format24bppRgb);
         using (var g = Graphics.FromImage(bitmap))
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Chrome.PrepareOffscreen(g);
             var bounds = new Rectangle(0, 0, size.Width, size.Height);
             var args = new CarouselItemPaintEventArgs(g, bounds, _items[index], index, Font, Colors);
             g.Clear(Colors.Surface);
@@ -283,7 +283,8 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
     {
         var c = Colors;
         var accent = item is CarouselItem { Accent.IsEmpty: false } ci ? ci.Accent : Chrome.Blend(c.Primary, c.Warning, (index % 6) / 6.0);
-        g.Clear(Chrome.Blend(c.Surface, accent, 0.07));
+        var cardBack = Chrome.Blend(c.Surface, accent, 0.07);
+        g.Clear(cardBack);
         using (var bar = new SolidBrush(accent)) g.FillRectangle(bar, 0, 0, bounds.Width, S(6));
         using (var pen = new Pen(c.Border)) g.DrawRectangle(pen, 0, 0, bounds.Width - 1, bounds.Height - 1);
 
@@ -300,9 +301,9 @@ public class EnterpriseCarouselControl : EnterpriseControlBase
 
         var title = ci2?.Title ?? item.ToString() ?? string.Empty;
         var titleHeight = BoldFont.Height * 2 + 2;
-        TextRenderer.DrawText(g, title, BoldFont, new Rectangle(content.X, content.Y, content.Width, Math.Min(content.Height, titleHeight)), c.Text, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.Top);
+        TextRenderer.DrawText(g, title, BoldFont, new Rectangle(content.X, content.Y, content.Width, Math.Min(content.Height, titleHeight)), c.Text, cardBack, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.Top);
         if (!string.IsNullOrEmpty(ci2?.Subtitle) && content.Height > titleHeight)
-            TextRenderer.DrawText(g, ci2!.Subtitle, Font, new Rectangle(content.X, content.Y + titleHeight, content.Width, content.Height - titleHeight), c.Muted, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.Top);
+            TextRenderer.DrawText(g, ci2!.Subtitle, Font, new Rectangle(content.X, content.Y + titleHeight, content.Width, content.Height - titleHeight), c.Muted, cardBack, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.Top);
     }
 
     private double Offset(int index)

@@ -285,10 +285,10 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
         var origin = Point.Empty;
         using (var g = Graphics.FromImage(bitmap))
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            Chrome.PrepareOffscreen(g);
             var accent = panel.Accent.IsEmpty ? c.Primary : panel.Accent;
-            g.Clear(Chrome.Blend(c.Surface, accent, 0.06));
+            var faceBack = Chrome.Blend(c.Surface, accent, 0.06);
+            g.Clear(faceBack);
             using (var bar = new SolidBrush(accent)) g.FillRectangle(bar, 0, 0, S(4), Height);
             using (var pen = new Pen(c.Border)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
 
@@ -320,7 +320,7 @@ public class EnterpriseRotatorControl : EnterpriseControlBase
                 g.DrawString(panel.Title, titleFont, titleBrush, new RectangleF(area.X, top, area.Width, titleFont.Height + 2), titleFormat);
             }
             origin = new Point(area.X, top + titleHeight);
-            layout.Draw(g, origin);
+            layout.Draw(g, origin, null, false, faceBack);
         }
 
         return _faces[index] = new Face(bitmap, layout, origin);

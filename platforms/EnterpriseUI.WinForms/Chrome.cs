@@ -143,6 +143,9 @@ public static class Chrome
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
     }
 
+    /// <summary>For Graphics created from a Bitmap: GDI text there renders smeared unless it is drawn with an opaque back color (see the <c>back</c> parameter of <see cref="DrawText"/>).</summary>
+    internal static void PrepareOffscreen(Graphics g) => Prepare(g);
+
     public static Color Blend(Color start, Color end, double amount)
     {
         amount = Math.Clamp(amount, 0, 1);
@@ -448,8 +451,9 @@ public static class Chrome
         return wrap ? flags | TextFormatFlags.WordBreak : flags | TextFormatFlags.SingleLine;
     }
 
-    public static void DrawText(Graphics g, string text, Font font, Rectangle bounds, Color color, ContentAlignment alignment = ContentAlignment.MiddleLeft, bool wrap = false, RightToLeft rightToLeft = RightToLeft.No, bool mnemonic = false) =>
-        TextRenderer.DrawText(g, text, font, bounds, color, TextFlags(alignment, wrap, rightToLeft, mnemonic));
+    /// <param name="back">Opaque color behind the text; required when drawing onto a Bitmap-backed Graphics.</param>
+    public static void DrawText(Graphics g, string text, Font font, Rectangle bounds, Color color, ContentAlignment alignment = ContentAlignment.MiddleLeft, bool wrap = false, RightToLeft rightToLeft = RightToLeft.No, bool mnemonic = false, Color? back = null) =>
+        TextRenderer.DrawText(g, text, font, bounds, color, back ?? Color.Empty, TextFlags(alignment, wrap, rightToLeft, mnemonic));
 
     public static int MeasureText(string text, Font font) =>
         TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;

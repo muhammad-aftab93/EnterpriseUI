@@ -425,7 +425,8 @@ public class EnterpriseLabelControl : Control, IThemeableControl
         using (var bg = Graphics.FromImage(bitmap))
         {
             bg.Clear(back);
-            _layout!.Draw(bg, origin, Enabled ? null : color, RightToLeft == RightToLeft.Yes);
+            Chrome.PrepareOffscreen(bg);
+            _layout!.Draw(bg, origin, Enabled ? null : color, RightToLeft == RightToLeft.Yes, back);
         }
 
         bitmap.RotateFlip(_rotation switch { LabelTextRotation.Rotate90 => RotateFlipType.Rotate90FlipNone, LabelTextRotation.Rotate180 => RotateFlipType.Rotate180FlipNone, _ => RotateFlipType.Rotate270FlipNone });

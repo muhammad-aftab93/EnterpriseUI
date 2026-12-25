@@ -442,7 +442,8 @@ internal sealed class CalloutWindow : LayeredPopupForm
                 using (var fg = Graphics.FromImage(face))
                 {
                     fg.Clear(back);
-                    fg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                    Chrome.PrepareOffscreen(fg);
+                    _content.Backdrop = back;
                     _content.Paint(fg, face.Size);
                 }
 

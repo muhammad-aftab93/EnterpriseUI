@@ -503,7 +503,7 @@ internal sealed class ToastWindow : LayeredPopupForm
                 using (var fg = Graphics.FromImage(face))
                 {
                     fg.Clear(c.Surface);
-                    fg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                    Chrome.PrepareOffscreen(fg);
                     _content.Paint(fg, face.Size);
                     using var stripe = new SolidBrush(_content.Accent);
                     fg.FillRectangle(stripe, _rtl ? face.Width - S(4) : 0, 0, S(4), face.Height);

@@ -207,8 +207,9 @@ internal static class CommandGlyph
         using var g = Graphics.FromImage(bitmap);
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         using var font = new Font("Segoe UI Symbol", size * 0.62f, GraphicsUnit.Pixel);
-        TextRenderer.DrawText(g, glyph, font, new Rectangle(0, 0, size, size), color,
-            TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        using var format = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        using var brush = new SolidBrush(color);
+        g.DrawString(glyph, font, brush, new RectangleF(0, 0, size, size), format);
         return bitmap;
     }
 }
