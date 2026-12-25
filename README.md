@@ -62,6 +62,11 @@ Full-featured scheduling canvas supporting Day, Work Week, Week, Month, and Time
 
 ---
 
+### 7. Industrial Controls for Operator Screens
+Editable profiles and coefficient matrices, a loading table with sensors and scan, a thermal image with palettes and layers, value fields with units and ranges, lamps, time bars, selectors and an alarm dialog. See [Industrial Controls](docs/Controls/IndustrialControls.md); the demo has a page for each under **Industrial Controls**.
+
+---
+
 ### 7. Interactive Architecture & Workflow Diagrams
 Node-link diagramming canvas with orthogonal and Bezier connector routing, grid snapping, zoom/pan, and automated graph layout.
 

@@ -22,6 +22,11 @@ Data & Grids:
                                      # CardView, FilterView, DataFilter, PivotGrid, TreeMap, HeatMap, VirtualGrid
                                      # -> see DataManagementControls.md
 
+Industrial Controls:
+  └── Process-control and operator screens: ValueBox, ProfileEditor, CoefficientGrid, ProfileGrid, LoadingTable,
+      ThermalImage, PaletteScale, ConveyorView, CountdownBar, StatusLamp, DirectionIndicator, ItemSlider, ValueStrip,
+      SpanSlider, TimeFilter, InfoGroup, AlarmDialog -> see IndustrialControls.md
+
 Data Visualization:
   ├── EnterpriseChart                # Cartesian, polar, financial, treemap, and sankey charts
   ├── EnterpriseRadialGauge          # Speedometer, arc, and radial metric gauges
