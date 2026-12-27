@@ -85,10 +85,9 @@ internal sealed class OverlayWindow : LayeredPopupForm
             using (var fg = Graphics.FromImage(face))
             {
                 fg.Clear(colors.Surface);
-                fg.SmoothingMode = SmoothingMode.AntiAlias;
-                fg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                Chrome.PrepareOffscreen(fg);
                 DrawIndicator(fg, new Rectangle((card.Width - indicator) / 2, pad, indicator, indicator), colors);
-                if (captionSize.Height > 0) TextRenderer.DrawText(fg, _owner.Caption, font, new Rectangle(pad, pad + indicator + gap, card.Width - pad * 2, captionSize.Height), colors.Text, TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | (_owner.Host is { } host && Rtl.On(host) ? TextFormatFlags.RightToLeft : 0));
+                if (captionSize.Height > 0) TextRenderer.DrawText(fg, _owner.Caption, font, new Rectangle(pad, pad + indicator + gap, card.Width - pad * 2, captionSize.Height), colors.Text, colors.Surface, TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | (_owner.Host is { } host && Rtl.On(host) ? TextFormatFlags.RightToLeft : 0));
             }
 
             var state = g.Save();

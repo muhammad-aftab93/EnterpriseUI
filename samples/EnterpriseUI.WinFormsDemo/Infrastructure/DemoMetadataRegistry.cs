@@ -828,16 +828,51 @@ var rangeSelector = new EnterpriseRangeSelectorControl { SelectionStartPercent =
             IsFeatured = true,
             ViewFactory = () => new CompleteControlCatalogDemoView(GetById("navigation-forms-overlays-suite")),
             SourceCode =
-@"// Complete 118-Control reference WinForms coverage Registry
+@"// Complete 178-Control reference WinForms coverage Registry
 var allControls = EnterpriseControlRegistry.AllControls;",
             Documentation = "Browse component metadata and open the associated EnterpriseUI demonstrations.",
             BestPractices = "Use NavigationView in Compact mode on smaller viewports and Expanded mode on 1080p+ monitors.",
             Troubleshooting = "Open Component Catalog to search and jump to any control demonstration.",
-            ApiReference = "EnterpriseControlRegistry.AllControls (118 Controls)"
+            ApiReference = "EnterpriseControlRegistry.AllControls (178 Controls)"
         });
         RegisterGridWorkshop();
         RegisterDataControlWorkshop();
         RegisterInteractiveWorkshop();
+        RegisterIndustrialWorkshop();
+    }
+
+    private static void RegisterIndustrialWorkshop()
+    {
+        foreach (var scenario in IndustrialControlScenarios.All)
+        {
+            var captured = scenario;
+            var target = captured.Api.Contains(" -> ", StringComparison.Ordinal) ? captured.Api[..captured.Api.IndexOf(" -> ", StringComparison.Ordinal)] : captured.Title;
+            _allDemos.Add(new DemoItem
+            {
+                Id = captured.Id,
+                Title = captured.Title,
+                Description = captured.Description,
+                Category = captured.Id is "industrial-profile-editor" or "industrial-thermal" or "industrial-indicators" ? DemoCategoryType.ChartsAndGauges : captured.Id is "industrial-parameter-editor" or "industrial-loading-table" ? DemoCategoryType.BusinessScenarios : DemoCategoryType.EditorsAndForms,
+                SubCategory = "Industrial Controls",
+                TargetControlName = target,
+                Features = captured.Features,
+                Tags = new[] { "Industrial", "Process control", "Operator screens", "Accessibility", "Theming" },
+                Industry = "Manufacturing, Energy & Process Industries",
+                IsFeatured = captured.Id is "industrial-profile-editor" or "industrial-loading-table" or "industrial-thermal",
+                IsNew = true,
+                ViewFactory = () => new GridScenarioView(GetById(captured.Id), captured),
+                SourceCode = captured.Usage,
+                Documentation = captured.Documentation,
+                BasicUsage = captured.Usage,
+                ArchitectureNotes = captured.Architecture,
+                PerformanceNotes = captured.Performance,
+                AccessibilityNotes = captured.Accessibility,
+                BestPractices = captured.BestPractices,
+                Troubleshooting = captured.Troubleshooting,
+                ApiReference = captured.Api,
+                RelatedControls = "EnterpriseValueBoxControl, EnterpriseProfileEditorControl, EnterpriseCoefficientGridControl, EnterpriseLoadingTableControl, EnterpriseThermalImageControl, EnterpriseNumericTextBox, EnterpriseGaugeControl"
+            });
+        }
     }
 
     private static void RegisterInteractiveWorkshop()

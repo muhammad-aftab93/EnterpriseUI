@@ -566,7 +566,10 @@ public class EnterpriseRibbonBarControl : EnterpriseControlBase
                 {
                     FlushSmall();
                     var text = string.Join(" ", item.Text.Split('\n'));
-                    var width = Math.Max(S(54), Math.Min(S(96), Chrome.MeasureText(text, Font) / 2 + S(24)));
+                    var full = Chrome.MeasureText(text, Font);
+                    var longestWord = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => Chrome.MeasureText(w, Font)).DefaultIfEmpty(0).Max();
+                    var wanted = full + S(14) <= S(96) ? full + S(14) : Math.Max(longestWord + S(14), full / 2 + S(14));
+                    var width = Math.Clamp(wanted, S(54), S(96));
                     _itemBounds.Add((item, new Rectangle(x, itemArea.Y, width, itemArea.Height)));
                     x += width + S(4);
                 }
@@ -810,8 +813,8 @@ public class EnterpriseRibbonBarControl : EnterpriseControlBase
                 var rtlFlag = IsRtl ? TextFormatFlags.RightToLeft : 0;
                 if (item.IsLarge)
                 {
-                    TextRenderer.DrawText(g, glyph, GlyphFonts.Get(Font.SizeInPoints * 2.1f), new Rectangle(bounds.X, bounds.Y + S(4), bounds.Width, S(34)), item.IsEnabled ? c.Primary : c.Disabled, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                    TextRenderer.DrawText(g, item.Text, Font, new Rectangle(bounds.X + S(2), bounds.Y + S(40), bounds.Width - S(4), bounds.Height - S(40)), fore, TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | rtlFlag);
+                    TextRenderer.DrawText(g, glyph, GlyphFonts.Get(Font.SizeInPoints * 1.7f), new Rectangle(bounds.X, bounds.Y, bounds.Width, S(32)), item.IsEnabled ? c.Primary : c.Disabled, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    TextRenderer.DrawText(g, item.Text, Font, new Rectangle(bounds.X + S(2), bounds.Y + S(31), bounds.Width - S(4), bounds.Height - S(31)), fore, TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | rtlFlag);
                 }
                 else
                 {

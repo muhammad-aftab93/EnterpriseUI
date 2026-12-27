@@ -500,13 +500,14 @@ internal sealed class MarkupLayout : IDisposable
         new(rightToLeft ? origin.X + _width - piece.Bounds.Right : origin.X + piece.Bounds.X, origin.Y + piece.Bounds.Y, piece.Bounds.Width, piece.Bounds.Height);
 
     /// <param name="rightToLeft">Mirrors the layout inside its width and uses the right-to-left reading order.</param>
-    public void Draw(Graphics g, Point origin, Color? overrideColor = null, bool rightToLeft = false)
+    /// <param name="backdrop">Opaque color behind the text; required when drawing onto a Bitmap-backed Graphics.</param>
+    public void Draw(Graphics g, Point origin, Color? overrideColor = null, bool rightToLeft = false, Color? backdrop = null)
     {
         foreach (var piece in _pieces)
         {
             var bounds = Place(piece, origin, rightToLeft);
             if (piece.Back is { } back) Chrome.FillRounded(g, Rectangle.Inflate(bounds, 2, 0), back, 3);
-            TextRenderer.DrawText(g, piece.Text, piece.Font, bounds, overrideColor ?? piece.Color,
+            TextRenderer.DrawText(g, piece.Text, piece.Font, bounds, overrideColor ?? piece.Color, piece.Back ?? backdrop ?? Color.Empty,
                 TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoClipping | (rightToLeft ? TextFormatFlags.RightToLeft : 0));
         }
     }
@@ -587,8 +588,7 @@ internal sealed class LayeredSurface : IDisposable
         g.CompositingMode = CompositingMode.SourceCopy;
         g.Clear(Color.Transparent);
         g.CompositingMode = CompositingMode.SourceOver;
-        Chrome.Prepare(g);
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        Chrome.PrepareOffscreen(g);
         return g;
     }
 

@@ -42,6 +42,8 @@ internal sealed class PopupContent : IDisposable
     public int MaxMessageLines { get; set; }
     public PopupHit Hover { get; set; }
 
+    /// <summary>Color behind the text; empty uses the surface color.</summary>
+    public Color Backdrop { get; set; }
     /// <summary>True when the message was cut by <see cref="MaxMessageLines"/> after <see cref="Measure"/>.</summary>
     public bool MessageTruncated => _message?.Truncated ?? false;
     /// <summary>Keyboard-focused element; none until keyboard navigation starts.</summary>
@@ -171,16 +173,17 @@ internal sealed class PopupContent : IDisposable
     public void Paint(Graphics g, Size size)
     {
         var accent = Accent;
+        var back = Backdrop.IsEmpty ? _c.Surface : Backdrop;
         if (HasLeading)
         {
             var circle = Chrome.Blend(_c.Surface, accent, 0.16);
             using (var brush = new SolidBrush(circle)) g.FillEllipse(brush, _glyph);
             if (Icon != null) g.DrawImage(Icon, Rectangle.Inflate(_glyph, -S(5), -S(5)));
-            else TextRenderer.DrawText(g, GlyphText, GlyphFonts.Get(_font.SizeInPoints + 1.5f), _glyph, accent, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            else TextRenderer.DrawText(g, GlyphText, GlyphFonts.Get(_font.SizeInPoints + 1.5f), _glyph, accent, circle, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
 
-        if (!string.IsNullOrEmpty(Title)) Chrome.DrawText(g, Title, _bold, _title, _c.Text, rightToLeft: RightToLeft ? System.Windows.Forms.RightToLeft.Yes : System.Windows.Forms.RightToLeft.No);
-        _message?.Draw(g, _messageOrigin, null, RightToLeft);
+        if (!string.IsNullOrEmpty(Title)) Chrome.DrawText(g, Title, _bold, _title, _c.Text, rightToLeft: RightToLeft ? System.Windows.Forms.RightToLeft.Yes : System.Windows.Forms.RightToLeft.No, back: back);
+        _message?.Draw(g, _messageOrigin, null, RightToLeft, back);
 
         for (var i = 0; i < _actions.Count; i++)
         {
@@ -191,13 +194,14 @@ internal sealed class PopupContent : IDisposable
             {
                 var fill = Chrome.Blend(accent, Color.White, hot ? 0.15 : 0);
                 Chrome.FillRounded(g, r, fill, 4);
-                Chrome.DrawText(g, action.Text, _bold, r, ColorUtil.Readable(fill), ContentAlignment.MiddleCenter);
+                Chrome.DrawText(g, action.Text, _bold, r, ColorUtil.Readable(fill), ContentAlignment.MiddleCenter, back: fill);
             }
             else
             {
-                Chrome.FillRounded(g, r, hot ? Chrome.Blend(_c.Surface, accent, 0.14) : _c.Surface, 4);
+                var plate = hot ? Chrome.Blend(_c.Surface, accent, 0.14) : _c.Surface;
+                Chrome.FillRounded(g, r, plate, 4);
                 Chrome.DrawRoundedBorder(g, r, hot ? accent : _c.Border, 4);
-                Chrome.DrawText(g, action.Text, _bold, r, _c.Text, ContentAlignment.MiddleCenter);
+                Chrome.DrawText(g, action.Text, _bold, r, _c.Text, ContentAlignment.MiddleCenter, back: plate);
             }
 
             if (Focus.Kind == PopupHitKind.Action && Focus.Index == i) Chrome.DrawFocusRing(g, r, _c, 4);
@@ -216,7 +220,7 @@ internal sealed class PopupContent : IDisposable
         if (closeHot) Chrome.FillRounded(g, _close, Chrome.Blend(_c.Surface, _c.Muted, 0.25), _close.Width / 2);
         using var pen = new Pen(closeHot ? _c.Text : _c.Muted, Math.Max(1.5f, S(1.6))) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         var m = S(7);
-        Chrome.Prepare(g);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
         g.DrawLine(pen, _close.X + m, _close.Y + m, _close.Right - m, _close.Bottom - m);
         g.DrawLine(pen, _close.X + m, _close.Bottom - m, _close.Right - m, _close.Y + m);
     }
