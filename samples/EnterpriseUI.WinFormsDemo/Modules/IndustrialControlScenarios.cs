@@ -17,7 +17,7 @@ public static class IndustrialControlScenarios
     public static IReadOnlyList<GridScenario> All { get; } = new List<GridScenario>
     {
         Overview(), Values(), Profiles(), Matrices(), ProfileGrid(), LoadingTable(), ThermalImage(), Indicators(), Selectors(), Dialogs(), ParameterEditor()
-    };
+    }.Concat(GeospatialControlScenarios.All).ToList();
 
     private static FlowLayoutPanel Flow() => new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), WrapContents = true };
 

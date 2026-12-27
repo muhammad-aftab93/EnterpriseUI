@@ -27,6 +27,10 @@ Industrial Controls:
       ThermalImage, PaletteScale, ConveyorView, CountdownBar, StatusLamp, DirectionIndicator, ItemSlider, ValueStrip,
       SpanSlider, TimeFilter, InfoGroup, AlarmDialog -> see IndustrialControls.md
 
+Geospatial & Subsurface (part of Industrial Controls):
+  └── GeoView, GeoToolbar, GeoLayerList, GeoLegend, GeoScaleBar, GeoCompass, GeoOverview, GeoCoordinateBar, GeoFeatureTable,
+      ElevationProfile, WellLogView, WellboreSchematic, WellTrajectory, SeismicSection, RoseDiagram -> see GeospatialControls.md
+
 Data Visualization:
   ├── EnterpriseChart                # Cartesian, polar, financial, treemap, and sankey charts
   ├── EnterpriseRadialGauge          # Speedometer, arc, and radial metric gauges
@@ -41,7 +45,7 @@ Productivity & Documents:
   └── EnterpriseAIAssistant          # Copilot chat assistant & natural language query translator
 
 Utilities & Process:
-  ├── EnterpriseGeoMap               # GIS coordinate map with layer clustering
+  ├── EnterpriseGeoMap               # Simple coordinate map model; full GIS map: EnterpriseGeoViewControl (GeospatialControls.md)
   ├── EnterpriseWorkflowEngine       # Visual process designer & state machine
   └── ToastService         # Screen-pinned toast alerts & notification center
 ```

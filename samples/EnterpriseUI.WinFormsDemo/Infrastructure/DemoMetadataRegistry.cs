@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using EnterpriseUI.Editors;
 using EnterpriseUI.WinFormsDemo.Modules;
@@ -828,12 +828,12 @@ var rangeSelector = new EnterpriseRangeSelectorControl { SelectionStartPercent =
             IsFeatured = true,
             ViewFactory = () => new CompleteControlCatalogDemoView(GetById("navigation-forms-overlays-suite")),
             SourceCode =
-@"// Complete 178-Control reference WinForms coverage Registry
+$@"// Complete {EnterpriseControlRegistry.AllControls.Count}-control reference WinForms coverage registry
 var allControls = EnterpriseControlRegistry.AllControls;",
             Documentation = "Browse component metadata and open the associated EnterpriseUI demonstrations.",
             BestPractices = "Use NavigationView in Compact mode on smaller viewports and Expanded mode on 1080p+ monitors.",
             Troubleshooting = "Open Component Catalog to search and jump to any control demonstration.",
-            ApiReference = "EnterpriseControlRegistry.AllControls (178 Controls)"
+            ApiReference = $"EnterpriseControlRegistry.AllControls ({EnterpriseControlRegistry.AllControls.Count} Controls)"
         });
         RegisterGridWorkshop();
         RegisterDataControlWorkshop();
@@ -847,18 +847,19 @@ var allControls = EnterpriseControlRegistry.AllControls;",
         {
             var captured = scenario;
             var target = captured.Api.Contains(" -> ", StringComparison.Ordinal) ? captured.Api[..captured.Api.IndexOf(" -> ", StringComparison.Ordinal)] : captured.Title;
+            var isGeo = captured.Id.StartsWith("geo-", StringComparison.Ordinal);
             _allDemos.Add(new DemoItem
             {
                 Id = captured.Id,
                 Title = captured.Title,
                 Description = captured.Description,
-                Category = captured.Id is "industrial-profile-editor" or "industrial-thermal" or "industrial-indicators" ? DemoCategoryType.ChartsAndGauges : captured.Id is "industrial-parameter-editor" or "industrial-loading-table" ? DemoCategoryType.BusinessScenarios : DemoCategoryType.EditorsAndForms,
+                Category = isGeo ? (captured.Id is "geo-workspace" or "geo-surface" ? DemoCategoryType.BusinessScenarios : captured.Id is "geo-overview" ? DemoCategoryType.Overview : DemoCategoryType.ChartsAndGauges) : captured.Id is "industrial-profile-editor" or "industrial-thermal" or "industrial-indicators" ? DemoCategoryType.ChartsAndGauges : captured.Id is "industrial-parameter-editor" or "industrial-loading-table" ? DemoCategoryType.BusinessScenarios : DemoCategoryType.EditorsAndForms,
                 SubCategory = "Industrial Controls",
                 TargetControlName = target,
                 Features = captured.Features,
-                Tags = new[] { "Industrial", "Process control", "Operator screens", "Accessibility", "Theming" },
-                Industry = "Manufacturing, Energy & Process Industries",
-                IsFeatured = captured.Id is "industrial-profile-editor" or "industrial-loading-table" or "industrial-thermal",
+                Tags = isGeo ? new[] { "Geospatial", "GIS", "Maps", "Oil and gas", "Subsurface", "Accessibility", "Theming" } : new[] { "Industrial", "Process control", "Operator screens", "Accessibility", "Theming" },
+                Industry = isGeo ? "Oil, Gas & Petroleum, Mining, Utilities and Infrastructure" : "Manufacturing, Energy & Process Industries",
+                IsFeatured = captured.Id is "industrial-profile-editor" or "industrial-loading-table" or "industrial-thermal" or "geo-workspace" or "geo-well-log",
                 IsNew = true,
                 ViewFactory = () => new GridScenarioView(GetById(captured.Id), captured),
                 SourceCode = captured.Usage,

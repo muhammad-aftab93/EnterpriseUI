@@ -35,6 +35,7 @@ Welcome to the comprehensive technical documentation for the **EnterpriseUI Comp
 - [Data Management Controls (List, Tree, PropertyGrid, DataEntry, CardView, Pivot, TreeMap, HeatMap and more)](Controls/DataManagementControls.md)
 - [Interactive Controls (AIPrompt, Buttons, Carousel, Chat, InlineAIAssistant, Label, ProgressBar, Rating, Rotator, SmartPaste, SpeechToText, StepProgressBar, TrackBar, WaitingBar, VirtualKeyboard, Callout, NotifyIcon)](Controls/InteractiveControls.md)
 - [Industrial Controls (ValueBox, ProfileEditor, CoefficientGrid, ProfileGrid, LoadingTable, ThermalImage, PaletteScale, ConveyorView, CountdownBar, StatusLamp, DirectionIndicator, ItemSlider, ValueStrip, SpanSlider, TimeFilter, InfoGroup, AlarmDialog and more)](Controls/IndustrialControls.md)
+- [Geospatial and Subsurface Controls (GeoView, layers, contours, coordinates, measuring, scale bar, compass, overview, well log, wellbore schematic, trajectory, elevation profile, seismic section, rose diagram)](Controls/GeospatialControls.md)
 - [Button](Controls/Button.md): [feature comparison with a commercial reference button](Controls/ButtonFeatureComparison.md), [migration guide](Controls/ButtonMigrationGuide.md), [architecture and sequence diagrams](Controls/ButtonArchitecture.md), [implementation review](Controls/ButtonImplementationReview.md)
 - [EnterpriseRibbonBar Navigation](Controls/UnifiedControlsCatalog.md#21-ribbonbar-navigation)
 - [EnterpriseDockManager & Layout System](Controls/UnifiedControlsCatalog.md#22-dockmanager-layout)

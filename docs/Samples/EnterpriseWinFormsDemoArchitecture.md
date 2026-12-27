@@ -59,6 +59,7 @@ The application features a 5-tier hierarchical navigation structure accessible v
    - **EnterpriseScheduler**: Work Week, Day Views, Appointments, Recurrence Rules, Resource Lanes.
    - **Diagrams**: Interactive Node-Link Canvas, Orthogonal Connector Pathing, Architecture Topologies.
    - **Maps**: GIS GPS Coordinates, Zoom & Pan, Asset Markers, Logistics Fleet Movement.
+   - **Geospatial and subsurface** (under Industrial Controls): Map Workspace, Surface Map and Route Profile, Coordinates and Measuring, Well Log Viewer, Wellbore and Trajectory, Seismic and Rose Diagram.
    - **Editors**: TextBox, EnterpriseNumericTextBox, EnterpriseDatePicker, ComboBox, Switch, Fluent Validation.
    - **Documents**: Vector PDF Viewer, RichText WYSIWYG Editor, Office Spreadsheet.
    - **AI Copilot**: Natural Language Query AST Translation, Automated BI Summaries, Offline Mock Provider.
