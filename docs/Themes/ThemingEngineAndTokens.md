@@ -6,7 +6,7 @@ Theming in EnterpriseUI is built around **Design Tokens**, token inheritance, an
 
 ## 1. Design Token Architecture
 
-Design tokens represent the visual atoms of the design system. Tokens are defined in [`DesignTokens.cs`](file:///C:/Users/muhahame/Downloads/Hobbies/Projects/WinFormUiControls/src/EnterpriseUI.Theming/DesignTokens.cs):
+Design tokens represent the visual atoms of the design system. Tokens are defined in [`DesignTokens.cs`](../../src/EnterpriseUI.Theming/DesignTokens.cs):
 
 ```mermaid
 flowchart TD

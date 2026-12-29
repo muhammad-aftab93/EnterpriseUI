@@ -1,35 +1,18 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace EnterpriseUI.WinFormsDemo.Infrastructure;
-
-public enum DemoCategoryType
-{
-    Overview,
-    GridsAndData,
-    ChartsAndGauges,
-    EditorsAndForms,
-    NavigationAndLayout,
-    ReportingAndDashboard,
-    DocumentsAndMedia,
-    DiagramsAndWorkflow,
-    AIAndIntelligence,
-    SecurityAndGovernance,
-    ThemingAndStyling,
-    BusinessScenarios,
-    PerformanceLab,
-    AccessibilityCenter,
-    LearningCenter,
-    QAValidation
-}
 
 public sealed class DemoItem
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public string Title { get; init; } = string.Empty;
     public string Description { get; init; } = string.Empty;
-    public DemoCategoryType Category { get; init; }
-    public string SubCategory { get; init; } = "General";
+    /// <summary>Menu section of the page; assigned by <see cref="DemoTaxonomy"/>.</summary>
+    public DemoCategoryType Category => DemoTaxonomy.Locate(Id).Section;
+
+    /// <summary>Menu group of the page inside its section; assigned by <see cref="DemoTaxonomy"/>.</summary>
+    public string SubCategory => DemoTaxonomy.Locate(Id).Group;
     public string TargetControlName { get; init; } = string.Empty;
     public IReadOnlyList<string> Features { get; init; } = Array.Empty<string>();
     public IReadOnlyList<string> Tags { get; init; } = Array.Empty<string>();

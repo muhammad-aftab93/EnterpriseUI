@@ -4,7 +4,7 @@ Controls for process-control and machine-operator screens: line and line paramet
 
 All logic (curves, matrices, loading geometry, thermal statistics, time windows, alarm queues, value parsing) lives in `EnterpriseUI.Editors.Industrial`. It has no UI dependency and is covered by unit tests. The controls are in `EnterpriseUI.WinForms` and only paint and handle input.
 
-The runnable pages are under **Industrial Controls** in the WinForms demo application (search for "industrial"). The Control Explorer in the TestDataGrid sample lists the controls too.
+The runnable pages are under **Industrial & Geospatial** in the WinForms demo application (search for "industrial"). The Control Explorer in the TestDataGrid sample lists the controls too.
 
 ## Geospatial and subsurface controls
 

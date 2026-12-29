@@ -4,7 +4,7 @@ Maps, layers, contours, coordinates, measuring, well logs, wellbore diagrams, de
 
 The logic is in `EnterpriseUI.Editors.Industrial` (folder `Geo`): projections, geodesy, geometry, GeoJSON, contouring, log reading, minimum curvature. It has no UI dependency and is covered by unit tests. The controls are in `EnterpriseUI.WinForms` (folder `Industrial/Geo`) and only paint and handle input.
 
-The runnable pages are under **Industrial Controls** in the WinForms demo application (pages starting with "Map Workspace", "Surface Map", "Coordinates", "Well Log", "Wellbore", "Seismic"; the first one is "Geospatial Controls - Overview and Equivalents"). The TestDataGrid sample uses them for a campus and transport map.
+The runnable pages are under **Industrial & Geospatial > Geospatial & Subsurface** in the WinForms demo application (pages starting with "Map Workspace", "Surface Map", "Coordinates", "Well Log", "Wellbore", "Seismic"; the first one is "Geospatial Controls - Overview and Equivalents"). The TestDataGrid sample uses them for a campus and transport map.
 
 ## What a geospatial application needs, and what covers it
 

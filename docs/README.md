@@ -1,4 +1,4 @@
-# EnterpriseUI Documentation Portal
+﻿# EnterpriseUI Documentation Portal
 
 Welcome to the comprehensive technical documentation for the **EnterpriseUI Component Ecosystem**.
 
@@ -36,7 +36,7 @@ Welcome to the comprehensive technical documentation for the **EnterpriseUI Comp
 - [Interactive Controls (AIPrompt, Buttons, Carousel, Chat, InlineAIAssistant, Label, ProgressBar, Rating, Rotator, SmartPaste, SpeechToText, StepProgressBar, TrackBar, WaitingBar, VirtualKeyboard, Callout, NotifyIcon)](Controls/InteractiveControls.md)
 - [Industrial Controls (ValueBox, ProfileEditor, CoefficientGrid, ProfileGrid, LoadingTable, ThermalImage, PaletteScale, ConveyorView, CountdownBar, StatusLamp, DirectionIndicator, ItemSlider, ValueStrip, SpanSlider, TimeFilter, InfoGroup, AlarmDialog and more)](Controls/IndustrialControls.md)
 - [Geospatial and Subsurface Controls (GeoView, layers, contours, coordinates, measuring, scale bar, compass, overview, well log, wellbore schematic, trajectory, elevation profile, seismic section, rose diagram)](Controls/GeospatialControls.md)
-- [Button](Controls/Button.md): [feature comparison with a commercial reference button](Controls/ButtonFeatureComparison.md), [migration guide](Controls/ButtonMigrationGuide.md), [architecture and sequence diagrams](Controls/ButtonArchitecture.md), [implementation review](Controls/ButtonImplementationReview.md)
+- [Button](Controls/Button.md): [architecture and sequence diagrams](Controls/ButtonArchitecture.md), [implementation review](Controls/ButtonImplementationReview.md)
 - [EnterpriseRibbonBar Navigation](Controls/UnifiedControlsCatalog.md#21-ribbonbar-navigation)
 - [EnterpriseDockManager & Layout System](Controls/UnifiedControlsCatalog.md#22-dockmanager-layout)
 - [EnterpriseScheduler & RFC 5545 Recurrence Engine](Controls/UnifiedControlsCatalog.md#23-scheduler-scheduling)
@@ -66,15 +66,13 @@ Welcome to the comprehensive technical documentation for the **EnterpriseUI Comp
 ### 10. Testing & Quality Assurance
 - [xUnit Testing, Accessibility Auditing & Benchmarks](Testing/TestingGuide.md)
 
-### 11. Migration Guides
-
-### 12. Troubleshooting & FAQ
+### 11. Troubleshooting & FAQ
 - [Diagnostic Decision Trees & Troubleshooting Procedures](Troubleshooting/TroubleshootingAndFAQ.md)
 
-### 13. Reference Architectures
+### 12. Reference Architectures
 - [10 Enterprise Reference Applications (CRM, ERP, Trading, etc.)](Samples/SampleArchitectures.md)
+- [Demo Center Architecture, Menu Taxonomy & Ribbon](Samples/EnterpriseWinFormsDemoArchitecture.md)
 
-### 14. Governance & Roadmap
+### 13. Governance & Roadmap
 - [Information Architecture, DocFX Automation & Governance Plan](Reference/GovernanceAndRoadmap.md)
 
-### 15. Product Audit & Readiness

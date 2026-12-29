@@ -9,7 +9,7 @@
 | `EnterpriseSplitButtonControl` | Main action plus a drop-down menu opened from an arrow |
 | `EnterpriseDropDownButtonControl` | Whole surface opens a menu |
 
-See also: [architecture](ButtonArchitecture.md) and the [implementation review](ButtonImplementationReview.md). The runnable page is **Interactive & AI Controls > Button Showcase** in the WinForms demo.
+See also: [architecture](ButtonArchitecture.md) and the [implementation review](ButtonImplementationReview.md). The runnable page is **Editors & Inputs > Buttons** in the WinForms demo.
 
 ## Features
 

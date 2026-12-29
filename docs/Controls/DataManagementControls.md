@@ -20,7 +20,7 @@ Fifteen controls for showing, editing, filtering and analysing data in WinForms.
 | TreeMap | `EnterpriseTreeMapControl` | Area-proportional hierarchies with drill-down |
 | HeatMap | `EnterpriseHeatMapControl` | Matrices of values on a color scale |
 
-All of them live in `EnterpriseUI.WinForms` and can be dropped on a form from the toolbox. The WinFormsDemo application has one page for each control under **Data Management Controls**.
+All of them live in `EnterpriseUI.WinForms` and can be dropped on a form from the toolbox. The WinFormsDemo application has one page for each control under **Grids & Data** (groups Lists & Trees, Forms & Filtering and Analysis Views).
 
 ## Shared behaviour
 
