@@ -1,0 +1,91 @@
+name: Release NuGet packages
+
+# Automatic publishing:
+# 1) Bump <Version> in Directory.Build.props and merge/push to master, OR
+# 2) Push a version tag such as v1.4.0, OR
+# 3) Run this workflow manually and enter a version.
+# If that version already exists on nuget.org, publishing is skipped.
+# Requires repository secret NUGET_API_KEY (nuget.org API key with push
+# permission for EnterpriseUI* packages). Never commit the key.
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, e.g. 1.4.0 (blank = Directory.Build.props)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nuget-release
+  cancel-in-progress: false
+
+jobs:
+  pack-and-push:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        run: |
+          $version = "${{ inputs.version }}".Trim()
+          if (-not $version -and "${{ github.ref_type }}" -eq "tag") {
+            $version = "${{ github.ref_name }}".TrimStart('v')
+          }
+          if (-not $version) {
+            [xml]$props = Get-Content Directory.Build.props
+            $version = $props.Project.PropertyGroup.Version |
+              Where-Object { $_ } | Select-Object -First 1
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+([-.+].*)?$') {
+            throw "Invalid version: $version"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Publishing version $version"
+      - name: Check nuget.org for existing version
+        id: existing
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}".ToLowerInvariant()
+          try {
+            $index = Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/enterpriseui.core/index.json"
+            $exists = $index.versions -contains $version
+          } catch { $exists = $false }
+          "exists=$($exists.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          if ($exists) { Write-Host "EnterpriseUI.Core $version already on nuget.org; skipping." }
+      - name: Pack
+        if: steps.existing.outputs.exists != 'true'
+        shell: pwsh
+        run: ./build/Pack-NuGet.ps1 -Version "${{ steps.version.outputs.version }}"
+      - name: Push to nuget.org
+        if: steps.existing.outputs.exists != 'true'
+        shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          if (-not $env:NUGET_API_KEY) { throw "NUGET_API_KEY repository secret is not set." }
+          dotnet nuget push "artifacts/nuget/*.nupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet nuget push "artifacts/nuget/*.snupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: Tag and create GitHub release
+        if: steps.existing.outputs.exists != 'true' && github.ref_type != 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v${{ steps.version.outputs.version }}"
+          git tag $tag
+          git push origin $tag
+          gh release create $tag artifacts/nuget/*.nupkg --title "EnterpriseUI $tag" --notes "NuGet packages published automatically."
