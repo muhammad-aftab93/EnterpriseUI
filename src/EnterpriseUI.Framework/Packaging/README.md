@@ -10,12 +10,12 @@ Retained element tree and cascading style rule engine for EnterpriseUI.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Framework --version 1.2.0
+dotnet add package EnterpriseUI.Framework --version 2.0.0
 ```
 
 Use this package when implementing custom EnterpriseUI elements, themes, or platform renderers. NuGet restores the EnterpriseUI dependencies declared by this package.

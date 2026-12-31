@@ -10,12 +10,12 @@ Visual design and inspection tooling for EnterpriseUI controls and layouts.
 
 ## Requirements
 
-- .NET 8.0 SDK.
+- .NET 10.0 SDK.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.VisualDesigner --version 1.2.0
+dotnet add package EnterpriseUI.VisualDesigner --version 2.0.0
 ```
 
 Use this tooling package in a development environment and pair it with the platform package being designed.

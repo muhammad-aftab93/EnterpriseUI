@@ -10,12 +10,12 @@ Project and item template tooling for EnterpriseUI applications.
 
 ## Requirements
 
-- .NET 8.0 SDK.
+- .NET 10.0 SDK.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.TemplateStudio --version 1.2.0
+dotnet add package EnterpriseUI.TemplateStudio --version 2.0.0
 ```
 
 Use the templates from a development environment and review generated project settings before committing them.

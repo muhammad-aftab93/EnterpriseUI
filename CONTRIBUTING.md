@@ -1,6 +1,6 @@
 # Contributing to EnterpriseUI
 
-Thank you for your interest in contributing to **EnterpriseUI**, the world's most complete open-source enterprise UI framework for .NET 8+!
+Thank you for your interest in contributing to **EnterpriseUI**, the world's most complete open-source enterprise UI framework for .NET 10+!
 
 EnterpriseUI is governed as an open, community-driven project under the **Apache License, Version 2.0**. We welcome contributions from developers, architects, accessibility specialists, designers, and technical writers worldwide.
 

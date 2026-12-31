@@ -10,12 +10,12 @@ Accessibility services and contracts for EnterpriseUI components.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Accessibility --version 1.2.0
+dotnet add package EnterpriseUI.Accessibility --version 2.0.0
 ```
 
 Reference this package when an application or custom control needs EnterpriseUI accessibility support. NuGet restores its declared dependencies automatically.

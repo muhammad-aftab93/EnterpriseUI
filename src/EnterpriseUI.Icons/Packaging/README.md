@@ -10,12 +10,12 @@ Icon catalogs and icon rendering abstractions for EnterpriseUI.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Icons --version 1.2.0
+dotnet add package EnterpriseUI.Icons --version 2.0.0
 ```
 
 Use this package with EnterpriseUI navigation, editors, or platform controls. NuGet restores its declared dependencies automatically.

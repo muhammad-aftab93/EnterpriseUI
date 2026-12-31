@@ -10,12 +10,12 @@ Data access, query, filtering, and virtualization primitives for EnterpriseUI.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Data --version 1.2.0
+dotnet add package EnterpriseUI.Data --version 2.0.0
 ```
 
 Use this package with EnterpriseUI grids, charts, dashboards, or custom data views. NuGet restores its declared dependencies automatically.

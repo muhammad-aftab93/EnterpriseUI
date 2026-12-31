@@ -10,12 +10,12 @@ Mapping and geospatial visualization models for EnterpriseUI.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Map --version 1.2.0
+dotnet add package EnterpriseUI.Map --version 2.0.0
 ```
 
 Configure a map provider in the host application and use a supported platform adapter for rendering. NuGet restores declared dependencies automatically.

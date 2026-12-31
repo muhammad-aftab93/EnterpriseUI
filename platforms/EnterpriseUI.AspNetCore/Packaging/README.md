@@ -10,13 +10,13 @@ ASP.NET Core integration package for the EnterpriseUI platform.
 
 ## Requirements
 
-- .NET 8.0 or later.
+- .NET 10.0 or later.
 - An ASP.NET Core application.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.AspNetCore --version 1.2.0
+dotnet add package EnterpriseUI.AspNetCore --version 2.0.0
 ```
 
 NuGet restores the EnterpriseUI dependencies declared by this package. Configure the feed that contains the EnterpriseUI packages before restoring.

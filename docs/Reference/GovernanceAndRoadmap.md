@@ -68,7 +68,7 @@ docfx build docs/docfx.json -o ./_site
 # EnterpriseUI Release Notes - Version [X.Y.Z]
 
 **Release Date**: YYYY-MM-DD  
-**Target Runtimes**: .NET 8.0 LTS (.NET 9+ Ready)
+**Target Runtimes**: .NET 10.0 LTS (.NET 9+ Ready)
 
 ### 🚀 Highlights & New Features
 - [Feature 1]: Summary of capability and business value.

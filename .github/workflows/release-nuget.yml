@@ -2,7 +2,7 @@ name: Release NuGet packages
 
 # Automatic publishing:
 # 1) Bump <Version> in Directory.Build.props and merge/push to master, OR
-# 2) Push a version tag such as v1.4.0, OR
+# 2) Push a version tag such as v2.0.0, OR
 # 3) Run this workflow manually and enter a version.
 # If that version already exists on nuget.org, publishing is skipped.
 # Requires repository secret NUGET_API_KEY (nuget.org API key with push
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to publish, e.g. 1.4.0 (blank = Directory.Build.props)"
+        description: "Version to publish, e.g. 2.0.0 (blank = Directory.Build.props)"
         required: false
         type: string
 
@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
       - name: Resolve version
         id: version
         shell: pwsh

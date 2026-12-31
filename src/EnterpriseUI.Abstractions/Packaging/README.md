@@ -10,12 +10,12 @@ Core contracts and platform-neutral abstractions shared by EnterpriseUI packages
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Abstractions --version 1.2.0
+dotnet add package EnterpriseUI.Abstractions --version 2.0.0
 ```
 
 Use this package when implementing integrations or libraries against EnterpriseUI contracts. NuGet restores any declared EnterpriseUI dependencies automatically.

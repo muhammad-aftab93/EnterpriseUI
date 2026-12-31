@@ -6,7 +6,7 @@ Review of the EnterpriseUI button family after the recent feature work. Scope: `
 
 | Check | Result |
 |---|---|
-| Build of `EnterpriseUI.WinForms` for `net8.0-windows` and `net48` | Succeeds, 0 errors. `net48` was compiled only; no test run exists for it |
+| Build of `EnterpriseUI.WinForms` for `net10.0-windows` | Succeeds, 0 errors. The former .NET Framework target was removed for version 2.0.0 |
 | 85 new xUnit tests (`ButtonFeatureTests.cs`: layout engine, SVG parser and markup, access keys, states, click modes, commands, tooltips, accessibility, toggles, designer metadata, painting, themes) | All pass |
 | Whole UI automation suite (208 tests) | All pass when run serially (`-- xUnit.ParallelizeTestCollections=false`). In parallel runs a few tests that depend on real focus or the real cursor fail at random (seen: split button, label, rendering, focus ring); they pass on their own. This is a property of the existing test setup (many windows competing for the foreground), not of one test |
 | Demo built-in verification (`--verify-demo`) | The new page `interactive-button-showcase` passes |
@@ -71,7 +71,7 @@ Review of the EnterpriseUI button family after the recent feature work. Scope: `
 |---|---|---|
 | A1 | The accessible name was the raw text ("&Save"), there was no keyboard shortcut and no default action behavior | Fixed in `ButtonAccessibleObject` |
 | A2 | Icon-only buttons without text or tooltip have no name | Fixed: the name falls back from the accessible name to the text, the tooltip and the SVG description; a button with none of them still has no name. TestDataGrid verifies that every button has a name |
-| A3 | Only MSAA (through `ControlAccessibleObject`) is implemented. No UI Automation `Invoke` or `Toggle` pattern provider | Not possible: the `AccessibleObject` pattern APIs are internal in .NET 8 |
+| A3 | Only MSAA (through `ControlAccessibleObject`) is implemented. No UI Automation `Invoke` or `Toggle` pattern provider | Not possible: the `AccessibleObject` pattern APIs are internal in .NET 10 |
 | A4 | Badge changes raise a value change notification; state changes of toggle buttons raise a state change notification | Done |
 | A5 | Keyboard: Enter, Space, Alt+letter work; Tab shows the focus ring; no ring after a mouse click | Done and tested |
 | A6 | The tooltip text was not exposed as accessible description | Fixed: `AccessibleDescription` wins, otherwise the tooltip is the description unless it only repeats the name |
@@ -81,11 +81,10 @@ Review of the EnterpriseUI button family after the recent feature work. Scope: `
 
 1. Repeat button (C2, C3): derive from the base and delete `FormChrome.PaintFace`.
 2. `ThemeOverride` (C6).
-3. UI Automation providers (A3): not possible with the .NET 8 public API.
+3. UI Automation providers (A3): not possible with the .NET 10 public API.
 4. No custom toolbox bitmaps (Visual Studio shows the default control icon).
 5. Parallel UI tests that depend on the foreground window.
-6. `net48` is compiled but not tested.
-7. The new properties are not yet listed in the demo's `Buttons` page text.
+6. The new properties are not yet listed in the demo's `Buttons` page text.
 
 ### Future improvements
 

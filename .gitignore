@@ -1,5 +1,5 @@
 ## ============================================================================
-## EnterpriseUI — .NET 8+ / Visual Studio / Rider / Cross-Platform .gitignore
+## EnterpriseUI — .NET 10+ / Visual Studio / Rider / Cross-Platform .gitignore
 ## ============================================================================
 
 # Build results
@@ -37,7 +37,7 @@ publish/
 *.userprefs
 mono_crash.*
 
-# .NET Core / .NET 8+ & MSBuild
+# .NET Core / .NET 10+ & MSBuild
 project.lock.json
 project.fragment.lock.json
 *.binlog

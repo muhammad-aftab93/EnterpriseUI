@@ -41,7 +41,7 @@ For wide grids with 50+ columns, horizontal virtualization applies the same form
 
 ## 3. Benchmark Verification
 
-Tested with .NET 8 on an AMD/Intel multi-core processor (Release build):
+Historical measurements below were captured with .NET 8 before the .NET 10 migration; they are not current .NET 10 performance claims. EnterpriseUI is supported on .NET 10 and later.
 
 | Benchmark Scenario | Dataset Size | Iterations | Average Metric | Throughput |
 |---|---|---|---|---|

@@ -10,12 +10,12 @@ Document processing models and services for EnterpriseUI applications.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Documents --version 1.2.0
+dotnet add package EnterpriseUI.Documents --version 2.0.0
 ```
 
 Use the specialized EnterpriseUI document packages for concrete formats and platform views. NuGet restores this package's declared dependencies.

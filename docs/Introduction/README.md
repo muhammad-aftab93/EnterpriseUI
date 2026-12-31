@@ -1,6 +1,6 @@
 # EnterpriseUI: Unified Component Ecosystem Documentation
 
-Welcome to the official technical documentation for **EnterpriseUI**, the commercial-grade .NET 8+ UI framework and component platform.
+Welcome to the official technical documentation for **EnterpriseUI**, the commercial-grade .NET 10+ UI framework and component platform.
 
 ---
 
@@ -36,7 +36,7 @@ docs/
 
 ## 1. Executive Summary & Purpose
 
-**EnterpriseUI** is a modular UI component platform for .NET 8+. It provides shared models, services, platform adapters, theming, tools, and runnable demonstrations.
+**EnterpriseUI** is a modular UI component platform for .NET 10+. It provides shared models, services, platform adapters, theming, tools, and runnable demonstrations.
 
 ### Core Tenets
 1. **Clear Ownership**: Shared libraries implement domain behavior, while platform controls implement rendering and native interaction.
@@ -62,27 +62,27 @@ docs/
 
 ## 4. Package & Project Mapping
 
-The framework is partitioned into **47 modern .NET 8 SDK projects**:
+The framework is partitioned into **47 modern .NET 10 SDK projects**:
 
 | Project Name | Package Type | Target Framework | Primary Namespace |
 |---|---|---|---|
-| `EnterpriseUI.Core` | Core Library | `net8.0` | `EnterpriseUI.Core` |
-| `EnterpriseUI.Abstractions` | Contract Library | `net8.0` | `EnterpriseUI.Abstractions` |
-| `EnterpriseUI.Theming` | Theme Engine | `net8.0` | `EnterpriseUI.Theming` |
-| `EnterpriseUI.Icons` | Icon Pack | `net8.0` | `EnterpriseUI.Icons` |
-| `EnterpriseUI.Data` | Query Engine | `net8.0` | `EnterpriseUI.Data` |
-| `EnterpriseUI.Grids` | Data Grids | `net8.0` | `EnterpriseUI.Grids` |
-| `EnterpriseUI.Charts` | Data Visualization | `net8.0` | `EnterpriseUI.Charts` |
-| `EnterpriseUI.Editors` | Inputs & Controls | `net8.0` | `EnterpriseUI.Editors` |
-| `EnterpriseUI.Navigation` | Navigation & Ribbon | `net8.0` | `EnterpriseUI.Navigation` |
-| `EnterpriseUI.Layout` | Docking & Windows | `net8.0` | `EnterpriseUI.Layout` |
-| `EnterpriseUI.Scheduling` | Calendar & EnterpriseScheduler | `net8.0` | `EnterpriseUI.Scheduling` |
-| `EnterpriseUI.Reporting` | Banded Reports | `net8.0` | `EnterpriseUI.Reporting` |
-| `EnterpriseUI.Dashboard` | Interactive BI | `net8.0` | `EnterpriseUI.Dashboard` |
-| `EnterpriseUI.AI` | Copilot & AI Prompts | `net8.0` | `EnterpriseUI.AI` |
-| `EnterpriseUI.Security` | RBAC & Permissions | `net8.0` | `EnterpriseUI.Security` |
-| `EnterpriseUI.WinForms` | Windows Desktop | `net8.0-windows` | `EnterpriseUI.WinForms` |
-| `EnterpriseUI.Wpf` | Windows Desktop | `net8.0-windows` | `EnterpriseUI.Wpf` |
-| `EnterpriseUI.Blazor` | WebAssembly & Server | `net8.0` | `EnterpriseUI.Blazor` |
-| `EnterpriseUI.AspNetCore` | TagHelpers & MVC | `net8.0` | `EnterpriseUI.AspNetCore` |
-| `EnterpriseUI.Maui` | Cross-Platform Mobile | `net8.0` | `EnterpriseUI.Maui` |
+| `EnterpriseUI.Core` | Core Library | `net10.0` | `EnterpriseUI.Core` |
+| `EnterpriseUI.Abstractions` | Contract Library | `net10.0` | `EnterpriseUI.Abstractions` |
+| `EnterpriseUI.Theming` | Theme Engine | `net10.0` | `EnterpriseUI.Theming` |
+| `EnterpriseUI.Icons` | Icon Pack | `net10.0` | `EnterpriseUI.Icons` |
+| `EnterpriseUI.Data` | Query Engine | `net10.0` | `EnterpriseUI.Data` |
+| `EnterpriseUI.Grids` | Data Grids | `net10.0` | `EnterpriseUI.Grids` |
+| `EnterpriseUI.Charts` | Data Visualization | `net10.0` | `EnterpriseUI.Charts` |
+| `EnterpriseUI.Editors` | Inputs & Controls | `net10.0` | `EnterpriseUI.Editors` |
+| `EnterpriseUI.Navigation` | Navigation & Ribbon | `net10.0` | `EnterpriseUI.Navigation` |
+| `EnterpriseUI.Layout` | Docking & Windows | `net10.0` | `EnterpriseUI.Layout` |
+| `EnterpriseUI.Scheduling` | Calendar & EnterpriseScheduler | `net10.0` | `EnterpriseUI.Scheduling` |
+| `EnterpriseUI.Reporting` | Banded Reports | `net10.0` | `EnterpriseUI.Reporting` |
+| `EnterpriseUI.Dashboard` | Interactive BI | `net10.0` | `EnterpriseUI.Dashboard` |
+| `EnterpriseUI.AI` | Copilot & AI Prompts | `net10.0` | `EnterpriseUI.AI` |
+| `EnterpriseUI.Security` | RBAC & Permissions | `net10.0` | `EnterpriseUI.Security` |
+| `EnterpriseUI.WinForms` | Windows Desktop | `net10.0-windows` | `EnterpriseUI.WinForms` |
+| `EnterpriseUI.Wpf` | Windows Desktop | `net10.0-windows` | `EnterpriseUI.Wpf` |
+| `EnterpriseUI.Blazor` | WebAssembly & Server | `net10.0` | `EnterpriseUI.Blazor` |
+| `EnterpriseUI.AspNetCore` | TagHelpers & MVC | `net10.0` | `EnterpriseUI.AspNetCore` |
+| `EnterpriseUI.Maui` | Cross-Platform Mobile | `net10.0` | `EnterpriseUI.Maui` |

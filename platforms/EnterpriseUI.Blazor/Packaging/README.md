@@ -10,13 +10,13 @@ Blazor integration package for building EnterpriseUI web experiences.
 
 ## Requirements
 
-- .NET 8.0 or later.
+- .NET 10.0 or later.
 - A Blazor application.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Blazor --version 1.2.0
+dotnet add package EnterpriseUI.Blazor --version 2.0.0
 ```
 
 NuGet restores the EnterpriseUI dependencies declared by this package. Configure the feed that contains the EnterpriseUI packages before restoring.

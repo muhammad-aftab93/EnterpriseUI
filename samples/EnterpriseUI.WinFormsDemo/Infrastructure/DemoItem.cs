@@ -17,7 +17,7 @@ public sealed class DemoItem
     public IReadOnlyList<string> Features { get; init; } = Array.Empty<string>();
     public IReadOnlyList<string> Tags { get; init; } = Array.Empty<string>();
     public string Industry { get; init; } = "Cross-Industry";
-    public string Technology { get; init; } = "WinForms / .NET 8";
+    public string Technology { get; init; } = "WinForms / .NET 10";
     public bool IsNew { get; init; }
     public bool IsFeatured { get; init; }
     public bool IsPopular { get; init; }

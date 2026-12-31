@@ -10,12 +10,12 @@ Theme tokens, palettes, styles, and runtime theming services for EnterpriseUI.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Theming --version 1.2.0
+dotnet add package EnterpriseUI.Theming --version 2.0.0
 ```
 
 Use a platform adapter to apply theme values to concrete controls. NuGet restores the EnterpriseUI dependencies declared by this package.

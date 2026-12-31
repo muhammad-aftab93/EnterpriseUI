@@ -10,12 +10,12 @@ Interactive diagram and graph models for EnterpriseUI applications.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Diagrams --version 1.2.0
+dotnet add package EnterpriseUI.Diagrams --version 2.0.0
 ```
 
 Use a platform adapter such as EnterpriseUI.WinForms for diagram rendering. NuGet restores its declared dependencies automatically.

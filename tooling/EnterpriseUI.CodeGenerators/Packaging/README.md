@@ -10,12 +10,12 @@ Source generators and developer tooling for EnterpriseUI applications.
 
 ## Requirements
 
-- .NET 8.0 SDK.
+- .NET 10.0 SDK.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.CodeGenerators --version 1.2.0
+dotnet add package EnterpriseUI.CodeGenerators --version 2.0.0
 ```
 
 Use the generated APIs documented by the package and keep generator packages as build-time dependencies where appropriate.

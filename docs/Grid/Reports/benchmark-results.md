@@ -1,4 +1,4 @@
-Benchmarks over 1,000,000 rows (rendering over the first 100,000, export capped as noted), 4+ logical cores, .NET 8, Release build. Produced by `dotnet run -c Release --project benchmarks/EnterpriseUI.Benchmarks -- 1000000`; numbers vary by machine, so re-run on your hardware before quoting them.
+Historical benchmarks over 1,000,000 rows (rendering over the first 100,000, export capped as noted), 4+ logical cores, captured with .NET 8 before the .NET 10 migration in a Release build. These results are retained for context and do not claim .NET 10 performance. Produced by `dotnet run -c Release --project benchmarks/EnterpriseUI.Benchmarks -- 1000000`; numbers vary by machine, so re-run on your hardware before quoting them.
 
 | Case | Min (ms) | Median (ms) | Max (ms) | Note |
 |---|---:|---:|---:|---|

@@ -10,12 +10,12 @@ Rich text editing and document formatting services for EnterpriseUI.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.RichText --version 1.2.0
+dotnet add package EnterpriseUI.RichText --version 2.0.0
 ```
 
 Use a supported platform adapter for concrete editor controls. NuGet restores the EnterpriseUI dependencies declared by this package.

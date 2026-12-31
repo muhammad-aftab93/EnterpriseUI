@@ -10,12 +10,12 @@ Export services and format abstractions for EnterpriseUI data and views.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Exporting --version 1.2.0
+dotnet add package EnterpriseUI.Exporting --version 2.0.0
 ```
 
 Configure the desired format provider in the application. NuGet restores the EnterpriseUI dependencies declared by this package.

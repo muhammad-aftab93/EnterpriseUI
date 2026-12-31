@@ -18,12 +18,12 @@ The exact controls exposed in Visual Studio's Toolbox are the concrete, nongener
 
 ## Requirements and Installation
 
-Requires Windows and a Windows Forms application targeting `net8.0-windows` or later, or .NET Framework 4.8, with `UseWindowsForms` enabled.
+Requires Windows and a Windows Forms application targeting `net10.0-windows` or later, with `UseWindowsForms` enabled.
 
 Install from a NuGet source containing the EnterpriseUI packages:
 
 ```powershell
-dotnet add package EnterpriseUI.WinForms --version 1.1.0
+dotnet add package EnterpriseUI.WinForms --version 2.0.0
 ```
 
 The package references companion EnterpriseUI libraries; NuGet restores those dependencies from the configured package sources.

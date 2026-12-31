@@ -40,7 +40,7 @@ Colors come from the active `ITheme` through `ControlColors`; there are no hard-
 
 ### Known limitations
 
-- Only MSAA is implemented. UI Automation pattern providers are not possible here: the `AccessibleObject` pattern APIs are internal in .NET 8. Screen reader behavior is not verified.
+- Only MSAA is implemented. UI Automation pattern providers are not possible here: the `AccessibleObject` pattern APIs are internal in .NET 10. Screen reader behavior is not verified.
 - Painted elements are exposed as accessible children for the AI prompt, carousel, chat, inline AI assistant, rotator, step bar and virtual keyboard; the other controls expose a single role, name and value.
 - `RightToLeft` is mirrored in the AI prompt, chat, inline AI assistant, callout and toasts (the callout and notify icon also follow the UI culture when `RightToLeft` is `Inherit`), label, buttons (badge, split arrow, access key underline), progress bar, track bar, star rating, step bar, carousel and rotator. Explicit `CalloutPlacement.Left` / `Right` and `EnterpriseNotifyIcon.ToastPlacement` are physical and are not mirrored. Right-to-left visual quality has not been verified on screen.
 

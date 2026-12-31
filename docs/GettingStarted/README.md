@@ -1,6 +1,6 @@
 ﻿# Getting Started with EnterpriseUI
 
-This guide walks you through bootstrapping your first application with EnterpriseUI on **.NET 8+** in under 5 minutes.
+This guide walks you through bootstrapping your first application with EnterpriseUI on **.NET 10+** in under 5 minutes.
 
 ---
 
@@ -89,7 +89,7 @@ app.Run();
 
 ---
 
-### Option B: Windows Forms (.NET 8-windows)
+### Option B: Windows Forms (.NET 10 for Windows)
 
 #### Step 1: Reference Windows Forms Platform Project
 ```xml
@@ -159,7 +159,7 @@ public class CustomerOrder
 
 ---
 
-### Option C: WPF (.NET 8-windows)
+### Option C: WPF (.NET 10 for Windows)
 
 #### Step 1: Reference WPF Platform Project
 ```xml

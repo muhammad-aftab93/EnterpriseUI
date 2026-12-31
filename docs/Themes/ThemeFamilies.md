@@ -91,7 +91,7 @@ All controls take colors and corner radius from tokens, so every control in the 
 
 ## Validation performed
 
-- Solution build (`net8.0`, `net8.0-windows`, `net48`): 0 errors.
+- Solution build (`net10.0`, `net10.0-windows`, `net10.0`): 0 errors.
 - Unit tests: 633 passed (includes `ThemeStyleTests`), including every swatch on every family and variant through `GridAccessibility.Audit`. Accessibility tests: 39 passed. Integration tests: 12 passed.
 - UI automation tests: 213 passed.
 - Demo `--verify-themes`: JSON and generated-C# round trip passed for all 14 themes; 14 themes x 10 swatches keep the WCAG contrast checks; playground screenshots (including Slate with a Pink accent and Compact density) saved to `artifacts/theme-verification`.

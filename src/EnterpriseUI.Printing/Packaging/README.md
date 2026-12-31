@@ -10,12 +10,12 @@ Printing, print preview, and page layout services for EnterpriseUI.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Printing --version 1.2.0
+dotnet add package EnterpriseUI.Printing --version 2.0.0
 ```
 
 Use a supported desktop adapter for native print dialogs and preview controls. NuGet restores declared dependencies automatically.

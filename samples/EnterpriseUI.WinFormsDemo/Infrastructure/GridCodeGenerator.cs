@@ -741,7 +741,7 @@ public static class GridCodeGenerator
         sb.AppendLine($"// Complete example generated from the live grid state of \"{s.Title}\".");
         sb.AppendLine("// Add this file to a Windows Forms project that references EnterpriseUI.WinForms:");
         sb.AppendLine("//   <Project Sdk=\"Microsoft.NET.Sdk\">");
-        sb.AppendLine("//     <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms></PropertyGroup>");
+        sb.AppendLine("//     <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms></PropertyGroup>");
         sb.AppendLine("//     <ItemGroup><ProjectReference Include=\"EnterpriseUI.WinForms.csproj\" /></ItemGroup>");
         sb.AppendLine("//   </Project>");
         sb.AppendLine("// ======================================================================");

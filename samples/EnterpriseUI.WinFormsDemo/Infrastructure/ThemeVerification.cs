@@ -39,7 +39,7 @@ internal static class ThemeVerification
         log.AppendLine($"PASS accents: {themes.Length} themes x {ThemeAccents.Swatches.Count} swatches keep WCAG contrast.");
         Directory.CreateDirectory(compilation);
         var project = new System.Xml.Linq.XDocument(new System.Xml.Linq.XElement("Project", new System.Xml.Linq.XAttribute("Sdk", "Microsoft.NET.Sdk"),
-            new System.Xml.Linq.XElement("PropertyGroup", new System.Xml.Linq.XElement("TargetFramework", "net8.0")),
+            new System.Xml.Linq.XElement("PropertyGroup", new System.Xml.Linq.XElement("TargetFramework", "net10.0")),
             new System.Xml.Linq.XElement("ItemGroup",
                 new System.Xml.Linq.XElement("Reference", new System.Xml.Linq.XAttribute("Include", "EnterpriseUI.Theming"), new System.Xml.Linq.XElement("HintPath", typeof(Theme).Assembly.Location)),
                 new System.Xml.Linq.XElement("Reference", new System.Xml.Linq.XAttribute("Include", "EnterpriseUI.Abstractions"), new System.Xml.Linq.XElement("HintPath", typeof(ITheme).Assembly.Location)))));
@@ -54,7 +54,7 @@ internal static class ThemeVerification
         await process.WaitForExitAsync();
         var output = await stdout + await stderr;
         if (process.ExitCode != 0) throw new InvalidOperationException(output);
-        var assembly = Assembly.LoadFrom(Path.Combine(compilation, "bin", "Debug", "net8.0", "GeneratedThemes.dll"));
+        var assembly = Assembly.LoadFrom(Path.Combine(compilation, "bin", "Debug", "net10.0", "GeneratedThemes.dll"));
         for (var index = 0; index < themes.Length; index++)
         {
             var restored = (Theme)assembly.GetType($"ThemeFactory{index}")!.GetMethod("Create")!.Invoke(null, null)!;

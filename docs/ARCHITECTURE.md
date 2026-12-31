@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-**EnterpriseUI** is a modular component platform for **.NET 8+**. Shared models and services own domain behavior; platform adapters own rendering, input, and native integration.
+**EnterpriseUI** is a modular component platform for **.NET 10+**. Shared models and services own domain behavior; platform adapters own rendering, input, and native integration.
 
 ---
 
@@ -74,9 +74,9 @@ EnterpriseUI.slnx
 
 ### Dependency rules
 
-- Dependencies point one way: `src/*` (platform-neutral, `net8.0;net48`) <- `platforms/*` <- `samples/*`. A `src` project never references a platform or sample project.
+- Dependencies point one way: `src/*` (platform-neutral, `net10.0`) <- `platforms/*` <- `samples/*`. A `src` project never references a platform or sample project.
 - Models, enums and logic without UI dependency live in `src/*`; drawing and input handling live in the platform project.
-- `platforms/EnterpriseUI.WinForms` targets `net8.0-windows;net48`; missing BCL APIs for `net48` are shimmed in `build/Net48Compat.cs`.
+- `platforms/EnterpriseUI.WinForms` targets `net10.0-windows`.
 - WinForms folders by responsibility (namespaces stay `EnterpriseUI.WinForms*`): `Core` (chrome, text rendering, scrolling), `Theming`, `Grids`, `DataControls`, `Editors`, `Dialogs`, `Controls` (charts, gauges, maps, viewers, suites), `Interactivity`, `Layout`, `Navigation`, `Shell`, `Industrial`, `Design`.
 - Contributor and AI-assistant guidance is in `.github/copilot-instructions.md`.
 

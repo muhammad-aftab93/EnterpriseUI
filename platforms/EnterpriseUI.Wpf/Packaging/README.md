@@ -10,13 +10,13 @@ WPF platform integration package for EnterpriseUI desktop applications.
 
 ## Requirements
 
-- .NET 8.0 or later.
+- .NET 10.0 or later.
 - A WPF application targeting Windows.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Wpf --version 1.2.0
+dotnet add package EnterpriseUI.Wpf --version 2.0.0
 ```
 
 NuGet restores the EnterpriseUI dependencies declared by this package. Configure the feed that contains the EnterpriseUI packages before restoring.

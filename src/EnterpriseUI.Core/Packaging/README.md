@@ -10,12 +10,12 @@ Foundational runtime primitives for the EnterpriseUI component platform.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Core --version 1.2.0
+dotnet add package EnterpriseUI.Core --version 2.0.0
 ```
 
 Use this package when building EnterpriseUI-compatible libraries or services. NuGet restores its declared dependencies automatically.

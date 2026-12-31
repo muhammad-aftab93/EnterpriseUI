@@ -10,12 +10,12 @@ Dashboard layout and KPI presentation models for EnterpriseUI applications.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Dashboard --version 1.2.0
+dotnet add package EnterpriseUI.Dashboard --version 2.0.0
 ```
 
 Use a supported platform adapter to render dashboard views. NuGet restores the EnterpriseUI dependencies declared by this package.

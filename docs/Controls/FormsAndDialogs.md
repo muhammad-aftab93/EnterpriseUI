@@ -91,7 +91,7 @@ Links in the About box and markup dialog open http and https addresses only; han
 - Popups use layered windows with per-pixel alpha; alerts, toasts and the splash never take focus (the flyout does and gives it back on close).
 - `EnterpriseShapedForm` has no sizing frame: set `AllowResize = true` to resize by its edges and corners. Corner radius and outline width are DPI scaled.
 - With `RightToLeft` = `Yes` the title bar, tabbed form, ribbon, toolbar strip, status strip, splash, desktop alert, flyout (header and content) and the dialogs mirror their layout. Layered popups (alert, splash) are not system-mirrored, so they mirror their own painting; a desktop alert also follows the RTL setting of its owner and anchors to the opposite horizontal corner.
-- `net8.0-windows` is the target of the WinForms project; the models are platform neutral.
+- `net10.0-windows` is the target of the WinForms project; the models are platform neutral.
 
 ## Accessibility
 
@@ -106,7 +106,7 @@ Keyboard support:
 
 ### Known limitations
 
-- Only MSAA is implemented. UI Automation pattern providers are not possible here: the `AccessibleObject` pattern APIs are internal in .NET 8. Screen readers are not verified.
+- Only MSAA is implemented. UI Automation pattern providers are not possible here: the `AccessibleObject` pattern APIs are internal in .NET 10. Screen readers are not verified.
 - Not mirrored for `RightToLeft` on purpose: the `EnterpriseShapedForm` outline (fixed artwork; child controls still inherit `RightToLeft`) and the physical flyout `Edge` (Left / Right).
 - The button rows of the About box, markup, message, color and filter dialogs are `FlowLayoutPanel`s and rely on the WinForms flow direction under `RightToLeft`.
 - Right-to-left visual quality has not been verified on screen, nor has real high contrast or a DPI change between monitors.

@@ -10,12 +10,12 @@ Theme design and token authoring tooling for EnterpriseUI.
 
 ## Requirements
 
-- .NET 8.0 SDK.
+- .NET 10.0 SDK.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.ThemeDesigner --version 1.2.0
+dotnet add package EnterpriseUI.ThemeDesigner --version 2.0.0
 ```
 
 Use the designer with EnterpriseUI.Theming and validate generated themes against the target platform adapter.

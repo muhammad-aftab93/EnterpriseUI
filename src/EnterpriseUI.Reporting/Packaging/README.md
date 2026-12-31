@@ -10,12 +10,12 @@ Report definition, layout, rendering, and preview services for EnterpriseUI.
 
 ## Requirements
 
-- .NET 8.0 or .NET Framework 4.8.
+- .NET 10.0 or later.
 
 ## Installation
 
 ```powershell
-dotnet add package EnterpriseUI.Reporting --version 1.2.0
+dotnet add package EnterpriseUI.Reporting --version 2.0.0
 ```
 
 Combine this package with EnterpriseUI.Exporting, EnterpriseUI.Documents, or EnterpriseUI.Printing as needed. NuGet restores declared dependencies automatically.

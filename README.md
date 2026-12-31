@@ -1,10 +1,10 @@
 # EnterpriseUI: The Open Source Enterprise UI Platform for .NET
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![.NET 8](https://img.shields.io/badge/.NET-8.0%20LTS-512BD4)](https://dotnet.microsoft.com/)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0%20LTS-512BD4)](https://dotnet.microsoft.com/)
 [![Zero Activation](https://img.shields.io/badge/Activation-Zero%20Keys%20Required-success)](LICENSE)
 
-**EnterpriseUI** is an open-source component platform for **.NET 8+**, with shared framework libraries, platform adapters, a theme engine, and a Windows Forms Demo Center.
+**EnterpriseUI** is an open-source component platform for **.NET 10+**, with shared framework libraries, platform adapters, a theme engine, and a Windows Forms Demo Center.
 
 Controls, models, and services have different platform coverage. Consult the component guides and runnable demos for supported APIs and workflows.
 
@@ -116,7 +116,7 @@ Complete 118-control catalog explorer featuring multi-timezone vector `Clock`, d
 
 - **Zero License Keys & Activation**: No trials, no hardware locks, no activation prompts, no expiration timers.
 - **Zero Telemetry**: No phone-home tracking, data collection, or network pings.
-- **Zero Commercial Dependencies**: Fully self-contained on the standard .NET 8 BCL. Compiles directly from `git clone` and `dotnet build`.
+- **Zero Commercial Dependencies**: Fully self-contained on the standard .NET 10 BCL. Compiles directly from `git clone` and `dotnet build`.
 - **Apache-2.0 License**: Permissive, commercially viable, with explicit patent grants and trademark protections. Free for commercial, SaaS, internal enterprise, and educational deployment.
 
 ---

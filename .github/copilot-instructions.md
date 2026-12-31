@@ -4,31 +4,31 @@ EnterpriseUI is a layered UI component suite. The Windows Forms platform is the 
 
 ## Repository layout and layering
 
-Dependencies point one way only: `src/*` (platform-neutral libraries, `net8.0;net48`) <- `platforms/*` <- `samples/*`. A `src` project must never reference a platform or sample project.
+Dependencies point one way only: `src/*` (platform-neutral libraries, `net10.0`) <- `platforms/*` <- `samples/*`. A `src` project must never reference a platform or sample project.
 
 | Path | Purpose |
 | --- | --- |
 | `src/` | Platform-neutral libraries: abstractions, core/MVVM, theming, data, editors (models, registries, geo/industrial models), navigation, reporting, etc. |
-| `platforms/EnterpriseUI.WinForms` | Windows Forms controls (`net8.0-windows;net48`). Largest project; folders: `Core`, `Theming`, `Grids`, `DataControls`, `Editors`, `Dialogs`, `Controls`, `Interactivity`, `Layout`, `Navigation`, `Shell`, `Industrial`, `Design`. Keep no source files in the project root. |
+| `platforms/EnterpriseUI.WinForms` | Windows Forms controls (`net10.0-windows`). Largest project; folders: `Core`, `Theming`, `Grids`, `DataControls`, `Editors`, `Dialogs`, `Controls`, `Interactivity`, `Layout`, `Navigation`, `Shell`, `Industrial`, `Design`. Keep no source files in the project root. |
 | `platforms/EnterpriseUI.{Wpf,Blazor,AspNetCore,Maui}` | Other platform adapters. |
-| `samples/EnterpriseUI.WinFormsDemo` | Demo Center (`net8.0-windows`). |
+| `samples/EnterpriseUI.WinFormsDemo` | Demo Center (`net10.0-windows`). |
 | `samples/EnterpriseUI.SampleShowcase` | Cross-platform sample. |
 | `tests/` | `UnitTests`, `AccessibilityTests`, `UIAutomationTests`, `IntegrationTests`, `PerformanceTests`, `Shared`. |
-| `tooling/`, `benchmarks/`, `build/` | Tooling, benchmarks, packaging (`Pack-NuGet.ps1`) and `Net48Compat.cs` shims. |
+| `tooling/`, `benchmarks/`, `build/` | Tooling, benchmarks, and packaging (`Pack-NuGet.ps1`). |
 | `docs/` | Documentation (see `docs/README.md` and `docs/ARCHITECTURE.md`). |
 
 Put models, enums and logic that has no UI dependency in `src/*` so every platform can use it. Put drawing and input handling in the platform project.
 
 ## Build, test, verify
 
-Run from the repository root. Always build the whole solution (it includes the `net48` targets):
+Run from the repository root. Build the whole solution with the .NET 10 SDK:
 
 ```powershell
 dotnet build EnterpriseUI.slnx -v q --nologo
 dotnet test tests\EnterpriseUI.UnitTests --no-build -v q
 dotnet test tests\EnterpriseUI.AccessibilityTests --no-build -v q
 dotnet test tests\EnterpriseUI.UIAutomationTests --no-build -v q
-samples\EnterpriseUI.WinFormsDemo\bin\Debug\net8.0-windows\EnterpriseUI.WinFormsDemo.exe --verify-demo $env:TEMP\demo-verify
+samples\EnterpriseUI.WinFormsDemo\bin\Debug\net10.0-windows\EnterpriseUI.WinFormsDemo.exe --verify-demo $env:TEMP\demo-verify
 ```
 
 `--verify-demo` renders every demo page, checks the menu taxonomy, ribbon shortcuts, search and sidebar, and must exit with code 0. A change is not done until the build has 0 errors, the three test projects pass and `--verify-demo` passes.
@@ -40,7 +40,7 @@ samples\EnterpriseUI.WinFormsDemo\bin\Debug\net8.0-windows\EnterpriseUI.WinForms
 - `TextRenderer` in this code base is an alias of `ClipSafeTextRenderer` (no `Point` overload). Draw text onto bitmaps only over an opaque back color.
 - Accessibility: expose `AccessibleObject` implementations (`ValueAccessibleObject`, `InteractivePartsAccessibleObject`) and keyboard operation for every interactive part.
 - Docking: add the `Fill` control first, then edge-docked controls.
-- `net48` support: code must compile for both targets; put missing BCL APIs in `build/Net48Compat.cs` instead of adding `#if` blocks in controls.
+- Shared libraries target `net10.0`; Windows platform projects target `net10.0-windows`.
 - Do not use third-party vendor or product names anywhere (code, docs, samples); `NamingGuardTests` enforces this. Use generic names.
 - Do not add markdown documents unless asked; extend an existing document in `docs/` instead.
 
