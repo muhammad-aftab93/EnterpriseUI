@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -69,83 +69,56 @@ public partial class MainForm : Form, IThemeableControl
 
         foreach (var panel in new[] { _statusTheme, _statusDemo, _statusMemory, _statusLatency, _statusA11y }) _statusStrip.Panels.Add(panel);
 
-        // 3. Main Split Container (Left Nav | Center & Right Inspector)
-        _mainSplit.            Dock = DockStyle.Fill;
+        _mainSplit.Dock = DockStyle.Fill;
+
+        _mainSplit.Orientation = Orientation.Vertical;
+
+        _mainSplit.FixedPanel = FixedPanel.Panel1;
 
         // 3. Main Split Container (Left Nav | Center & Right Inspector)
-        _mainSplit.            Orientation = Orientation.Vertical;
-
-        // 3. Main Split Container (Left Nav | Center & Right Inspector)
-        _mainSplit.            FixedPanel = FixedPanel.Panel1;
-
-        // 3. Main Split Container (Left Nav | Center & Right Inspector)
-        _mainSplit.            SplitterWidth = 6
-;
+        _mainSplit.SplitterWidth = 6;
 
         // Left Navigation Panel
-        _leftNavPanel.Dock = DockStyle.Fill ;
+        _leftNavPanel.Dock = DockStyle.Fill;
 
         var searchPanel = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(8) };
-        _searchBox.            Dock = DockStyle.Fill;
-        _searchBox.            Font = new Font("Segoe UI", 9.5f);
-        _searchBox.            PlaceholderText = "Search controls, features, scenarios..."
-;
+        _searchBox.Dock = DockStyle.Fill;
+        _searchBox.Font = new Font("Segoe UI", 9.5f);
+        _searchBox.PlaceholderText = "Search controls, features, scenarios...";
         _searchBox.TextChanged += (_, _) => ApplySearchFilter(_searchBox.Text);
         searchPanel.Controls.Add(_searchBox);
-
-        _navTree.            Dock = DockStyle.Fill;
-
-        _navTree.            Font = new Font("Segoe UI", 9.5f);
-
-        _navTree.            ShowLines = true;
-
-        _navTree.            ShowPlusMinus = true;
-
-        _navTree.            HideSelection = false
-;
+        _navTree.Dock = DockStyle.Fill;
+        _navTree.Font = new Font("Segoe UI", 9.5f);
+        _navTree.ShowLines = true;
+        _navTree.ShowPlusMinus = true;
+        _navTree.HideSelection = false;
         _navTree.AfterSelect += OnNavNodeSelected;
 
         _leftNavPanel.Controls.Add(_navTree);
         _leftNavPanel.Controls.Add(searchPanel);
         _mainSplit.Panel1.Controls.Add(_leftNavPanel);
 
-        // Center Split (Center Demo Host | Right Property Inspector)
-        _centerSplit.            Dock = DockStyle.Fill;
+        _centerSplit.Dock = DockStyle.Fill;
+
+        _centerSplit.Orientation = Orientation.Vertical;
+
+        _centerSplit.FixedPanel = FixedPanel.Panel2;
 
         // Center Split (Center Demo Host | Right Property Inspector)
-        _centerSplit.            Orientation = Orientation.Vertical;
-
-        // Center Split (Center Demo Host | Right Property Inspector)
-        _centerSplit.            FixedPanel = FixedPanel.Panel2;
-
-        // Center Split (Center Demo Host | Right Property Inspector)
-        _centerSplit.            SplitterWidth = 6
-;
+        _centerSplit.SplitterWidth = 6;
 
         // Workspace Container with EnterpriseBreadcrumb & Action Toolbar
-        _demoWorkspaceContainer.Dock = DockStyle.Fill ;
-
-        _breadcrumbBar.            Dock = DockStyle.Top;
-
-        _breadcrumbBar.            Height = 40;
-
-        _breadcrumbBar.            Padding = new Padding(12, 6, 12, 6);
-
-        _breadcrumbBar.            BackColor = Color.FromArgb(246, 248, 250)
-;
-
-        _lblBreadcrumb.            Text = "🏠 Home > Control Explorer > Ready";
-
-        _lblBreadcrumb.            Dock = DockStyle.Left;
-
-        _lblBreadcrumb.            AutoSize = true;
-
-        _lblBreadcrumb.            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-
-        _lblBreadcrumb.            ForeColor = Color.FromArgb(60, 64, 70);
-
-        _lblBreadcrumb.            TextAlign = ContentAlignment.MiddleLeft
-;
+        _demoWorkspaceContainer.Dock = DockStyle.Fill;
+        _breadcrumbBar.Dock = DockStyle.Top;
+        _breadcrumbBar.Height = 40;
+        _breadcrumbBar.Padding = new Padding(12, 6, 12, 6);
+        _breadcrumbBar.BackColor = Color.FromArgb(246, 248, 250);
+        _lblBreadcrumb.Text = "🏠 Home > Start Here > Ready";
+        _lblBreadcrumb.Dock = DockStyle.Left;
+        _lblBreadcrumb.AutoSize = true;
+        _lblBreadcrumb.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        _lblBreadcrumb.ForeColor = Color.FromArgb(60, 64, 70);
+        _lblBreadcrumb.TextAlign = ContentAlignment.MiddleLeft;
 
         var rightToolbar = new FlowLayoutPanel
         {
@@ -154,15 +127,10 @@ public partial class MainForm : Form, IThemeableControl
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false
         };
-
-        _btnFavorite.            Text = "⭐ Favorite";
-
-        _btnFavorite.            Size = new Size(100, 28);
-
-        _btnFavorite.            FlatStyle = FlatStyle.Flat;
-
-        _btnFavorite.            Font = new Font("Segoe UI", 10f)
-;
+        _btnFavorite.Text = "⭐ Favorite";
+        _btnFavorite.Size = new Size(100, 28);
+        _btnFavorite.FlatStyle = FlatStyle.Flat;
+        _btnFavorite.Font = new Font("Segoe UI", 10f);
         _btnFavorite.Click += OnFavoriteToggle;
 
         var lblRecent = new Label
@@ -172,13 +140,9 @@ public partial class MainForm : Form, IThemeableControl
             Padding = new Padding(8, 6, 2, 0),
             Font = new Font("Segoe UI", 10f)
         };
-
-        _cmbRecent.            DropDownStyle = ComboBoxStyle.DropDownList;
-
-        _cmbRecent.            Size = new Size(170, 28);
-
-        _cmbRecent.            Font = new Font("Segoe UI", 10f)
-;
+        _cmbRecent.DropDownStyle = ComboBoxStyle.DropDownList;
+        _cmbRecent.Size = new Size(170, 28);
+        _cmbRecent.Font = new Font("Segoe UI", 10f);
         _cmbRecent.SelectedIndexChanged += OnRecentSelected;
 
         var lblThemes = new Label
@@ -188,13 +152,9 @@ public partial class MainForm : Form, IThemeableControl
             Padding = new Padding(8, 6, 2, 0),
             Font = new Font("Segoe UI", 10f)
         };
-
-        _cmbThemes.            DropDownStyle = ComboBoxStyle.DropDownList;
-
-        _cmbThemes.            Size = new Size(160, 28);
-
-        _cmbThemes.            Font = new Font("Segoe UI", 10f)
-;
+        _cmbThemes.DropDownStyle = ComboBoxStyle.DropDownList;
+        _cmbThemes.Size = new Size(160, 28);
+        _cmbThemes.Font = new Font("Segoe UI", 10f);
         PopulateThemeSelector();
         _cmbThemes.SelectedIndexChanged += OnThemeComboChanged;
 
@@ -248,18 +208,14 @@ public partial class MainForm : Form, IThemeableControl
 
         _breadcrumbBar.Controls.Add(_lblBreadcrumb);
         _breadcrumbBar.Controls.Add(rightToolbar);
-
-        _demoHost.            Dock = DockStyle.Fill;
-
-        _demoHost.            BackColor = Color.White
-;
+        _demoHost.Dock = DockStyle.Fill;
+        _demoHost.BackColor = Color.White;
 
         _demoWorkspaceContainer.Controls.Add(_demoHost);
         _demoWorkspaceContainer.Controls.Add(_breadcrumbBar);
 
         _centerSplit.Panel1.Controls.Add(_demoWorkspaceContainer);
-
-        _inspector.Dock = DockStyle.Fill ;
+        _inspector.Dock = DockStyle.Fill;
         _inspector.PropertyMutated += rec =>
         {
             if (_demoHost.Controls.Count > 0)
@@ -301,7 +257,7 @@ public partial class MainForm : Form, IThemeableControl
         PopulateNavigationTree();
 
         // Memory Monitor Timer
-        _memoryMonitorTimer.Interval = 1000 ;
+        _memoryMonitorTimer.Interval = 1000;
         _memoryMonitorTimer.Tick += (_, _) =>
         {
             _statusMemory.Text = $"RAM: {DemoAnalyticsTracker.Instance.GetFormattedMemory()}";
@@ -316,10 +272,7 @@ public partial class MainForm : Form, IThemeableControl
         {
             ApplyOptimalPanelWidths();
             ApplyTheme(BuiltInThemes.CreateFluent(ColorScheme.Light));
-            if (_navTree.Nodes.Count > 0 && _navTree.Nodes[0].Nodes.Count > 0)
-            {
-                _navTree.SelectedNode = _navTree.Nodes[0].Nodes[0];
-            }
+            _navTree.SelectedNode = FirstPage(_navTree.Nodes);
         };
     }
 
@@ -330,7 +283,6 @@ public partial class MainForm : Form, IThemeableControl
             var narrow = ClientSize.Width < 1440;
             var targetLeftWidth = narrow ? 260 : 380;
             var targetRightWidth = narrow ? 320 : 480;
-
             _mainSplit.Panel1MinSize = 220;
             _mainSplit.Panel2MinSize = 500;
             if (_mainSplit.Width > _mainSplit.Panel1MinSize + _mainSplit.Panel2MinSize)
@@ -465,85 +417,51 @@ public partial class MainForm : Form, IThemeableControl
     {
         _navTree.Nodes.Clear();
 
-        // 0. Favorites Node
         if (_favoriteIds.Count > 0)
         {
-            var favNode = new TreeNode("⭐ Favorites") { Tag = "Category_Favorites" };
-            foreach (var favId in _favoriteIds)
+            var favorites = new TreeNode($"Favorites ({_favoriteIds.Count})") { Tag = "Section_Favorites" };
+            foreach (var favoriteId in _favoriteIds)
             {
-                var demo = DemoMetadataRegistry.GetById(favId);
-                if (demo != null)
-                {
-                    favNode.Nodes.Add(new TreeNode(demo.Title) { Tag = demo });
-                }
+                var demo = DemoMetadataRegistry.GetById(favoriteId);
+                favorites.Nodes.Add(new TreeNode(demo.Title) { Tag = demo });
             }
-            _navTree.Nodes.Add(favNode);
+            _navTree.Nodes.Add(favorites);
         }
 
-        // 1. Browse by Control
-        var suites = DemoMetadataRegistry.AllDemos.Where(demo =>
-            demo.SubCategory != "DataGrid Workshop" && demo.SubCategory != "Data Management Controls" && demo.SubCategory != "Interactive Controls" && demo.SubCategory != "Industrial Controls" && !_favoriteIds.Contains(demo.Id)).ToList();
-        var rootControls = new TreeNode($"Control Demos & Tools ({suites.Count} Pages)") { Tag = "Category_Controls" };
-        var groups = suites.GroupBy(d => d.SubCategory);
-        foreach (var grp in groups)
+        foreach (var (section, title, groups) in DemoTaxonomy.Sections)
         {
-            var subNode = new TreeNode(grp.Key);
-            foreach (var demo in grp)
+            var sectionNode = new TreeNode { Tag = $"Section_{section}" };
+            var pageCount = 0;
+            var groupList = groups.ToList();
+            foreach (var (groupName, ids) in groupList)
             {
-                subNode.Nodes.Add(new TreeNode(demo.Title) { Tag = demo });
+                var pages = ids.Where(id => !_favoriteIds.Contains(id)).Select(DemoMetadataRegistry.GetById).ToList();
+                if (pages.Count == 0) continue;
+                pageCount += pages.Count;
+
+                // A section with a single group lists its pages directly instead of repeating the group level.
+                var parent = groupList.Count == 1 ? sectionNode : new TreeNode($"{groupName} ({pages.Count})");
+                foreach (var demo in pages) parent.Nodes.Add(new TreeNode(demo.Title) { Tag = demo });
+                if (parent != sectionNode) sectionNode.Nodes.Add(parent);
             }
-            subNode.Expand();
-            rootControls.Nodes.Add(subNode);
+
+            if (pageCount == 0) continue;
+            sectionNode.Text = $"{title} ({pageCount})";
+            _navTree.Nodes.Add(sectionNode);
         }
-
-        // 7. DataGrid workshop: one page per feature area
-        var rootGridWorkshop = new TreeNode($"DataGrid Workshop ({GridScenarios.All.Count} Pages)") { Tag = "Category_GridWorkshop" };
-        foreach (var scenario in GridScenarios.All)
-        {
-            if (_favoriteIds.Contains(scenario.Id)) continue;
-            rootGridWorkshop.Nodes.Add(new TreeNode(scenario.Title) { Tag = DemoMetadataRegistry.GetById(scenario.Id) });
-        }
-
-        // 8. Data management controls: one page per control
-        var rootDataControls = new TreeNode($"Data Management Controls ({DataControlScenarios.All.Count} Pages)") { Tag = "Category_DataControls" };
-        foreach (var scenario in DataControlScenarios.All)
-        {
-            if (_favoriteIds.Contains(scenario.Id)) continue;
-            rootDataControls.Nodes.Add(new TreeNode(scenario.Title) { Tag = DemoMetadataRegistry.GetById(scenario.Id) });
-        }
-
-        // 9. Interactive and AI controls: one page per control family
-        var rootInteractive = new TreeNode($"Interactive & AI Controls ({InteractiveControlScenarios.All.Count} Pages)") { Tag = "Category_InteractiveControls" };
-        foreach (var scenario in InteractiveControlScenarios.All)
-        {
-            if (_favoriteIds.Contains(scenario.Id)) continue;
-            rootInteractive.Nodes.Add(new TreeNode(scenario.Title) { Tag = DemoMetadataRegistry.GetById(scenario.Id) });
-        }
-
-        // 10. Industrial controls: one page per control family
-        var rootIndustrial = new TreeNode($"Industrial Controls ({IndustrialControlScenarios.All.Count} Pages)") { Tag = "Category_IndustrialControls" };
-        foreach (var scenario in IndustrialControlScenarios.All)
-        {
-            if (_favoriteIds.Contains(scenario.Id)) continue;
-            rootIndustrial.Nodes.Add(new TreeNode(scenario.Title) { Tag = DemoMetadataRegistry.GetById(scenario.Id) });
-        }
-
-        _navTree.Nodes.AddRange(new[]
-        {
-            rootGridWorkshop,
-            rootDataControls,
-            rootInteractive,
-            rootIndustrial,
-            rootControls
-        });
-
-        rootGridWorkshop.Expand();
-        rootDataControls.Expand();
-        rootInteractive.Expand();
-        rootIndustrial.Expand();
-        rootControls.Expand();
     }
 
+    private static TreeNode? FirstPage(TreeNodeCollection nodes)
+    {
+        foreach (TreeNode node in nodes)
+        {
+            if (node.Tag is DemoItem) return node;
+            var page = FirstPage(node.Nodes);
+            if (page != null) return page;
+        }
+
+        return null;
+    }
     internal void ApplySearchFilter(string query)
     {
         if (string.IsNullOrWhiteSpace(query))
@@ -601,7 +519,7 @@ public partial class MainForm : Form, IThemeableControl
         DemoAnalyticsTracker.Instance.EndTrack();
 
         // Update EnterpriseBreadcrumb & Favorite state
-        _lblBreadcrumb.Text = $"🏠 Home > {demo.Category} > {demo.SubCategory} > {demo.Title}";
+        _lblBreadcrumb.Text = $"🏠 Home > {demo.Category.Title()} > {demo.SubCategory} > {demo.Title}";
         _btnFavorite.Text = _favoriteIds.Contains(demo.Id) ? "★ Favorited" : "⭐ Favorite";
 
         // Update Recently Opened
@@ -625,40 +543,9 @@ public partial class MainForm : Form, IThemeableControl
 
     private void OnRibbonTabChanged(string tabName)
     {
-        switch (tabName)
-        {
-            case "Data & Grids":
-                LoadDemo(DemoMetadataRegistry.GetById("grid-virtualization-1m"));
-                break;
-            case "Visualizations":
-                LoadDemo(DemoMetadataRegistry.GetById("charts-financial-realtime"));
-                break;
-            case "Navigation & Layout":
-                LoadDemo(DemoMetadataRegistry.GetById("navigation-layout-alerts-suite"));
-                break;
-            case "Editors & Docs":
-                LoadDemo(DemoMetadataRegistry.GetById("editors-fluent-validation"));
-                break;
-            case "Component Catalog":
-                LoadDemo(DemoMetadataRegistry.GetById("component-catalog"));
-                break;
-            case "Intelligence":
-                LoadDemo(DemoMetadataRegistry.GetById("ai-copilot-assistant"));
-                break;
-            case "Theming":
-                LoadDemo(DemoMetadataRegistry.GetById("theming-design-tokens"));
-                break;
-            case "QA & Lab":
-                LoadDemo(DemoMetadataRegistry.GetById("qa-validation-suite"));
-                break;
-            case "Developer Tools":
-                break;
-            default:
-                LoadDemo(DemoMetadataRegistry.GetById("dashboard-executive-bi"));
-                break;
-        }
+        var landing = DemoRibbonMap.LandingDemo(tabName);
+        if (landing != null) LoadDemo(DemoMetadataRegistry.GetById(landing));
     }
-
     private void ShowBackstageDialog()
     {
         using var dlg = new EnterpriseForm

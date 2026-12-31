@@ -78,7 +78,7 @@ The public documentation of commercial WinForms suites shows a common pattern: a
 
 - Theme model: `src/EnterpriseUI.Abstractions/Theming/IThemeContracts.cs`, `src/EnterpriseUI.Theming/Themes/BuiltInThemes.cs`, `src/EnterpriseUI.Theming/ThemeManager.cs`, `src/EnterpriseUI.Theming/ThemeAccents.cs`, `src/EnterpriseUI.Theming/DesignTokens.cs`, `src/EnterpriseUI.Theming/Packaging/README.md`
 - Grid text and palette: `src/EnterpriseUI.Grids/GridAccessibility.cs`, `src/EnterpriseUI.Grids/GridFeatureCatalog.cs`
-- WinForms: `Chrome.cs`, `EnterpriseThemeEngine.cs`, `WindowsThemeSync.cs`, `EnterpriseFormControls.cs`, `Interactivity/EnterpriseButtonBase.cs`, `Layout/EnterprisePanels.cs` and the controls that paint corners
+- WinForms: `Core/Chrome.cs`, `Theming/EnterpriseThemeEngine.cs`, `Theming/WindowsThemeSync.cs`, `Controls/EnterpriseFormControls.cs`, `Interactivity/EnterpriseButtonBase.cs`, `Layout/EnterprisePanels.cs` and the controls that paint corners
 - Demo: `samples/EnterpriseUI.WinFormsDemo/MainForm.cs`, `Infrastructure/DemoMetadataRegistry.cs`, `Infrastructure/ThemeVerification.cs`, `Modules/QaValidationDemoView.cs`, `Modules/ThemePlaygroundView.cs`
 - Tests: `ThemingTests.cs`, `ThemeAccentAndDensityTests.cs`, `ThemeTokenBridgeTests.cs`, `DataGridAndThemesTests.cs`, `PrintingAndAccessibilityTests.cs`, `GridAccessibilityUiTests.cs`
 - Docs: this file, `README.md`, `ARCHITECTURE.md`, and the theme lists in the Getting Started, Introduction, Grid, Designers, Samples and Themes guides

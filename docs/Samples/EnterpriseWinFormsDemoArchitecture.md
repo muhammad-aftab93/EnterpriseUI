@@ -1,4 +1,4 @@
-# EnterpriseUI.WinFormsDemo - World-Class Showcase & Demonstration Platform
+﻿# EnterpriseUI.WinFormsDemo - World-Class Showcase & Demonstration Platform
 
 ## Executive Summary
 
@@ -7,19 +7,15 @@
 ```mermaid
 flowchart TD
     Shell[EnterpriseUI Demo Shell] --> Ribbon[Office Ribbon & Backstage]
-    Shell --> Nav[Unified Navigation Explorer]
+    Shell --> Nav[Sidebar built from DemoTaxonomy]
     Shell --> Host[Dynamic Demo Canvas]
     Shell --> Inspector[Runtime Inspector & Event Log]
     Shell --> Status[Status Bar & Performance Telemetry]
 
-    Nav --> CtrlExp[Control Explorer]
-    Nav --> FeatExp[Feature Explorer]
-    Nav --> ScenExp[Business Scenario Explorer]
-    Nav --> PerfLab[Performance Laboratory]
-    Nav --> A11yLab[Accessibility Center]
-    Nav --> LearnHub[Interactive Learning Center]
-    Nav --> QAHub[QA Verification Center]
-    Nav --> ApiExp[Interactive API Explorer]
+    Nav --> Start[Start Here]
+    Nav --> Grids[Grids and Data / Editors / Navigation / Charts / Productivity]
+    Nav --> Ind[AI / Industrial and Geospatial]
+    Nav --> Qual[Theming and Quality]
 
     Host --> View[Active Interactive Demo View]
     Host --> BottomDrawer[Tabbed Information Drawer]
@@ -37,9 +33,11 @@ The demonstration platform is structured around a decoupled, modular, and reacti
 
 - **Shell Core (`MainForm`)**: Manages top-level layout, DPI awareness, master theme dispatch, memory tracking, and view hosting.
 - **Infrastructure Services**:
-  - `DemoMetadataRegistry`: Centralized registry defining every demo descriptor, categorizations, tags, and source code.
+  - `DemoMetadataRegistry`: Centralized registry defining every demo descriptor, tags, and source code.
+  - `DemoTaxonomy`: Single source of truth for the sidebar (section, group, order); `DemoItem.Category` and `SubCategory` are derived from it.
+  - `DemoRibbonMap`: Ribbon tabs and shortcuts, one tab per section.
   - `DemoSearchEngine`: Global multi-attribute token matching engine (querying title, tags, features, controls, industry).
-  - `DemoNavigationManager`: Manages favorites, bookmarks, recently viewed tracking, and navigation events.
+  - `DemoNavigationManager`: Lets a demo page ask the shell to open another page.
   - `DemoAnalyticsTracker`: Real-time telemetry tracking frame render latency, heap allocations, and garbage collections.
 - **Modular Demo Views (`Modules/*`)**: Reusable `UserControl` views inheriting from `BaseDemoView`, exposing an interactive workspace and tabbed metadata drawers.
 - **Native Platform Controls (`Controls/*`)**: High-performance GDI+ double-buffered controls for Charts, Gauges, Diagrams, Maps, Schedulers, TreeLists, PivotGrids, AI Copilots, and Property Inspectors.
@@ -48,39 +46,21 @@ The demonstration platform is structured around a decoupled, modular, and reacti
 
 ## 2. Navigation Hierarchy
 
-The application features a 5-tier hierarchical navigation structure accessible via the left navigation panel and the top Ribbon tabs:
+The sidebar has nine sections. `Infrastructure/DemoTaxonomy.cs` is the single source of truth: section, group and display order of every page. A registered page that is missing from the taxonomy, or listed twice, fails at startup and in `--verify-demo`, so the menu can neither lose nor duplicate a page. A section with a single group lists its pages directly. Favorites appear as an extra node on top and are removed from their section while starred.
 
-1. **Control Explorer**:
-   - **DataGrid**: Virtualization, Million-Row Simulation, Direct GDI+ Rendering, Filtering, Real-time Ticks, CSV Export.
-   - **EnterpriseTreeList**: Multi-Column Hierarchical Organization, Tree Grid Traversal, Expand/Collapse, Budget Aggregates.
-   - **EnterprisePivotGrid**: Multi-Dimensional OLAP Cross-Tabulation, Dynamic Slicing, Grand Totals, Subtotals.
-   - **Charts**: Column, Line, Area, Pie, Donut, OHLC Candlestick Financials, Million-Point Vector Synthesis.
-   - **Gauges**: Radial and Linear Gauges, Colored Ranges, Needle Animation, Telemetry Stream.
-   - **EnterpriseScheduler**: Work Week, Day Views, Appointments, Recurrence Rules, Resource Lanes.
-   - **Diagrams**: Interactive Node-Link Canvas, Orthogonal Connector Pathing, Architecture Topologies.
-   - **Maps**: GIS GPS Coordinates, Zoom & Pan, Asset Markers, Logistics Fleet Movement.
-   - **Editors**: TextBox, EnterpriseNumericTextBox, EnterpriseDatePicker, ComboBox, Switch, Fluent Validation.
-   - **Documents**: Vector PDF Viewer, RichText WYSIWYG Editor, Office Spreadsheet.
-   - **AI Copilot**: Natural Language Query AST Translation, Automated BI Summaries, Offline Mock Provider.
-2. **Feature Explorer**:
-   - 1,000,000-Row Virtualization & Viewport Slicing.
-   - Real-Time Financial & Ticks Simulation.
-   - Offline AI Query AST Compilation.
-   - Fluent Asynchronous Form Validation.
-   - Live Design Token Theme Dispatcher.
-3. **Scenario Explorer (End-to-End Industry Suites)**:
-   - CRM & Lead Conversion Pipeline.
-   - ERP Manufacturing & Supply Chain Inventory.
-   - Healthcare Clinical EHR & Telemetry Dashboard.
-   - Financial Trading Order Book & Volatility Spreads.
-   - HR Performance Reviews & Agile Sprint Task Management.
-4. **Laboratories & QA**:
-   - Performance Laboratory (Reproducible Micro-Benchmarks & Stress Testing).
-   - Accessibility Center (WCAG 2.2 AA Compliance, Contrast Check, Live Regions).
-   - QA Verification Center (Automated Test Suites, Coverage Matrix, Diagnostics).
-   - Interactive API Explorer (Reflection-Based Type Browser & Member Inspector).
-5. **Learning Center**:
-   - Architectural Tenets, MVVM & Reactive Binding, Best Practices, Anti-Pattern Remediation, Migration Guides.
+| Section | Groups | Contents |
+| --- | --- | --- |
+| Start Here | Catalog & Reference; Learn & Explore | Component catalog, interactive API explorer, learning center, end-to-end business scenarios |
+| Grids & Data | DataGrid Workshop; Lists & Trees; Forms & Filtering; Analysis Views | 1M-row virtualization and one page per grid feature area; list, tree and TreeList controls; property grid, data entry, layout, cards and filters; PivotGrid, TreeMap, HeatMap, VirtualGrid |
+| Editors & Inputs | Editors & Validation; Buttons; Basic Controls | Text, numeric, date, masked and color editors; button family; label, rating, trackbar, progress, waiting bar, touch keyboard |
+| Navigation & Layout | Navigation & Containers; Carousels, Slides & Steps; Dialogs, Overlays & Alerts | Menus, panes, docking, breadcrumb, wizard, panorama; carousel, rotator, step progress; dialogs, callouts, notify icon |
+| Charts & Reporting | Charts & Gauges; Dashboards & Reports | Financial and real-time charts, gauges, range selector; executive dashboard, banded reports |
+| Productivity & Documents | Scheduling, Boards & Diagrams; Documents & Media | Scheduler, Gantt, Kanban, barcode, node-link diagrams; PDF, rich text, spreadsheet, media |
+| AI & Intelligence | (single group) | Copilot chat, AI prompt, inline AI, smart paste, speech to text |
+| Industrial & Geospatial | Operator Controls; Geospatial & Subsurface | Parameter editor, loading table and other operator screens; GIS fleet map, map workspace, well log, wellbore, seismic |
+| Theming & Quality | Theming & Styling; Quality & Performance | Design tokens, style gallery; performance laboratory, accessibility center, QA regression matrix |
+
+The ribbon mirrors the sidebar: `Infrastructure/DemoRibbonMap.cs` defines one tab per section plus the Developer Tools tab. Every shortcut opens a different page of its own section (verified), and selecting a tab opens its first shortcut. Search covers title, description, control names, section, group, tags, features and source.
 
 ---
 
@@ -104,6 +84,9 @@ EnterpriseUI.WinFormsDemo/
 ├── Infrastructure/
 │   ├── DemoItem.cs                      # Metadata Model
 │   ├── DemoMetadataRegistry.cs          # Centralized Demo Registry
+│   ├── DemoTaxonomy.cs                  # Sidebar sections, groups and order
+│   ├── DemoRibbonMap.cs                 # Ribbon tabs and shortcuts
+│   ├── DemoNavigationManager.cs         # Page-to-page navigation requests
 │   ├── DemoSearchEngine.cs              # Fast Multi-Field Search Engine
 │   └── DemoAnalyticsTracker.cs          # Render Time & Memory Diagnostics
 └── Modules/
@@ -136,7 +119,7 @@ EnterpriseUI.WinFormsDemo/
 
 Every demo in the catalog is indexed via `DemoItem` metadata:
 - **Identifier (`Id`)**: Unique deterministic string key.
-- **Taxonomy (`Category`, `SubCategory`)**: Classified for structured navigation.
+- **Taxonomy (`Category`, `SubCategory`)**: Section and group, derived from `DemoTaxonomy` (never set on a demo).
 - **Target Controls (`TargetControlName`)**: Maps to framework classes.
 - **Search Indices (`Features`, `Tags`, `Industry`)**: Weighted keywords for search discovery.
 - **Educational Payload (`SourceCode`, `Documentation`, `BestPractices`, `Troubleshooting`, `ApiReference`)**: Exposed directly in the tabbed drawer of every demo page.
@@ -167,9 +150,9 @@ The Learning Center (`LearningCenterDemoView`) serves as an embedded technical u
 
 ---
 
-## 7. Feature Explorer Design
+## 7. Feature Highlights
 
-The Feature Explorer categorizes cutting-edge framework capabilities:
+The demo pages highlight these framework capabilities:
 - **Million-Row Virtualization**: Zero GC pause in-memory iteration over 1,000,000 records.
 - **Real-Time Data Streaming**: High-frequency SignalR push simulation with live tick updates.
 - **Offline AI Query AST Compiler**: Natural language to type-safe LINQ query translation.
@@ -255,6 +238,6 @@ The Theming Module (`ThemingDemoView`) showcases EnterpriseUI's design token sys
 The modular `BaseDemoView` and `DemoMetadataRegistry` architecture ensures future controls and capabilities can be integrated seamlessly:
 1. Implement the new control or feature in `EnterpriseUI.*`.
 2. Create a lightweight module view inheriting from `BaseDemoView`.
-3. Register a single `DemoItem` descriptor in `DemoMetadataRegistry.cs`.
-4. The control immediately appears in Control Explorer, Feature Explorer, Search, API Explorer, and QA Verification suites.
+3. Register a single `DemoItem` descriptor in `DemoMetadataRegistry.cs` and place its id in a section and group of `DemoTaxonomy.cs` (startup and `--verify-demo` fail otherwise).
+4. The control appears in the sidebar, Search, API Explorer, and QA Verification suites.
 

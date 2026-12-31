@@ -4,7 +4,11 @@ Controls for process-control and machine-operator screens: line and line paramet
 
 All logic (curves, matrices, loading geometry, thermal statistics, time windows, alarm queues, value parsing) lives in `EnterpriseUI.Editors.Industrial`. It has no UI dependency and is covered by unit tests. The controls are in `EnterpriseUI.WinForms` and only paint and handle input.
 
-The runnable pages are under **Industrial Controls** in the WinForms demo application (search for "industrial"). The Control Explorer in the TestDataGrid sample lists the controls too.
+The runnable pages are under **Industrial & Geospatial** in the WinForms demo application (search for "industrial"). The Control Explorer in the TestDataGrid sample lists the controls too.
+
+## Geospatial and subsurface controls
+
+Maps with layers and contours, coordinates and measuring, well logs, wellbore diagrams, trajectories, seismic sections and rose diagrams for oil, gas, mining and utility work are part of this family and documented in [Geospatial and Subsurface Controls](GeospatialControls.md).
 
 ## What already existed
 
@@ -182,4 +186,4 @@ Colors come from the active `ITheme` through `ControlColors`. Override with the 
 
 ## Where it is used
 
-The TestDataGrid sample uses the controls on real data: a grading policy dialog (value boxes, profile editor and weight matrix, feeding the course results report), a room planner on the loading table with a desk-capacity lamp, the lesson widget (time bar and lamp), an alert review with `EnterpriseAlarmDialog`, and a period filter on the reports page.
+The TestDataGrid sample uses the controls on real data: a grading policy dialog (value boxes, profile editor and weight matrix, feeding the course results report), a room planner on the loading table with a desk-capacity lamp, the lesson widget (time bar and lamp), an alert review with `EnterpriseAlarmDialog`, a period filter on the reports page and, with the geospatial controls, a campus and transport map (student homes, buildings, catchment rings, bus route).

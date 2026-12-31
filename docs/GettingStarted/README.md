@@ -1,4 +1,4 @@
-# Getting Started with EnterpriseUI
+﻿# Getting Started with EnterpriseUI
 
 This guide walks you through bootstrapping your first application with EnterpriseUI on **.NET 8+** in under 5 minutes.
 
@@ -191,7 +191,6 @@ public partial class App : Application
 
 ## 4. Next Steps
 
-- Explore the **[Architecture Guide](Architecture/SystemArchitecture.md)** to understand the decoupled pipeline.
-- Read the **[DataGrid Architecture & Performance Guide](Grid/ArchitectureGuide.md)**.
-- Review **[Theming Engine & Design Tokens](Themes/ThemingEngineAndTokens.md)** to brand your application.
-- Learn about the **[AI Assistant & Natural Language Query](AI/AIAssistantAndCopilot.md)** engine.
+- Explore the **[Architecture Guide](../Architecture/SystemArchitecture.md)** to understand the decoupled pipeline.
+- Read the **[DataGrid Architecture & Performance Guide](../Grid/ArchitectureGuide.md)**.
+- Review **[Theming Engine & Design Tokens](../Themes/ThemingEngineAndTokens.md)** to brand your application.

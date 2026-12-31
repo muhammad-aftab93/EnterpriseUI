@@ -65,6 +65,9 @@ Full-featured scheduling canvas supporting Day, Work Week, Week, Month, and Time
 ### 7. Industrial Controls for Operator Screens
 Editable profiles and coefficient matrices, a loading table with sensors and scan, a thermal image with palettes and layers, value fields with units and ranges, lamps, time bars, selectors and an alarm dialog. See [Industrial Controls](docs/Controls/IndustrialControls.md); the demo has a page for each under **Industrial Controls**.
 
+### 7a. Geospatial and Subsurface Controls
+A GIS-style map with vector, surface (contour) and heat layers, layer list, legend, scale bar, compass, overview, coordinate bar with UTM and degree notations, distance and area measuring, attribute table and an elevation profile linked to the map; plus well log tracks with crossover and lithology, wellbore schematic, deviation trajectories, seismic section and rose diagram for oil, gas, mining and utility work. See [Geospatial and Subsurface Controls](docs/Controls/GeospatialControls.md); the demo pages are under **Industrial Controls**.
+
 ---
 
 ### 7. Interactive Architecture & Workflow Diagrams

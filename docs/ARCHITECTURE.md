@@ -1,4 +1,4 @@
-# EnterpriseUI Component Ecosystem: Architecture & Design Guide
+﻿# EnterpriseUI Component Ecosystem: Architecture & Design Guide
 
 ## Executive Summary
 
@@ -44,7 +44,8 @@ EnterpriseUI.slnx
 │   ├── EnterpriseUI.Map             # GIS map, markers, coordinate projections
 │   ├── EnterpriseUI.Workflow        # Process flow, state machine, task execution engine
 │   ├── EnterpriseUI.Notifications   # ToastService, notification center, alert banners, badges
-│   └── EnterpriseUI.Security        # Role/permission-gated controls, field-level security
+│   ├── EnterpriseUI.Security        # Role/permission-gated controls, field-level security
+│   └── EnterpriseUI.Framework       # Element tree and style engine, NuGet packaging metadata
 │
 ├── platforms/
 │   ├── EnterpriseUI.Blazor          # Blazor WebAssembly / Server component implementations
@@ -71,14 +72,17 @@ EnterpriseUI.slnx
 └── benchmarks/                      # High-throughput benchmarks with BenchmarkDotNet / Stopwatch
 ```
 
+### Dependency rules
+
+- Dependencies point one way: `src/*` (platform-neutral, `net8.0;net48`) <- `platforms/*` <- `samples/*`. A `src` project never references a platform or sample project.
+- Models, enums and logic without UI dependency live in `src/*`; drawing and input handling live in the platform project.
+- `platforms/EnterpriseUI.WinForms` targets `net8.0-windows;net48`; missing BCL APIs for `net48` are shimmed in `build/Net48Compat.cs`.
+- WinForms folders by responsibility (namespaces stay `EnterpriseUI.WinForms*`): `Core` (chrome, text rendering, scrolling), `Theming`, `Grids`, `DataControls`, `Editors`, `Dialogs`, `Controls` (charts, gauges, maps, viewers, suites), `Interactivity`, `Layout`, `Navigation`, `Shell`, `Industrial`, `Design`.
+- Contributor and AI-assistant guidance is in `.github/copilot-instructions.md`.
+
 ---
 
-## 2. Superset Taxonomy: Union of reference & legacy
-
-
----
-
-## 3. Theming Engine & Design Tokens
+## 2. Theming Engine & Design Tokens
 
 The theming engine supports 6 built-in design families with Light and Dark color schemes, plus High Contrast:
 1. **Fluent (Default)**: Windows 11 aesthetics.
@@ -99,7 +103,7 @@ Any family takes an accent swatch (`ThemeManager.SetAccent`) and a density prese
 
 ---
 
-## 4. High-Throughput Data Engine & 2D Virtualization
+## 3. High-Throughput Data Engine & 2D Virtualization
 
 ### Dynamic Query Expression Trees
 The `EnterpriseUI.Data.QueryEngine` dynamically translates `DataSourceRequest` into compiled System.Linq.Expressions:
@@ -115,7 +119,7 @@ The `EnterpriseUI.Data.QueryEngine` dynamically translates `DataSourceRequest` i
 
 ---
 
-## 5. Accessibility & Compliance
+## 4. Accessibility & Compliance
 
 - Built around **WCAG 2.2 AA** and **Section 508** accessibility standards.
 - Explicit ARIA roles (`role="grid"`, `role="tree"`, `role="toolbar"`, `role="dialog"`).
