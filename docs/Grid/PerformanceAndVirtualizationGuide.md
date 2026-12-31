@@ -2,7 +2,7 @@
 
 ## 1. Virtualization Engine Architecture
 
-EnterpriseUI features a custom 2D constant-memory virtualization engine implemented in [`VirtualizationManager`](file:///C:/Users/muhahame/Downloads/Hobbies/Projects/WinFormUiControls/src/EnterpriseUI.Data/DataSourceAndVirtualization.cs).
+EnterpriseUI features a custom 2D constant-memory virtualization engine implemented in [`VirtualizationManager`](../../src/EnterpriseUI.Data/DataSourceAndVirtualization.cs).
 
 Unlike naive grid controls that instantiate visual DOM nodes or GDI+ handles for every bound data row, EnterpriseUI maintains a **constant memory footprint** by calculating only the visible index window plus an elastic buffer.
 

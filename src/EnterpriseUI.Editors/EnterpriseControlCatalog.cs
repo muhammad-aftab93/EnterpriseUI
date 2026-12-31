@@ -224,7 +224,22 @@ public static class EnterpriseControlRegistry
         new("EnterpriseValueStripControl", "Industrial Controls", "docs/Controls/IndustrialControls.md", "Ruler of numbers with the current value centered, a target mark, wheel and keys", "industrial-selectors"),
         new("EnterpriseSpanSliderControl", "Industrial Controls", "docs/Controls/IndustrialControls.md", "Scale with two draggable handles for a time span, relative and real values", "industrial-selectors"),
         new("EnterpriseTimeFilterControl", "Industrial Controls", "docs/Controls/IndustrialControls.md", "Day, week, month, year and custom windows with back and forward, never into the future, custom pop-up", "industrial-selectors"),
-        new("EnterpriseAlarmDialog", "Industrial Controls", "docs/Controls/IndustrialControls.md", "Operator message dialog for a queue of notifications, warnings and alarms with counter, scrolling text and acknowledge", "industrial-dialogs")
+        new("EnterpriseAlarmDialog", "Industrial Controls", "docs/Controls/IndustrialControls.md", "Operator message dialog for a queue of notifications, warnings and alarms with counter, scrolling text and acknowledge", "industrial-dialogs"),
+        new("EnterpriseGeoViewControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Interactive map: vector, surface (filled contours) and heat layers, tile basemap, pan, zoom, rotate, identify callout, measuring, clustering, keyboard operation", "geo-workspace"),
+        new("EnterpriseGeoToolbarControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Tool strip for a map: select, measure distance or area, clear, zoom to all, units and graticule toggle", "geo-workspace"),
+        new("EnterpriseGeoLayerListControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Layer table of contents: visibility, opacity, order, zoom to layer", "geo-workspace"),
+        new("EnterpriseGeoLegendControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Legend of the symbols and value classes of the visible map layers", "geo-workspace"),
+        new("EnterpriseGeoScaleBarControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Scale bar and ratio that follow the zoom of a map, metric, imperial or nautical", "geo-workspace"),
+        new("EnterpriseGeoCompassControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "North arrow that follows the map rotation and resets north when activated", "geo-workspace"),
+        new("EnterpriseGeoOverviewControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Overview inset of all layers with the visible area; click or drag to move the map", "geo-workspace"),
+        new("EnterpriseGeoCoordinateBarControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Pointer coordinates in five notations with scale, zoom, measurement summary and a go-to coordinate box", "geo-coordinates"),
+        new("EnterpriseGeoFeatureTableControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Attribute table of a vector layer linked to the map selection", "geo-workspace"),
+        new("EnterpriseElevationProfileControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Elevation profile along a route with grade colouring, stations, summary and a pointer mirrored on the map", "geo-surface"),
+        new("EnterpriseWellLogViewControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Multi-track well log against depth: linear and logarithmic curves, fills and crossover, lithology, formation tops, cursor readout", "geo-well-log"),
+        new("EnterpriseWellboreSchematicControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Wellbore completion to scale: casing, liner, tubing, packers, perforations, plugs and formations", "geo-wellbore"),
+        new("EnterpriseWellTrajectoryControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Plan view and vertical section of well paths from deviation surveys, dogleg colouring and hover readout", "geo-wellbore"),
+        new("EnterpriseSeismicSectionControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Seismic section with wiggle and variable density display, horizons, gain and clip, cursor readout", "geo-seismic"),
+        new("EnterpriseRoseDiagramControl", "Industrial Controls", "docs/Controls/GeospatialControls.md", "Rose diagram of directional data with bidirectional binning, mean direction and concentration", "geo-seismic")
     };
 }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -17,7 +17,7 @@ public static class IndustrialControlScenarios
     public static IReadOnlyList<GridScenario> All { get; } = new List<GridScenario>
     {
         Overview(), Values(), Profiles(), Matrices(), ProfileGrid(), LoadingTable(), ThermalImage(), Indicators(), Selectors(), Dialogs(), ParameterEditor()
-    };
+    }.Concat(GeospatialControlScenarios.All).ToList();
 
     private static FlowLayoutPanel Flow() => new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), WrapContents = true };
 
@@ -654,8 +654,8 @@ public static class IndustrialControlScenarios
     {
         Id = "industrial-parameter-editor",
         Title = "Parameter Editor - Industrial Controls Working Together",
-        Description = "A parameter editor assembled from the existing and the new controls: collapsible sections with value boxes, profile previews that open an editor dialog, a loading pattern, and a grid of calculated visualizations.",
-        Features = new[] { "Collapsible sections with value boxes", "Modified markers against the saved parameter set", "Profile preview opens the editor dialog", "Mode toggle enables and disables fields", "Loading table for the pattern", "Visualization grid for calculated results" },
+        Description = "A parameter editor assembled from the existing and the new controls: a collapsible section with value boxes, profile previews that open an editor dialog, a loading pattern, and a grid of calculated visualizations.",
+        Features = new[] { "Collapsible sections with value boxes", "Modified markers against the saved parameter set", "Profile preview opens the editor dialog", "Loading table for the pattern", "Visualization grid for calculated results" },
         Documentation = "Nothing on this page is special: every part is one of the controls from the other pages. The output preview is an EnterpriseProfileEditorControl in Preview mode; its Activated event opens a dialog with the full editor and Use and Cancel buttons, and the changes are only applied when Use is chosen. The Calculate button fills an EnterpriseVisualizationGridControl with a scalar value, profile previews and matrices.",
         Usage = "var section = new EnterpriseCollapsiblePanelControl { HeaderTitle = \"Heating\" };\nsection.ContentPanel.Controls.Add(new EnterpriseValueBoxControl { Caption = \"Top temperature\", Unit = \"°C\" });\nvar preview = new EnterpriseProfileEditorControl { Preview = true };\npreview.Activated += (_, _) => OpenEditorDialog();",
         Api = "EnterpriseCollapsiblePanelControl, EnterpriseValueBoxControl, EnterpriseProfileEditorControl (Preview, Activated), EnterpriseToggleButtonControl, EnterpriseLoadingTableControl, EnterpriseVisualizationGridControl -> SetVisualizations, EnterpriseScalarValueControl, EnterpriseCoefficientGridControl",
@@ -672,10 +672,6 @@ public static class IndustrialControlScenarios
             };
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
             root.Panel1.Controls.Add(left);
-
-            var loading = Section(left, "Loading", 130);
-            Field(loading.ContentPanel, "Loading delay", "s", 0, 60, 4, 1, 0);
-            Field(loading.ContentPanel, "Loading speed", "mm/s", 50, 600, 300, 0, 40);
 
             var heating = Section(left, "Heating - line 1", 430);
             Field(heating.ContentPanel, "Top temperature", "°C", 400, 750, 680, 0, 0);
@@ -727,26 +723,6 @@ public static class IndustrialControlScenarios
             offsetPreview.Profiles.YAxis.Maximum = 20;
             heating.ContentPanel.Controls.Add(offsetPreview);
 
-            var cooling = Section(left, "Cooling", 380);
-            var automatic = new EnterpriseToggleButtonControl { Text = "Automatic", Checked = false, Width = 120, Height = 32, Location = new Point(0, 0) };
-            cooling.ContentPanel.Controls.Add(automatic);
-            var p0 = Field(cooling.ContentPanel, "P0", "bar", 0, 10, 3.5, 1, 40);
-            var p1 = Field(cooling.ContentPanel, "P1", "bar", 0, 10, 4.0, 1, 78);
-            var p2 = Field(cooling.ContentPanel, "P2", "bar", 0, 10, 2.5, 1, 116);
-            var t0 = Field(cooling.ContentPanel, "T0", "s", 0, 120, 12, 0, 154);
-            var t1 = Field(cooling.ContentPanel, "T1", "s", 0, 120, 30, 0, 192);
-            automatic.CheckedChanged += (_, _) =>
-            {
-                p2.Enabled = t0.Enabled = t1.Enabled = !automatic.Checked;
-                host.Metric(automatic.Checked ? "Automatic: P2 and the T values are disabled" : "Manual: all values are enabled");
-            };
-            _ = p0;
-            _ = p1;
-
-            var unloading = Section(left, "Unloading", 130);
-            Field(unloading.ContentPanel, "Unloading speed", "mm/s", 50, 600, 300, 0, 0);
-            Field(unloading.ContentPanel, "Unloading temperature", "°C", 20, 200, 80, 0, 40);
-
             var right = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
             root.Panel2.Controls.Add(right);
             var grid = new EnterpriseVisualizationGridControl { Dock = DockStyle.Fill };
@@ -776,8 +752,8 @@ public static class IndustrialControlScenarios
 
             host.Button("Calculate", Calculate);
             host.Button("Add load to pattern", () => table.AddItem(800, 1200));
-            host.Button("Expand all", () => { foreach (var s in new[] { loading, heating, cooling, unloading }) s.IsExpanded = true; });
-            host.Button("Collapse all", () => { foreach (var s in new[] { loading, heating, cooling, unloading }) s.IsExpanded = false; });
+            host.Button("Expand all", () => { foreach (var s in new[] { heating }) s.IsExpanded = true; });
+            host.Button("Collapse all", () => { foreach (var s in new[] { heating }) s.IsExpanded = false; });
             Calculate();
             host.Metric("Change values (the modified color shows), open a profile preview, press Calculate.");
             return root;

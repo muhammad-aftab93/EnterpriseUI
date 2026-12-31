@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -468,7 +468,7 @@ public class BaseDemoView : UserControl, IThemeableControl
 
         _overviewBox.Text =
             $"=== {demo.Title} [{_activeExampleMode}] ===\n\n" +
-            $"Category: {demo.Category} | SubCategory: {demo.SubCategory} | Industry: {demo.Industry}\n" +
+            $"Section: {demo.Category.Title()} | Group: {demo.SubCategory} | Industry: {demo.Industry}\n" +
             $"Target Control: {demo.TargetControlName} | Active Theme: {ThemeManager.Instance.CurrentTheme.Name}\n\n" +
             $"Description:\n{demo.Description}\n\n" +
             $"Live Enabled Features & Runtime Mutations ({_mutations.Count}):\n{activeMutationsSummary}\n\n" +
@@ -506,7 +506,7 @@ public class BaseDemoView : UserControl, IThemeableControl
 
         _overviewBox.Text =
             $"=== {demo.Title} ===\n\n" +
-            $"Category: {demo.Category} | SubCategory: {demo.SubCategory} | Industry: {demo.Industry}\n" +
+            $"Section: {demo.Category.Title()} | Group: {demo.SubCategory} | Industry: {demo.Industry}\n" +
             $"Target Control: {demo.TargetControlName}\n\n" +
             $"Description:\n{demo.Description}\n\n" +
             $"Architecture Notes:\n{(string.IsNullOrEmpty(demo.ArchitectureNotes) ? "Built on EnterpriseUI decoupled MVVM and GDI+ rendering pipeline with zero UIElement heap overhead." : demo.ArchitectureNotes)}\n\n" +

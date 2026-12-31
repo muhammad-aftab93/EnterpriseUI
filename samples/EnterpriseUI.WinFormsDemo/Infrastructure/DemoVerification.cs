@@ -100,6 +100,16 @@ internal static class DemoVerification
                     if (ids.Contains(removedId) || !ids.Contains(DemoMetadataRegistry.GetById(removedId).Id))
                         throw new InvalidOperationException("Invalid retired demo redirect: " + removedId);
                 log.AppendLine("PASS: Component catalog demo targets.");
+                DemoTaxonomy.Validate(ids);
+                var ribbonTargets = DemoRibbonMap.Tabs.SelectMany(tab => tab.Links).Select(link => link.DemoId).ToList();
+                foreach (var target in ribbonTargets.Where(target => !ids.Contains(target)))
+                    throw new InvalidOperationException("Ribbon shortcut points to an unknown demo: " + target);
+                if (ribbonTargets.Count != ribbonTargets.Distinct(StringComparer.Ordinal).Count())
+                    throw new InvalidOperationException("Ribbon shortcuts must not repeat a demo page.");
+                foreach (var (tab, links) in DemoRibbonMap.Tabs)
+                    if (links.Any(link => DemoMetadataRegistry.GetById(link.DemoId).Category.Title() != tab))
+                        throw new InvalidOperationException("Ribbon shortcut is on a tab that does not match its menu section: " + tab);
+                log.AppendLine("PASS: Menu taxonomy places every demo once; ribbon shortcuts are unique and valid.");
                 var ownersSeen = new HashSet<Type>();
                 var suitePages = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var demo in DemoMetadataRegistry.AllDemos)
@@ -120,7 +130,7 @@ internal static class DemoVerification
                     }
                     foreach (var control in demoControls)
                     {
-                        if (demo.Category is DemoCategoryType.BusinessScenarios or DemoCategoryType.ThemingAndStyling or DemoCategoryType.PerformanceLab or DemoCategoryType.AccessibilityCenter or DemoCategoryType.QAValidation)
+                        if (demo.Category == DemoCategoryType.ThemingAndQuality || demo.Id == "business-scenarios-suite")
                             continue;
                         if (!CanonicalOwners.TryGetValue(control.GetType(), out var owner)) continue;
                         if (owner != demo.Id || !ownersSeen.Add(control.GetType()))

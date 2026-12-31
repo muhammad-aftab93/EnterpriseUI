@@ -52,11 +52,11 @@ docs/
 
 | Persona | Primary Sections of Interest | Key Outcomes |
 |---|---|---|
-| **Lead Developer** | [Getting Started](GettingStarted/README.md), [Grid Guides](Grid/ArchitectureGuide.md), [Controls Catalog](Controls/UnifiedControlsCatalog.md) | Understand project bootstrapping, component composition, state management, and high-performance data binding. |
-| **DevOps Engineer** | [DevOps & CI/CD](DevOps/CICDAndDeployment.md), [Performance](Performance/BenchmarksAndOptimization.md) | Build automation pipelines, NuGet packaging, artifact signing, containerized deployment, and benchmarking. |
-| **Security Engineer** | [Security & Compliance](Security/EnterpriseSecurityAndCompliance.md) | Review threat modeling (STRIDE), field-level permission gating, XSS sanitization, and data isolation. |
-| **UX/UI Designer** | [Theming & Tokens](Themes/ThemingEngineAndTokens.md), [Designers Tooling](Designers/ToolingAndDesigners.md) | Customize design tokens, build custom corporate themes, inspect CSS variable mapping, and configure Theme Designer. |
-| **QA / Test Engineer** | [Testing Guide](Testing/TestingGuide.md), [Accessibility](Accessibility/AccessibilityEngine.md) | Implement automated UI tests, xUnit tests, verify keyboard focus loops, and perform screen reader compliance audits. |
+| **Lead Developer** | [Getting Started](../GettingStarted/README.md), [Grid Guides](../Grid/ArchitectureGuide.md), [Controls Catalog](../Controls/UnifiedControlsCatalog.md) | Understand project bootstrapping, component composition, state management, and high-performance data binding. |
+| **DevOps Engineer** | [DevOps & CI/CD](../DevOps/CICDAndDeployment.md), [Performance](../Grid/PerformanceAndVirtualizationGuide.md) | Build automation pipelines, NuGet packaging, artifact signing, containerized deployment, and benchmarking. |
+| **Security Engineer** | [Security & Compliance](../Security/EnterpriseSecurityAndCompliance.md) | Review threat modeling (STRIDE), field-level permission gating, XSS sanitization, and data isolation. |
+| **UX/UI Designer** | [Theming & Tokens](../Themes/ThemingEngineAndTokens.md), [Designers Tooling](../Designers/ToolingAndDesigners.md) | Customize design tokens, build custom corporate themes, inspect CSS variable mapping, and configure Theme Designer. |
+| **QA / Test Engineer** | [Testing Guide](../Testing/TestingGuide.md), [Accessibility](../Grid/Accessibility.md) | Implement automated UI tests, xUnit tests, verify keyboard focus loops, and perform screen reader compliance audits. |
 
 ---
 
