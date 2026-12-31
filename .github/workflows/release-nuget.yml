@@ -69,6 +69,13 @@ jobs:
         if: steps.existing.outputs.exists != 'true'
         shell: pwsh
         run: ./build/Pack-NuGet.ps1 -Version "${{ steps.version.outputs.version }}"
+      - name: Verify packages
+        if: steps.existing.outputs.exists != 'true'
+        shell: pwsh
+        run: |
+          $packages = @(Get-ChildItem "artifacts/nuget" -Filter "EnterpriseUI.*.${{ steps.version.outputs.version }}.nupkg" -File)
+          if ($packages.Count -eq 0) { throw "Pack completed without producing NuGet packages for version ${{ steps.version.outputs.version }}." }
+          Write-Host "Found $($packages.Count) NuGet packages for version ${{ steps.version.outputs.version }}."
       - name: Push to nuget.org
         if: steps.existing.outputs.exists != 'true'
         shell: pwsh
@@ -76,9 +83,17 @@ jobs:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
           if (-not $env:NUGET_API_KEY) { throw "NUGET_API_KEY repository secret is not set." }
-          dotnet nuget push "artifacts/nuget/*.nupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet nuget push "artifacts/nuget/*.snupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+          $packages = @(Get-ChildItem "artifacts/nuget" -Filter "*.nupkg" -File)
+          if ($packages.Count -eq 0) { throw "No NuGet packages found in artifacts/nuget." }
+          foreach ($package in $packages) {
+            dotnet nuget push $package.FullName --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $symbols = @(Get-ChildItem "artifacts/nuget" -Filter "*.snupkg" -File)
+          foreach ($symbol in $symbols) {
+            dotnet nuget push $symbol.FullName --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Tag and create GitHub release
         if: steps.existing.outputs.exists != 'true' && github.ref_type != 'tag'
         shell: pwsh
@@ -88,4 +103,7 @@ jobs:
           $tag = "v${{ steps.version.outputs.version }}"
           git tag $tag
           git push origin $tag
-          gh release create $tag artifacts/nuget/*.nupkg --title "EnterpriseUI $tag" --notes "NuGet packages published automatically."
+          $packages = @(Get-ChildItem "artifacts/nuget" -Filter "*.nupkg" -File | Select-Object -ExpandProperty FullName)
+          if ($packages.Count -eq 0) { throw "No NuGet packages found in artifacts/nuget for release $tag." }
+          gh release create $tag @packages --title "EnterpriseUI $tag" --notes "NuGet packages published automatically."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
